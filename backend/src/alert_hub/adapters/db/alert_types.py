@@ -14,7 +14,7 @@ from alert_hub.domain.rules.rule import RuleSettings
 
 _COLUMNS = (
     "code, title, default_severity, trigger_delay_sec, auto_resolve_window_sec, closing_policy, auto_resolvable, "
-    "late_policy, dedup_template, evidence_before_sec, rule_settings, digest_allowed"
+    "late_policy, dedup_template, evidence_before_sec, rule_settings, digest_allowed, notify_all_levels"
 )
 _LOAD_ACTIVE = text(f"SELECT {_COLUMNS} FROM alert_types WHERE active")
 _GET = text(f"SELECT {_COLUMNS} FROM alert_types WHERE code = :code")
@@ -61,4 +61,5 @@ def _alert_type(row: Row[Any]) -> AlertType:
         ),
         title=row.title,
         digest_allowed=row.digest_allowed,
+        notify_all_levels=row.notify_all_levels,
     )

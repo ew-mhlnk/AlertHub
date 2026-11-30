@@ -33,6 +33,7 @@ from alert_hub.domain.notifications.delivery import (
     NextStep,
     decide_next_step,
 )
+from alert_hub.domain.notifications.template import TemplatePurpose
 
 logger = structlog.get_logger(__name__)
 
@@ -98,13 +99,17 @@ class RecordDelivery:
     ) -> None:
         task = report.task
         if decision.step is NextStep.RETRY and decision.delay is not None:
-            retry = SendTask(task.assignment_id, task.channel, task.attempt + 1, task.is_fallback)
+            retry = SendTask(task.assignment_id, task.channel, task.attempt + 1, task.is_fallback, task.purpose)
             await store.jobs.schedule(retry.to_job(now + decision.delay))
         elif decision.step is NextStep.FALLBACK and decision.channel is not None:
             fallback = SendTask(task.assignment_id, decision.channel, is_fallback=True)
             await store.jobs.schedule(fallback.to_job(now))
-        elif decision.step is NextStep.EXHAUSTED:
+        elif decision.step is NextStep.EXHAUSTED and task.purpose is TemplatePurpose.ALERT:
             await self._report_exhausted(store, report, now)
+        elif decision.step is NextStep.EXHAUSTED:
+            # Тихое письмо о закрытом алерте (FR-44) не повод поднимать TECH-DELIVERY: срочности нет, а попытка
+            # и ошибка уже в журнале доставки (FR-52).
+            logger.warning("silent_resolve_mail_not_delivered", alert_id=str(report.recipient.alert_id))
 
     async def _report_exhausted(self, store: NotificationStore, report: DeliveryReport, now: datetime) -> None:
         # Сбой всех каналов не останавливает SLA-эскалацию: молчание — тоже повод эскалировать (AGENTS 4, п. 26).

@@ -8,6 +8,7 @@ from alert_hub.application.ports.notifications import NotificationUnitOfWorkFact
 from alert_hub.application.ports.tokens import TokenHasher
 from alert_hub.application.use_cases.authenticate_api_client import AuthenticateApiClient
 from alert_hub.application.use_cases.close_alert_manually import CloseAlertManually
+from alert_hub.application.use_cases.escalation_assembly import build_escalate_assignment
 from alert_hub.application.use_cases.react_via_api import ReactViaApi
 from alert_hub.application.use_cases.react_via_link import ReactViaLink
 from alert_hub.application.use_cases.react_via_messenger import ReactViaMessenger
@@ -50,7 +51,7 @@ class ApiServices:
 def build_api_services(ports: ApiPorts, messengers: MessengerSecrets) -> ApiServices:
     """Реакция из любого источника применяется одним общим сценарием RecordReaction (FR-31…FR-35)."""
     journal = RecordAlertEvent(ports.clock)
-    record = RecordReaction(journal, ports.clock)
+    record = RecordReaction(journal, build_escalate_assignment(journal, ports.clock), ports.clock)
     return ApiServices(
         authenticate=AuthenticateApiClient(ports.api_clients, ports.tokens),
         react_via_api=ReactViaApi(ports.unit_of_work, record),

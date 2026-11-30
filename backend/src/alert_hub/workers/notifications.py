@@ -1,7 +1,8 @@
-"""Воркер уведомлений: своя очередь задач на каждый канал (FR-50, FR-51; AGENTS 3, пп. 5, 10).
+"""Воркер уведомлений и эскалаций: своя очередь задач на каждый канал и очередь таймеров SLA.
 
-Задачи send_notification берутся из scheduled_jobs через SKIP LOCKED; на каждый канал — свой цикл,
-поэтому медленный SMTP не задерживает Telegram, а реплики воркера не берут одну задачу дважды (NFR-4).
+FR-40, FR-50, FR-51; NFR-4, NFR-5; AGENTS 3, пп. 5, 10. Задачи берутся из scheduled_jobs через SKIP LOCKED;
+на каждый канал — свой цикл, поэтому медленный SMTP не задерживает Telegram, и отдельный цикл таймеров
+эскалации (EscalationScheduler), который не ждёт отправок. Реплики воркера не берут одну задачу дважды.
 """
 
 import asyncio
@@ -25,7 +26,11 @@ from alert_hub.application.use_cases.run_due_jobs import RunDueJobs
 from alert_hub.config import IngestionSettings, SecuritySettings, Settings
 from alert_hub.config_channels import ChannelSettings
 from alert_hub.domain.models.enums import Channel
-from alert_hub.workers.notification_wiring import NotificationParts, build_notification_handlers
+from alert_hub.workers.notification_wiring import (
+    NotificationParts,
+    build_escalation_handlers,
+    build_notification_handlers,
+)
 
 logger = structlog.get_logger(__name__)
 
@@ -43,27 +48,31 @@ class ChannelQueue:
 
 @dataclass
 class NotificationWorker:
-    """Крутит очереди каналов до остановки, затем закрывает соединения (closers)."""
+    """Крутит очереди каналов и таймеров эскалации до остановки, затем закрывает соединения (closers)."""
 
     queues: tuple[ChannelQueue, ...]
     batch_size: int
     poll_interval_sec: float
     closers: list[Callable[[], Awaitable[None]]] = field(default_factory=list)
+    escalations: RunDueJobs | None = None
 
     async def run(self, stop: asyncio.Event) -> None:
         """Все очереди параллельно; останавливаются по stop (graceful shutdown, AGENTS 9.3)."""
+        loops = [self._run_queue(queue.channel.value, queue.run_due_jobs, stop) for queue in self.queues]
+        if self.escalations is not None:
+            loops.append(self._run_queue("escalation", self.escalations, stop))
         try:
-            await asyncio.gather(*(self._run_queue(queue, stop) for queue in self.queues))
+            await asyncio.gather(*loops)
         finally:
             for close in self.closers:
                 await close()
 
-    async def _run_queue(self, queue: ChannelQueue, stop: asyncio.Event) -> None:
+    async def _run_queue(self, name: str, run_due_jobs: RunDueJobs, stop: asyncio.Event) -> None:
         while not stop.is_set():
             try:
-                taken = await queue.run_due_jobs.execute(self.batch_size)
+                taken = await run_due_jobs.execute(self.batch_size)
             except Exception:  # сбой БД не останавливает очередь: следующий круг через паузу
-                logger.exception("notification_queue_failed", channel=queue.channel.value)
+                logger.exception("notification_queue_failed", queue=name)
                 taken = 0
             if taken == 0:
                 with contextlib.suppress(TimeoutError):
@@ -97,5 +106,8 @@ def build_notification_worker(
     )
     logger.info("notification_channels_configured", channels=sorted(channel.value for channel in parts.channels))
     queues = build_channel_queues(parts)
+    escalations = RunDueJobs(
+        parts.unit_of_work, build_escalation_handlers(parts.unit_of_work, parts.clock), parts.clock
+    )
     closers: list[Callable[[], Awaitable[None]]] = [client.aclose, engine.dispose]
-    return NotificationWorker(queues, ingestion.jobs_batch_size, ingestion.jobs_poll_interval_sec, closers)
+    return NotificationWorker(queues, ingestion.jobs_batch_size, ingestion.jobs_poll_interval_sec, closers, escalations)

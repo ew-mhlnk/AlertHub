@@ -16,6 +16,7 @@ class AlertType:
     evidence_before_sec — сколько показаний до срабатывания сохранить в доказательства (AGENTS 4, п. 16).
     title — название типа для текста уведомления (FR-53). digest_allowed — можно ли склеивать уведомления
     этого типа в сводку при шторме (AGENTS 4, п. 26); для FR-3 и FR-4 — нельзя никогда.
+    notify_all_levels — все уровни матрицы получают алерт сразу, без ожидания SLA (FR-42: FR-3, FR-4).
     """
 
     code: str
@@ -28,3 +29,4 @@ class AlertType:
     rule_settings: RuleSettings
     title: str = ""
     digest_allowed: bool = True
+    notify_all_levels: bool = False

@@ -130,16 +130,22 @@ def alert_type(code: str, rule_settings: RuleSettings, **changes: object) -> Ale
     return replace(base, **changes)  # type: ignore[arg-type]
 
 
+def _alarm_type(code: str) -> AlertType:
+    """FR-3 и FR-4: критичные, без авто-закрытия, все уровни сразу (FR-42)."""
+    return alert_type(code, settings(), auto_resolvable=False, default_severity=Severity.CRITICAL,
+                      notify_all_levels=True)  # fmt: skip
+
+
 def default_alert_types() -> dict[str, AlertType]:
-    """Типы с теми же значениями, что заводят миграции 0009, 0010 и 0012."""
+    """Типы с теми же значениями, что заводят миграции 0009, 0010, 0012 и 0013."""
     types = [
         alert_type("FR-1", settings(10, 10, hysteresis=1), dedup_template=COMPARTMENT_KEY),
         alert_type("FR-1a", settings(30, 0, setpoint_tolerance=1), dedup_template=COMPARTMENT_KEY),
         alert_type("FR-1b", settings(5, 0), dedup_template="{type_code}:trip:{trip_id}:c-"),
         alert_type("FR-1c", settings(5, 0), dedup_template=COMPARTMENT_KEY),
         alert_type("FR-2", settings()),
-        alert_type("FR-3", settings(), auto_resolvable=False, default_severity=Severity.CRITICAL),
-        alert_type("FR-4", settings(), auto_resolvable=False, default_severity=Severity.CRITICAL),
+        _alarm_type("FR-3"),
+        _alarm_type("FR-4"),
         alert_type("TECH-DLQ", settings(), auto_resolvable=False, dedup_template="TECH-DLQ:{source}:{routing_key}"),
         alert_type("TECH-GAP", settings(), auto_resolvable=False, dedup_template="TECH-GAP:unit:{unit_id}"),
         alert_type("TECH-TRIP-UNIT", settings(), dedup_template="TECH-TRIP-UNIT:trip:{trip_id}"),

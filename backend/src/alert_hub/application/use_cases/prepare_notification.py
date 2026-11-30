@@ -70,7 +70,7 @@ class PrepareNotification:
         """Ссылка реакции сохраняется и коммитится до отправки: получатель не увидит «мёртвую» ссылку."""
         parameters = await self._deps.parameters.load()
         async with self._deps.unit_of_work() as store:
-            context = await load_notification_context(store, task.assignment_id)
+            context = await load_notification_context(store, task.assignment_id, task.purpose)
             if context is None:
                 return None
             if await self._goes_to_digest(store, context, task, parameters):
@@ -86,7 +86,8 @@ class PrepareNotification:
         self, store: NotificationStore, context: NotificationContext, task: SendTask, parameters: NotificationParameters
     ) -> bool:
         # В сводку уходит только первая попытка основного канала: повтор и резерв — уже «срочная» доставка.
-        if task.attempt > 1 or task.is_fallback:
+        # Тихое письмо об авто-закрытии (FR-44) — не уведомление об алерте и в сводку не попадает.
+        if task.attempt > 1 or task.is_fallback or task.purpose is not TemplatePurpose.ALERT:
             return False
         if not context.alert_type.digest_allowed or parameters.digest.threshold <= 0:
             return False  # сводки выключены или тип их не допускает (FR-3, FR-4): журнал не читаем
@@ -98,14 +99,16 @@ class PrepareNotification:
         self, store: NotificationStore, context: NotificationContext, task: SendTask, parameters: NotificationParameters
     ) -> PreparedSend:
         address = channel_address(context.employee, task.channel)
-        target = context.target(mask_address(address) if address else None)
+        target = context.target(mask_address(address) if address else None, task.purpose)
         sender = self._deps.channels.get(task.channel)
-        template = await store.templates.find(context.alert.type_code, TemplatePurpose.ALERT, task.channel)
+        template = await store.templates.find(context.alert.type_code, task.purpose, task.channel)
         problem = preparation_problem(sender, address, template is not None)
         if problem is not None or sender is None or address is None or template is None:
             return PreparedSend(target, not_sendable(problem))
+        is_alert = task.purpose is TemplatePurpose.ALERT
         reaction_url = None
-        if sender.needs_reaction_link:
+        # Тихое письмо — без ссылки и без кнопок: реагировать на закрытый алерт уже не нужно (FR-44).
+        if is_alert and sender.needs_reaction_link:
             reaction_url = await self._deps.links.issue(store, task.assignment_id, parameters.link_ttl)
         message = MessageContext(context.alert, context.alert_type.title, parameters.zone, reaction_url)
         rendered = render_template(template, alert_message_values(message))
@@ -116,7 +119,7 @@ class PrepareNotification:
             subject=rendered.subject,
             text=rendered.body,
             reaction_url=reaction_url,
-            reactions=allowed_reactions(context.assignment.status),
+            reactions=allowed_reactions(context.assignment.status) if is_alert else (),
         )
         return PreparedSend(target, Dispatch(notification, sender))
 

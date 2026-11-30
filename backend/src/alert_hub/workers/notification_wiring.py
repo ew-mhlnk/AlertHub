@@ -1,4 +1,4 @@
-"""Сборка обработчиков отправки уведомлений из портов (этап 3: FR-50…FR-53; AGENTS 4, пп. 17, 26).
+"""Сборка обработчиков отправки уведомлений и таймеров эскалации из портов (FR-40, FR-50…FR-53; AGENTS 4, п. 26).
 
 Тот же сборщик используют воркер и интеграционные тесты.
 """
@@ -12,6 +12,7 @@ from alert_hub.application.ports.notifications import NotificationParametersSour
 from alert_hub.application.ports.scheduled_jobs import JobKind
 from alert_hub.application.ports.tokens import TokenHasher
 from alert_hub.application.use_cases.assign_recipients import AssignRecipients
+from alert_hub.application.use_cases.escalation_assembly import build_escalate_assignment
 from alert_hub.application.use_cases.notification_jobs import DIGEST_SCOPE
 from alert_hub.application.use_cases.open_alert import OpenAlert
 from alert_hub.application.use_cases.prepare_digest import PrepareDigest
@@ -21,6 +22,7 @@ from alert_hub.application.use_cases.reaction_link_issuer import ReactionLinkIss
 from alert_hub.application.use_cases.record_alert_event import RecordAlertEvent
 from alert_hub.application.use_cases.record_delivery import DeliveryRecorders, RecordDelivery
 from alert_hub.application.use_cases.run_due_jobs import JobHandler, handler_key
+from alert_hub.application.use_cases.run_escalation_job import RunEscalationJob
 from alert_hub.application.use_cases.send_digest import RetryDigest, SendDigest
 from alert_hub.application.use_cases.send_notification import SendNotification
 from alert_hub.domain.models.enums import Channel
@@ -56,3 +58,9 @@ def build_notification_handlers(parts: NotificationParts) -> Mapping[str, JobHan
             PrepareDigest(dependencies), record, retry_digest
         ),
     }
+
+
+def build_escalation_handlers(unit_of_work: NotificationUnitOfWorkFactory, clock: Clock) -> Mapping[str, JobHandler]:
+    """Обработчик таймеров SLA (EscalationScheduler, FR-40; NFR-4, NFR-5)."""
+    escalate = build_escalate_assignment(RecordAlertEvent(clock), clock)
+    return {handler_key(JobKind.ESCALATION): RunEscalationJob(unit_of_work, escalate)}

@@ -53,6 +53,8 @@ class AlertAssignment:
 
     role, sla_sec, channels, fallback_channel — снимок строки матрицы получателей на момент назначения:
     правка справочника не меняет уже созданные назначения (AGENTS 4, п. 22).
+    escalated_at — когда по этому получателю подключили следующий уровень (FR-40, FR-43). Пока пусто,
+    эскалация возможна; после — нет: повторный запуск таймера или вторая реплика не добавят уровень дважды (NFR-4).
     """
 
     id: UUID
@@ -71,3 +73,4 @@ class AlertAssignment:
     sla_sec: int = 0
     channels: tuple[Channel, ...] = ()
     fallback_channel: Channel | None = None
+    escalated_at: datetime | None = None

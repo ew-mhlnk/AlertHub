@@ -12,8 +12,8 @@ from alert_hub.domain.models.unit import LastSeen
 class LastSeenCache(Protocol):
     """Последние данные по датчикам трекеров."""
 
-    async def remember(self, last_seen: LastSeen) -> None:
-        """Обновляет запись, если новое показание свежее сохранённого."""
+    async def remember_all(self, records: Sequence[LastSeen]) -> None:
+        """Обновляет записи; каждая меняется, только если новое показание свежее сохранённого."""
         ...
 
     async def snapshot(self) -> Sequence[LastSeen]:

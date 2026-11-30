@@ -20,9 +20,11 @@ class QueueBinding:
 PFT_TELEMETRY_EXCHANGE = "pft.telemetry"
 TMS_EVENTS_EXCHANGE = "tms.events"
 
+PFT_TELEMETRY_QUEUE = "alerthub.pft.telemetry"
+
 QUEUE_BINDINGS: tuple[QueueBinding, ...] = (
-    QueueBinding(PFT_TELEMETRY_EXCHANGE, "alerthub.pft.telemetry", ("telemetry.#",)),
+    QueueBinding(PFT_TELEMETRY_EXCHANGE, PFT_TELEMETRY_QUEUE, ("telemetry.#",)),
     QueueBinding(PFT_TELEMETRY_EXCHANGE, "alerthub.pft.heartbeat", ("pft.heartbeat",)),
     QueueBinding(TMS_EVENTS_EXCHANGE, "alerthub.tms.events", ("trip.*", "order.*")),
 )
-"""Все долговечные очереди — quorum (AGENTS 4, п. 27). Consumers подключаются на этапе 1."""
+"""Все долговечные очереди — quorum (AGENTS 4, п. 27). Consumer pft.telemetry — этап 1, остальные — дальше."""

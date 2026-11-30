@@ -8,6 +8,13 @@ x-backend-env: &backend-env
   ALERTHUB_RABBITMQ_URL: amqp://${RABBITMQ_USER:-alerthub}:${RABBITMQ_PASSWORD:-alerthub-rabbit-local}@rabbitmq:5672/
   ALERTHUB_REDIS_URL: redis://redis:6379/0
   ALERTHUB_LOG_LEVEL: ${ALERTHUB_LOG_LEVEL:-INFO}
+  ALERTHUB_PFT_BASE_URL: http://pft-mock:8081
+
+x-backend-build: &backend-build
+  context: ./backend
+  # Воркер проверяет сообщения PFT по contracts/, поэтому схемы кладутся в образ (AGENTS 2).
+  additional_contexts:
+    contracts: ./contracts
 
 x-mock-rabbit: &mock-rabbit amqp://${RABBITMQ_USER:-alerthub}:${RABBITMQ_PASSWORD:-alerthub-rabbit-local}@rabbitmq:5672/
 
@@ -39,6 +46,8 @@ services:
       - rabbitmq-data:/var/lib/rabbitmq
     ports:
       - "15672:15672"
+      # AMQP с хоста — для интеграционных тестов (tests/integration), сервисам внутри Compose не нужен.
+      - "${RABBITMQ_HOST_PORT:-55672}:5672"
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
       interval: 5s
@@ -47,6 +56,9 @@ services:
 
   redis:
     image: redis:7-alpine
+    ports:
+      # Для интеграционных тестов с хоста (они берут отдельную базу Redis 15).
+      - "${REDIS_HOST_PORT:-56379}:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 3s
@@ -54,7 +66,7 @@ services:
       retries: 30
 
   migrate:
-    build: ./backend
+    build: *backend-build
     image: alerthub-backend:local
     command: ["alembic", "upgrade", "head"]
     environment: *backend-env
@@ -63,7 +75,7 @@ services:
         condition: service_healthy
 
   broker-setup:
-    build: ./backend
+    build: *backend-build
     image: alerthub-backend:local
     command: ["python", "-m", "alert_hub.workers.declare_topology"]
     environment: *backend-env
@@ -74,7 +86,7 @@ services:
         condition: service_healthy
 
   alert-hub-api:
-    build: ./backend
+    build: *backend-build
     image: alerthub-backend:local
     environment: *backend-env
     ports:
@@ -93,7 +105,7 @@ services:
       retries: 30
 
   alert-hub-workers:
-    build: ./backend
+    build: *backend-build
     image: alerthub-backend:local
     command: ["python", "-m", "alert_hub.workers"]
     environment: *backend-env
@@ -101,6 +113,10 @@ services:
     depends_on:
       broker-setup:
         condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      pft-mock:
+        condition: service_started
 
   pft-mock:
     build: ./mocks

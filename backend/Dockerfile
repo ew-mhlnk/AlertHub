@@ -15,6 +15,9 @@ WORKDIR /app
 COPY --from=builder /app/.venv /app/.venv
 COPY alembic.ini ./
 COPY alembic ./alembic
+# Схемы контрактов из корня репозитория (дополнительный контекст сборки contracts в docker-compose.yml).
+COPY --from=contracts . ./contracts
+ENV ALERTHUB_CONTRACTS_DIR=/app/contracts
 USER alerthub
 EXPOSE 8000
 CMD ["uvicorn", "alert_hub.api.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--timeout-graceful-shutdown", "20"]

@@ -30,10 +30,22 @@ class UnitRepository(Protocol):
         """Возвращает трекер или None, если он ещё не известен."""
         ...
 
-    async def get_sequence_for_update(self, unit_id: str) -> UnitSequence | None:
-        """Возвращает счётчик seq трекера с блокировкой строки."""
+    async def lock(self, unit_id: str) -> None:
+        """Заводит трекер, если его ещё нет, и блокирует его строку до конца транзакции.
+
+        Блокировка по трекеру делает проверку seq последовательной, даже если сообщения одного трекера
+        обрабатывают несколько реплик одновременно (NFR-4; AGENTS 9.2).
+        """
+        ...
+
+    async def get_sequence(self, unit_id: str) -> UnitSequence | None:
+        """Счётчик seq трекера (вызывать после lock) или None, если сообщений ещё не было."""
         ...
 
     async def save_sequence(self, sequence: UnitSequence) -> None:
         """Сохраняет счётчик seq трекера."""
+        ...
+
+    async def register(self, unit_id: str, plate: str | None) -> bool:
+        """Добавляет трекер из реестра PFT или обновляет госномер. True — трекер новый (5.4)."""
         ...

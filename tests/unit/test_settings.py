@@ -1,8 +1,10 @@
 """Настройки берутся только из окружения (NFR-9): нет переменной — понятная ошибка, а не тихий дефолт."""
 
+from pathlib import Path
+
 import pytest
 
-from alert_hub.config import ConfigurationError, Settings
+from alert_hub.config import ConfigurationError, IngestionSettings, Settings
 
 
 def test_missing_required_variable_is_reported(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -21,3 +23,17 @@ def test_settings_are_read_from_environment(monkeypatch: pytest.MonkeyPatch) -> 
     settings = Settings.from_environment()
     assert settings.redis_url == "redis://cache:6379/0"
     assert settings.health_timeout_sec == 3.5
+
+
+def test_ingestion_settings_require_pft_address(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("ALERTHUB_PFT_BASE_URL", raising=False)
+    with pytest.raises(ConfigurationError, match="ALERTHUB_PFT_BASE_URL"):
+        IngestionSettings.from_environment()
+
+
+def test_ingestion_settings_are_read_from_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ALERTHUB_PFT_BASE_URL", "http://pft:8081")
+    monkeypatch.setenv("ALERTHUB_CONTRACTS_DIR", "/app/contracts")
+    settings = IngestionSettings.from_environment()
+    assert settings.pft_base_url == "http://pft:8081"
+    assert settings.contracts_dir == Path("/app/contracts")

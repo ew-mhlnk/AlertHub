@@ -15,6 +15,7 @@ class SimulatedUnit:
     plate: str
     position: messages.Position
     last_seq: int = 0
+    auto_publish: bool = True
     history: list[tuple[str, dict[str, object]]] = field(default_factory=list)
 
     def next_temperature(self, recorded_at: datetime) -> tuple[str, dict[str, object]]:
@@ -25,6 +26,11 @@ class SimulatedUnit:
         item = ("telemetry.reading.temperature", messages.temperature(base, values))
         self.history.append(item)
         return item
+
+    def record(self, routing_key: str, message: dict[str, object]) -> None:
+        """Кладёт готовое сообщение в историю — как PFT, который сначала пишет к себе, потом публикует (5.1)."""
+        self.last_seq = max(self.last_seq, _seq_of(message))
+        self.history.append((routing_key, message))
 
     def messages_from(self, from_seq: int, limit: int) -> list[tuple[str, dict[str, object]]]:
         """Сообщения с seq >= from_seq, как отдаёт GET /units/{id}/telemetry."""

@@ -24,8 +24,8 @@ class TemperatureRule:
             if reading.signal is not Signal.TEMPERATURE or reading.compartment is None or reading.numeric_value is None:
                 continue
             criteria = leg.criteria_for(reading.compartment)
-            if criteria is None or criteria.temp_min is None or criteria.temp_max is None:
-                continue  # Камеры, которых нет в заказе, не контролируются (4.1.1).
+            if criteria is None or criteria.temp_min is None or criteria.temp_max is None or not criteria.range_set:
+                continue  # Камеры, которых нет в заказе, не контролируются (4.1.1); 0..0 — не выставлено (D-9).
             verdict = classify_range(
                 reading.numeric_value, criteria.temp_min, criteria.temp_max, context.settings.hysteresis
             )

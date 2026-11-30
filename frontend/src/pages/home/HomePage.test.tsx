@@ -31,4 +31,15 @@ describe("HomePage", () => {
     expect(await screen.findByText("Брокер сообщений")).toBeInTheDocument();
     expect(screen.getByText("недоступна")).toBeInTheDocument();
   });
+
+  it("называет связь с PFT по-русски, а не ключом из ответа", async () => {
+    const session = fakeSession({ name: "Оператор (тест)", roles: ["operator"] });
+    const health: HealthReady = {
+      status: "ok",
+      checks: { database: "ok", broker: "ok", cache: "ok", pft_heartbeat: "fail" },
+    };
+    render(<HomePage session={session} loadHealth={() => Promise.resolve(health)} />);
+    expect(await screen.findByText("Связь с PFT")).toBeInTheDocument();
+    expect(screen.queryByText("pft_heartbeat")).not.toBeInTheDocument();
+  });
 });

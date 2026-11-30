@@ -15,6 +15,7 @@ const DEPENDENCY_LABELS: Record<string, string> = {
   database: "База данных",
   broker: "Брокер сообщений",
   cache: "Кэш",
+  pft_heartbeat: "Связь с PFT",
 };
 
 export function HomePage({ session, loadHealth }: HomePageProps) {

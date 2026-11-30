@@ -22,6 +22,12 @@ class FakeLastSeenCache:
     async def snapshot(self) -> Sequence[LastSeen]:
         return list(self.records)
 
+    async def seen(self, unit_id: str, sensor: str) -> LastSeen | None:
+        if self.broken:
+            raise ConnectionError("redis down")
+        mine = [item for item in self.records if (item.unit_id, item.sensor) == (unit_id, sensor)]
+        return max(mine, key=lambda item: item.last_received_at, default=None)
+
 
 @dataclass
 class FakePft:

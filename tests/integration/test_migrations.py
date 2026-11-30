@@ -65,3 +65,28 @@ async def test_downgrade_to_base_and_upgrade_again(test_database: MigratedDataba
         assert SPEC_AND_D5_TABLES - await _tables(connection) == set()
     finally:
         await connection.close()
+
+
+async def test_reefer_codes_and_trip_temperature_seed(owner: asyncpg.Connection) -> None:
+    # 0017: коды REGIMHOU по метаданным TMS (2 Start/Stop, 3 Continuous) и TECH-TRIP-TEMP менеджеру (D-9).
+    codes = await owner.fetchval("SELECT value::text FROM parameters WHERE key = 'reefer_mode_codes'")
+    assert codes == '{"2": "auto", "3": "continuous"}'
+    roles = await owner.fetch(
+        "SELECT level, role FROM recipient_rules WHERE alert_type_code = 'TECH-TRIP-TEMP' ORDER BY level"
+    )
+    assert [(row["level"], row["role"]) for row in roles] == [(0, "manager"), (1, "dispatcher")]
+
+
+async def test_reefer_codes_edited_by_admin_survive_downgrade(test_database: MigratedDatabase) -> None:
+    connection = await asyncpg.connect(test_database.owner_url)
+    try:
+        await connection.execute("UPDATE parameters SET value = '{\"5\": \"auto\"}' WHERE key = 'reefer_mode_codes'")
+        run_alembic(test_database, "downgrade", "0016")
+        codes = await connection.fetchval("SELECT value::text FROM parameters WHERE key = 'reefer_mode_codes'")
+        assert codes == '{"5": "auto"}'  # миграция меняет только своё же допущение
+        run_alembic(test_database, "upgrade", "head")
+        await connection.execute(
+            'UPDATE parameters SET value = \'{"2": "auto", "3": "continuous"}\' WHERE key = \'reefer_mode_codes\''
+        )
+    finally:
+        await connection.close()

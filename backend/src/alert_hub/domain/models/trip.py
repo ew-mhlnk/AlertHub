@@ -23,6 +23,18 @@ class TripCriteria:
     setpoint: int | None
     setpoint_tolerance: int | None
 
+    @property
+    def range_set(self) -> bool:
+        """Диапазон заполнен. В TMS пустое поле — это 0, и 0..0 означает «менеджер не выставил» (4.1.1; D-9)."""
+        if self.temp_min is None or self.temp_max is None:
+            return False
+        return (self.temp_min, self.temp_max) != (0, 0)
+
+    @property
+    def setpoint_set(self) -> bool:
+        """Setpoint заполнен. 0 при пустом диапазоне — тот же незаполненный заказ, а не режим 0 °C (D-9)."""
+        return self.setpoint is not None and (self.setpoint != 0 or self.range_set)
+
 
 @dataclass(frozen=True, slots=True)
 class GeoPoint:
@@ -58,6 +70,13 @@ class TripLeg:
     geofences: tuple[Geofence, ...]
     unloading_entered_at: datetime | None = None
     completed_at: datetime | None = None
+
+    @property
+    def temperature_missing(self) -> bool:
+        """Рефзадание в работе, а температуры в заказе нет ни по одной камере (D-9): правилам не с чем сравнивать."""
+        if not self.is_reefer or self.is_cancelled or self.completed_at is not None:
+            return False
+        return not any(item.range_set or item.setpoint_set for item in self.criteria)
 
     @property
     def is_cancelled(self) -> bool:

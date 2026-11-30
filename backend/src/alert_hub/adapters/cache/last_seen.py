@@ -52,6 +52,12 @@ class RedisLastSeenCache:
         stored = await self._redis.hgetall(self._key)  # type: ignore[misc]
         return [_parse(field, value) for field, value in stored.items()]
 
+    async def seen(self, unit_id: str, sensor: str) -> LastSeen | None:
+        """Одна запись по трекеру и датчику или None — данных ещё не было."""
+        field = json.dumps([unit_id, sensor], ensure_ascii=False)
+        value = await self._redis.hget(self._key, field)  # type: ignore[misc]
+        return None if value is None else _parse(field, value)
+
 
 def _field(record: LastSeen) -> str:
     return json.dumps([record.unit_id, record.sensor], ensure_ascii=False)

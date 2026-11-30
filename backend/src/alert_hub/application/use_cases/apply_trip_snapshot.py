@@ -1,5 +1,7 @@
 """Событие trip.opened / updated / closed → рейс, задания, периоды трекера (ТЗ 5.7; AGENTS 4, пп. 4, 8, 20)."""
 
+from dataclasses import dataclass
+
 import structlog
 
 from alert_hub.application.ports.rules_store import RulesParametersSource
@@ -10,6 +12,7 @@ from alert_hub.application.use_cases.lock_trip_units import lock_trip_units
 from alert_hub.application.use_cases.record_document_findings import CheckTrigger
 from alert_hub.application.use_cases.reevaluate_trip import ReevaluateTrip
 from alert_hub.application.use_cases.sync_trip_employees import SyncTripEmployees
+from alert_hub.application.use_cases.trip_temperature_alerts import TripTemperatureAlerts
 from alert_hub.domain.binding.trip_snapshot import (
     SnapshotMissingError,
     TripSnapshotInput,
@@ -22,16 +25,24 @@ from alert_hub.domain.models.trip_event import TripEvent, TripEventKind
 logger = structlog.get_logger(__name__)
 
 
+@dataclass(frozen=True, slots=True)
+class TripSnapshotAlerts:
+    """Технические алерты о качестве данных рейса: нет трекера (TECH-TRIP-UNIT), нет температуры (TECH-TRIP-TEMP)."""
+
+    unit: TripUnitAlerts
+    temperature: TripTemperatureAlerts
+
+
 class ApplyTripSnapshot:
     """Сохраняет снимок рейса и при необходимости заново прогоняет правила по его показаниям."""
 
     def __init__(
-        self, parameters: RulesParametersSource, reevaluate_trip: ReevaluateTrip, trip_unit_alerts: TripUnitAlerts,
+        self, parameters: RulesParametersSource, reevaluate_trip: ReevaluateTrip, alerts: TripSnapshotAlerts,
         sync_employees: SyncTripEmployees,
     ) -> None:  # fmt: skip
         self._parameters = parameters
         self._reevaluate_trip = reevaluate_trip
-        self._trip_unit_alerts = trip_unit_alerts
+        self._alerts = alerts
         self._sync_employees = sync_employees
 
     async def execute(self, store: TripEventStore, event: TripEvent) -> None:
@@ -56,8 +67,10 @@ class ApplyTripSnapshot:
         await _schedule_documents_check(store, event)
         # Ответственные — до прогона правил: алерты, созданные прогоном, сразу назначаются водителю (FR-30).
         await self._sync_employees.execute(store, trip, snapshot.employees)
+        # После ответственных: просьбу выставить температуру получает менеджер этого рейса (D-9).
+        await self._alerts.temperature.check(store, trip)
         if unit_id is not None:
-            await self._trip_unit_alerts.resolve(store, trip)
+            await self._alerts.unit.resolve(store, trip)
         if _needs_rerun(existing, trip, event):
             await self._reevaluate_trip.execute(store, trip)
 

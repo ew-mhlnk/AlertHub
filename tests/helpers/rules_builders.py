@@ -136,8 +136,14 @@ def _alarm_type(code: str) -> AlertType:
                       notify_all_levels=True)  # fmt: skip
 
 
+def _tech_type(code: str, dedup_template: str) -> AlertType:
+    """Технический тип, который закрывает любой получатель и который не склеивается в сводку."""
+    return alert_type(code, settings(), closing_policy=ClosingPolicy.ANY, digest_allowed=False,
+                      dedup_template=dedup_template)  # fmt: skip
+
+
 def default_alert_types() -> dict[str, AlertType]:
-    """Типы с теми же значениями, что заводят миграции 0009, 0010, 0012 и 0013."""
+    """Типы с теми же значениями, что заводят миграции 0009, 0010, 0012, 0013 и 0017."""
     types = [
         alert_type("FR-1", settings(10, 10, hysteresis=1), dedup_template=COMPARTMENT_KEY),
         alert_type("FR-1a", settings(30, 0, setpoint_tolerance=1), dedup_template=COMPARTMENT_KEY),
@@ -149,19 +155,10 @@ def default_alert_types() -> dict[str, AlertType]:
         alert_type("TECH-DLQ", settings(), auto_resolvable=False, dedup_template="TECH-DLQ:{source}:{routing_key}"),
         alert_type("TECH-GAP", settings(), auto_resolvable=False, dedup_template="TECH-GAP:unit:{unit_id}"),
         alert_type("TECH-TRIP-UNIT", settings(), dedup_template="TECH-TRIP-UNIT:trip:{trip_id}"),
-        alert_type(
-            "TECH-DELIVERY",
-            settings(),
-            closing_policy=ClosingPolicy.ANY,
-            digest_allowed=False,
-            dedup_template="TECH-DELIVERY:employee:{employee_id} || TECH-DELIVERY:recipients:{origin_type_code}",
+        _tech_type("TECH-TRIP-TEMP", "TECH-TRIP-TEMP:trip:{trip_id}"),
+        _tech_type(
+            "TECH-DELIVERY", "TECH-DELIVERY:employee:{employee_id} || TECH-DELIVERY:recipients:{origin_type_code}"
         ),
-        alert_type(
-            "TECH-EMPLOYEE",
-            settings(),
-            closing_policy=ClosingPolicy.ANY,
-            digest_allowed=False,
-            dedup_template="TECH-EMPLOYEE:tms:{tms_employee_id}",
-        ),
+        _tech_type("TECH-EMPLOYEE", "TECH-EMPLOYEE:tms:{tms_employee_id}"),
     ]
     return {item.code: item for item in types}

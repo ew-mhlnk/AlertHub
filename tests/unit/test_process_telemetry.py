@@ -7,13 +7,11 @@ from alert_hub.adapters.pft.contract import PftContract
 from alert_hub.adapters.pft.telemetry_parser import JsonSchemaTelemetryParser
 from alert_hub.application.ports.scheduled_jobs import JobKind
 from alert_hub.application.ports.telemetry import RawTelemetry, TelemetryOrigin
-from alert_hub.application.use_cases.process_telemetry import (
-    IngestionOutcome,
-    ProcessTelemetry,
-    ProcessTelemetryDependencies,
-)
+from alert_hub.application.use_cases.process_telemetry import IngestionOutcome, ProcessTelemetry
 from helpers.contracts import CONTRACTS_DIR
-from helpers.ingestion_fakes import NOW, FakeLastSeenCache, FixedClock, FixedParameters, InMemoryIngestion
+from helpers.ingestion_fakes import NOW, InMemoryIngestion
+from helpers.pft_fakes import FakeLastSeenCache
+from helpers.rules_stack import process_telemetry
 from helpers.telemetry_messages import temperature, with_field
 
 PARSER = JsonSchemaTelemetryParser(PftContract(CONTRACTS_DIR))
@@ -21,14 +19,7 @@ T0 = NOW - timedelta(minutes=10)
 
 
 def _use_case(store: InMemoryIngestion, cache: FakeLastSeenCache | None = None) -> ProcessTelemetry:
-    dependencies = ProcessTelemetryDependencies(
-        unit_of_work=store.unit_of_work,
-        parser=PARSER,
-        parameters=FixedParameters(),
-        last_seen_cache=cache or FakeLastSeenCache(),
-        clock=FixedClock(),
-    )
-    return ProcessTelemetry(dependencies)
+    return process_telemetry(store, cache)
 
 
 async def test_new_message_is_accepted_and_committed() -> None:

@@ -1,0 +1,48 @@
+"""Сборка сценариев правил и алертов этапа 2 из портов (ТЗ 3.2: Binding, Rules, Alerts, Journal)."""
+
+from dataclasses import dataclass
+
+from alert_hub.application.ports.clock import Clock
+from alert_hub.application.ports.ingestion_unit_of_work import IngestionUnitOfWorkFactory
+from alert_hub.application.ports.rules_store import RulesParametersSource
+from alert_hub.application.use_cases.apply_rule_decision import ApplyRuleDecision
+from alert_hub.application.use_cases.apply_trip_snapshot import ApplyTripSnapshot
+from alert_hub.application.use_cases.cancel_order import CancelOrder
+from alert_hub.application.use_cases.evaluate_rules import EvaluateRules
+from alert_hub.application.use_cases.open_alert import OpenAlert
+from alert_hub.application.use_cases.raise_technical_alert import RaiseTechnicalAlert
+from alert_hub.application.use_cases.record_alert_event import RecordAlertEvent
+from alert_hub.application.use_cases.reevaluate_trip import ReevaluateTrip
+from alert_hub.application.use_cases.reject_message import RejectMessage
+from alert_hub.application.use_cases.report_unrecoverable_gap import ReportUnrecoverableGap
+from alert_hub.application.use_cases.run_rules_for_message import RunRulesForMessage
+from alert_hub.application.use_cases.track_leg_progress import TrackLegProgress
+from alert_hub.domain.rules.catalog import default_rules
+
+
+@dataclass(frozen=True, slots=True)
+class RulesServices:
+    """Готовые сценарии, которыми пользуются приём телеметрии, дозапрос и приём событий рейса."""
+
+    run_rules: RunRulesForMessage
+    reject: RejectMessage
+    report_gap: ReportUnrecoverableGap
+    apply_snapshot: ApplyTripSnapshot
+    cancel_order: CancelOrder
+
+
+def build_rules_services(
+    unit_of_work: IngestionUnitOfWorkFactory, parameters: RulesParametersSource, clock: Clock
+) -> RulesServices:
+    """Связывает сценарии между собой. Правила — из каталога domain/rules/catalog.py."""
+    opener = OpenAlert(clock)
+    journal = RecordAlertEvent(clock)
+    evaluate_rules = EvaluateRules(default_rules(), ApplyRuleDecision(opener, journal), parameters)
+    technical_alerts = RaiseTechnicalAlert(opener, journal, clock)
+    return RulesServices(
+        run_rules=RunRulesForMessage(evaluate_rules, TrackLegProgress()),
+        reject=RejectMessage(unit_of_work, technical_alerts),
+        report_gap=ReportUnrecoverableGap(unit_of_work, technical_alerts),
+        apply_snapshot=ApplyTripSnapshot(parameters, ReevaluateTrip(evaluate_rules)),
+        cancel_order=CancelOrder(journal),
+    )

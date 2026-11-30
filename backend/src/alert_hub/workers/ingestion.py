@@ -1,4 +1,4 @@
-"""Сборка воркера приёма данных PFT из реальных адаптеров (этап 1: ТЗ 5.2–5.4).
+"""Сборка воркера приёма данных PFT и TMS из реальных адаптеров (этап 1: ТЗ 5.2–5.4; этап 2: 5.7, правила).
 
 Тот же сборщик используют интеграционные тесты, поэтому проверяется ровно то, что работает в Docker Compose.
 """
@@ -11,32 +11,44 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import timedelta
 
+import httpx
 import structlog
+from redis.asyncio import Redis
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from alert_hub.adapters.broker.telemetry_consumer import TelemetryConsumer
-from alert_hub.adapters.broker.topology import PFT_TELEMETRY_QUEUE
+from alert_hub.adapters.broker.topology import PFT_TELEMETRY_QUEUE, TMS_EVENTS_QUEUE
 from alert_hub.adapters.cache.client import build_redis
 from alert_hub.adapters.cache.last_seen import RedisLastSeenCache
 from alert_hub.adapters.db.engine import build_engine
 from alert_hub.adapters.db.parameters import SqlIngestionParameters
+from alert_hub.adapters.db.rules_parameters import SqlRulesParameters
 from alert_hub.adapters.db.unit_of_work import SqlIngestionUnitOfWork
 from alert_hub.adapters.pft.contract import PftContract
 from alert_hub.adapters.pft.rest_client import HttpPftClient, build_http_client
 from alert_hub.adapters.pft.telemetry_parser import JsonSchemaTelemetryParser
 from alert_hub.adapters.system_clock import SystemClock
+from alert_hub.adapters.tms.contract import TmsContract
+from alert_hub.adapters.tms.event_parser import JsonSchemaTripEventParser
 from alert_hub.application.use_cases.ensure_periodic_jobs import EnsurePeriodicJobs
 from alert_hub.application.use_cases.run_due_jobs import RunDueJobs
 from alert_hub.config import IngestionSettings, Settings
-from alert_hub.workers.ingestion_handlers import IngestionParts, build_handlers, build_process_telemetry
+from alert_hub.workers.ingestion_handlers import (
+    IngestionParts,
+    build_handlers,
+    build_process_telemetry,
+    build_process_trip_event,
+)
+from alert_hub.workers.rules_wiring import build_rules_services
 
 logger = structlog.get_logger(__name__)
 
 
 @dataclass
 class IngestionWorker:
-    """Части воркера: consumer, исполнитель задач и то, что нужно закрыть при остановке."""
+    """Части воркера: consumers (pft.telemetry, tms.events), исполнитель задач и то, что нужно закрыть при остановке."""
 
-    consumer: TelemetryConsumer
+    consumers: tuple[TelemetryConsumer, ...]
     run_due_jobs: RunDueJobs
     ensure_periodic_jobs: EnsurePeriodicJobs
     settings: IngestionSettings
@@ -46,7 +58,7 @@ class IngestionWorker:
         """Ставит периодические задачи и работает до stop, затем закрывает соединения (AGENTS 9.3)."""
         try:
             await self.ensure_periodic_jobs.execute()
-            await asyncio.gather(self.consumer.run(stop), self._run_jobs(stop))
+            await asyncio.gather(*(consumer.run(stop) for consumer in self.consumers), self._run_jobs(stop))
         finally:
             for close in self.closers:
                 await close()
@@ -68,24 +80,37 @@ def build_ingestion_worker(settings: Settings, ingestion: IngestionSettings) -> 
     engine = build_engine(settings.database_url)
     redis = build_redis(settings.redis_url)
     http = build_http_client(ingestion.pft_base_url, ingestion.pft_timeout_sec)
+    parts = _build_parts(engine, redis, http, ingestion)
+    services = build_rules_services(parts.unit_of_work, parts.rules_parameters, parts.clock)
+    process_telemetry = build_process_telemetry(parts, services)
+    process_trip_event = build_process_trip_event(parts, services)
+    handlers = build_handlers(parts, process_telemetry, services, ingestion)
+    rabbitmq_url, prefetch = settings.rabbitmq_url, ingestion.consumer_prefetch
+    return IngestionWorker(
+        consumers=(
+            TelemetryConsumer(rabbitmq_url, PFT_TELEMETRY_QUEUE, process_telemetry.execute, prefetch),
+            TelemetryConsumer(rabbitmq_url, TMS_EVENTS_QUEUE, process_trip_event.execute, prefetch),
+        ),
+        run_due_jobs=RunDueJobs(parts.unit_of_work, handlers, parts.clock),
+        ensure_periodic_jobs=EnsurePeriodicJobs(parts.unit_of_work, parts.clock),
+        settings=ingestion,
+        closers=[http.aclose, redis.aclose, engine.dispose],
+    )
+
+
+def _build_parts(
+    engine: AsyncEngine, redis: Redis, http: httpx.AsyncClient, ingestion: IngestionSettings
+) -> IngestionParts:
     contract = PftContract(ingestion.contracts_dir)
     worker_id = f"{socket.gethostname()}:{os.getpid()}"
     lease = timedelta(seconds=ingestion.job_lease_sec)
-    parts = IngestionParts(
+    return IngestionParts(
         unit_of_work=lambda: SqlIngestionUnitOfWork(engine, worker_id, lease),
         parser=JsonSchemaTelemetryParser(contract),
         parameters=SqlIngestionParameters(engine, ingestion.parameters_cache_ttl_sec),
         last_seen_cache=RedisLastSeenCache(redis),
         clock=SystemClock(),
         pft=HttpPftClient(http, contract),
-    )
-    process_telemetry = build_process_telemetry(parts)
-    return IngestionWorker(
-        consumer=TelemetryConsumer(
-            settings.rabbitmq_url, PFT_TELEMETRY_QUEUE, process_telemetry.execute, ingestion.consumer_prefetch
-        ),
-        run_due_jobs=RunDueJobs(parts.unit_of_work, build_handlers(parts, process_telemetry, ingestion), parts.clock),
-        ensure_periodic_jobs=EnsurePeriodicJobs(parts.unit_of_work, parts.clock),
-        settings=ingestion,
-        closers=[http.aclose, redis.aclose, engine.dispose],
+        rules_parameters=SqlRulesParameters(engine, ingestion.parameters_cache_ttl_sec),
+        trip_event_parser=JsonSchemaTripEventParser(TmsContract(ingestion.contracts_dir)),
     )

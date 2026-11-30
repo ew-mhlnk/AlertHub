@@ -8,6 +8,7 @@ from uuid import UUID
 from jsonschema.exceptions import best_match
 
 from alert_hub.adapters.pft.contract import PftContract
+from alert_hub.adapters.pft.reading_extractor import Envelope, extract_readings
 from alert_hub.application.ports.telemetry import InvalidTelemetryError
 from alert_hub.domain.models.telemetry import TelemetryKind, TelemetryMessage
 
@@ -35,14 +36,25 @@ class JsonSchemaTelemetryParser:
         if problem is not None:
             location = "/".join(str(part) for part in problem.absolute_path) or "(корень)"
             raise InvalidTelemetryError(f"{location}: {problem.message}", _message_id_of(document))
-        return TelemetryMessage(
+        envelope = Envelope(
             message_id=UUID(document["message_id"]),
             unit_id=document["unit_id"],
-            seq=document["seq"],
             recorded_at=datetime.fromisoformat(document["recorded_at"]),
             received_at=datetime.fromisoformat(document["received_at"]),
+            lat=_coordinate(document["lat"]),
+            lon=_coordinate(document["lon"]),
+        )
+        return TelemetryMessage(
+            message_id=envelope.message_id,
+            unit_id=envelope.unit_id,
+            seq=document["seq"],
+            recorded_at=envelope.recorded_at,
+            received_at=envelope.received_at,
             kind=kind,
             sensors=_sensors_of(kind, document["payload"]),
+            lat=envelope.lat,
+            lon=envelope.lon,
+            readings=extract_readings(kind, envelope, document["payload"]),
         )
 
 
@@ -80,3 +92,7 @@ def _sensors_of(kind: TelemetryKind, payload: dict[str, Any]) -> tuple[str, ...]
     if kind in (TelemetryKind.DOOR, TelemetryKind.SENSOR_FAULT):
         return (str(payload["sensor"]),)
     return ()
+
+
+def _coordinate(value: float | int | None) -> float | None:
+    return None if value is None else float(value)

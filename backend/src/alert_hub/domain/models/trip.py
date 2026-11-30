@@ -6,6 +6,12 @@ from uuid import UUID
 
 from alert_hub.domain.models.enums import GeofenceKind, RecipientRole, ReeferMode
 
+TRIP_OPEN = "open"
+TRIP_CLOSED = "closed"
+TRIP_CANCELLED = "cancelled"
+LEG_PENDING = "pending"
+LEG_CANCELLED = "cancelled"
+
 
 @dataclass(frozen=True, slots=True)
 class TripCriteria:
@@ -50,6 +56,20 @@ class TripLeg:
     reefer_mode: ReeferMode | None
     criteria: tuple[TripCriteria, ...]
     geofences: tuple[Geofence, ...]
+    unloading_entered_at: datetime | None = None
+    completed_at: datetime | None = None
+
+    @property
+    def is_cancelled(self) -> bool:
+        """Задание отменено вместе с заказом (order.cancelled): по нему ничего не контролируется."""
+        return self.status == LEG_CANCELLED
+
+    def criteria_for(self, compartment: int) -> TripCriteria | None:
+        """Критерии камеры или None: камеры, которых нет в заказе, не контролируются (4.1.1)."""
+        for item in self.criteria:
+            if item.compartment == compartment:
+                return item
+        return None
 
 
 @dataclass(frozen=True, slots=True)

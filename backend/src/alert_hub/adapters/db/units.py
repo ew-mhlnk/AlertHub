@@ -17,6 +17,12 @@ _SAVE_SEQUENCE = text(
     "ON CONFLICT (unit_id) DO UPDATE SET epoch = EXCLUDED.epoch, last_seq = EXCLUDED.last_seq, "
     "last_recorded_at = EXCLUDED.last_recorded_at, updated_at = now()"
 )
+# Сначала явное сопоставление TPRICEP.KPRIC → трекер, затем госномер прицепа из реестра PFT (5.6).
+_FIND_BY_TRAILER = text(
+    "SELECT unit_id, 0 AS priority FROM units WHERE tms_trailer_id = :tms_trailer_id UNION ALL "
+    "SELECT unit_id, 1 AS priority FROM units WHERE CAST(:plate AS text) IS NOT NULL AND plate = :plate "
+    "ORDER BY priority, unit_id LIMIT 1"
+)
 # xmax = 0 у только что вставленной строки: так одним запросом узнаём, новый ли трекер.
 _REGISTER_UNIT = text(
     "INSERT INTO units (unit_id, plate) VALUES (:unit_id, :plate) "
@@ -67,6 +73,12 @@ class SqlUnits:
                 "last_recorded_at": sequence.last_recorded_at,
             },
         )
+
+    async def find_by_trailer(self, tms_trailer_id: str, plate: str | None) -> str | None:
+        """Трекер прицепа или None, если прицеп ещё не сопоставлен."""
+        parameters = {"tms_trailer_id": tms_trailer_id, "plate": plate}
+        row = (await self._connection.execute(_FIND_BY_TRAILER, parameters)).first()
+        return None if row is None else str(row.unit_id)
 
     async def register(self, unit_id: str, plate: str | None) -> bool:
         """Добавляет трекер из реестра PFT или обновляет госномер. True — трекер новый."""

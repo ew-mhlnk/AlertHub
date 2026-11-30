@@ -5,18 +5,17 @@ from uuid import uuid4
 
 import pytest
 
-from alert_hub.adapters.pft.contract import PftContract
-from alert_hub.adapters.pft.telemetry_parser import JsonSchemaTelemetryParser
 from alert_hub.application.ports.pft import PftUnavailableError, PftUnit, PftUnitState, TelemetryPage
 from alert_hub.application.ports.scheduled_jobs import ClaimedJob, JobKind
 from alert_hub.application.ports.telemetry import RawTelemetry, TelemetryOrigin
-from alert_hub.application.use_cases.process_telemetry import ProcessTelemetry, ProcessTelemetryDependencies
+from alert_hub.application.use_cases.process_telemetry import ProcessTelemetry
 from alert_hub.application.use_cases.reconcile_units_state import ReconcileDependencies, ReconcileUnitsState
 from alert_hub.application.use_cases.recover_gap import RecoverGap
 from alert_hub.application.use_cases.sync_units_registry import SyncUnitsRegistry, SyncUnitsRegistryDependencies
 from alert_hub.domain.models.unit import UnitSequence
-from helpers.contracts import CONTRACTS_DIR
-from helpers.ingestion_fakes import NOW, FakeLastSeenCache, FakePft, FixedClock, FixedParameters, InMemoryIngestion
+from helpers.ingestion_fakes import NOW, FixedClock, FixedParameters, InMemoryIngestion
+from helpers.pft_fakes import FakePft
+from helpers.rules_stack import process_telemetry, rules_services
 from helpers.telemetry_messages import temperature
 
 T0 = NOW - timedelta(minutes=10)
@@ -27,10 +26,11 @@ def _job(kind: JobKind, **arguments: str) -> ClaimedJob:
 
 
 def _process(store: InMemoryIngestion) -> ProcessTelemetry:
-    parser = JsonSchemaTelemetryParser(PftContract(CONTRACTS_DIR))
-    return ProcessTelemetry(
-        ProcessTelemetryDependencies(store.unit_of_work, parser, FixedParameters(), FakeLastSeenCache(), FixedClock())
-    )
+    return process_telemetry(store)
+
+
+def _recover(pft: FakePft, store: InMemoryIngestion, page_size: int) -> RecoverGap:
+    return RecoverGap(pft, _process(store), page_size, rules_services(store).report_gap)
 
 
 def _rest(seq: int) -> RawTelemetry:
@@ -45,7 +45,7 @@ async def test_gap_is_fetched_page_by_page_and_processed() -> None:
             105: TelemetryPage(items=[_rest(105)], next_from_seq=None),
         }
     )
-    recover = RecoverGap(pft, _process(store), page_size=2)
+    recover = _recover(pft, store, page_size=2)
     assert await recover.execute(_job(JobKind.GAP_RECOVERY, unit_id="U1", first_seq="103", last_seq="105")) is None
     assert pft.calls == [("U1", 103, 2), ("U1", 105, 1)]
     assert len(store.processed) == 3
@@ -53,7 +53,7 @@ async def test_gap_is_fetched_page_by_page_and_processed() -> None:
 
 async def test_gap_recovery_propagates_pft_outage_for_retry() -> None:
     pft = FakePft(error=PftUnavailableError("down"))
-    recover = RecoverGap(pft, _process(InMemoryIngestion()), page_size=100)
+    recover = _recover(pft, InMemoryIngestion(), page_size=100)
     with pytest.raises(PftUnavailableError):
         await recover.execute(_job(JobKind.GAP_RECOVERY, unit_id="U1", first_seq="1", last_seq="2"))
 

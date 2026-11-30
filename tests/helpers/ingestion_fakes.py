@@ -8,10 +8,18 @@ from typing import Self
 from uuid import UUID, uuid4
 
 from alert_hub.application.ports.parameters import IngestionParameters
-from alert_hub.application.ports.pft import PftUnit, PftUnitState, TelemetryPage
 from alert_hub.application.ports.scheduled_jobs import ClaimedJob, JobKind, NewJob
 from alert_hub.application.ports.telemetry import DeadLetter
 from alert_hub.domain.models.unit import LastSeen, Unit, UnitSequence
+from helpers.rules_fakes import (
+    FakeAlerts,
+    FakeAlertTypes,
+    FakeEvidence,
+    FakeReadings,
+    FakeTimeline,
+    FakeTrips,
+    InMemoryRules,
+)
 
 NOW = datetime(2026, 11, 30, 12, 0, tzinfo=UTC)
 
@@ -59,6 +67,8 @@ class InMemoryIngestion:
     jobs: list[StoredJob] = field(default_factory=list)
     dead_letters: list[DeadLetter] = field(default_factory=list)
     last_seen: list[LastSeen] = field(default_factory=list)
+    tms_processed: set[UUID] = field(default_factory=set)
+    rules: InMemoryRules = field(default_factory=InMemoryRules)
     commits: int = 0
 
     def unit_of_work(self) -> "FakeUnitOfWork":
@@ -105,6 +115,34 @@ class FakeUnitOfWork:
     def last_seen(self) -> Self:
         return self
 
+    @property
+    def tms_messages(self) -> "FakeTmsMessages":
+        return FakeTmsMessages(self.store)
+
+    @property
+    def readings(self) -> FakeReadings:
+        return FakeReadings(self.store.rules)
+
+    @property
+    def trips(self) -> FakeTrips:
+        return FakeTrips(self.store.rules)
+
+    @property
+    def alerts(self) -> FakeAlerts:
+        return FakeAlerts(self.store.rules)
+
+    @property
+    def timeline(self) -> FakeTimeline:
+        return FakeTimeline(self.store.rules)
+
+    @property
+    def evidence(self) -> FakeEvidence:
+        return FakeEvidence(self.store.rules)
+
+    @property
+    def alert_types(self) -> FakeAlertTypes:
+        return FakeAlertTypes(self.store.rules)
+
     async def register(self, message_id: UUID, message_time: datetime) -> bool:
         if message_id in self.store.processed:
             return False
@@ -116,6 +154,19 @@ class FakeUnitOfWork:
 
     async def save_newer(self, records: Sequence[LastSeen]) -> None:
         self.store.last_seen.extend(records)
+
+
+class FakeTmsMessages:
+    """Дедупликация событий TmsBridge в памяти."""
+
+    def __init__(self, store: InMemoryIngestion) -> None:
+        self.store = store
+
+    async def register(self, message_id: UUID, message_time: datetime) -> bool:
+        if message_id in self.store.tms_processed:
+            return False
+        self.store.tms_processed.add(message_id)
+        return True
 
 
 class FakeUnits:
@@ -135,6 +186,9 @@ class FakeUnits:
 
     async def save_sequence(self, sequence: UnitSequence) -> None:
         self.store.sequences[sequence.unit_id] = sequence
+
+    async def find_by_trailer(self, tms_trailer_id: str, plate: str | None) -> str | None:
+        return self.store.rules.trailer_units.get(tms_trailer_id)
 
     async def register(self, unit_id: str, plate: str | None) -> bool:
         is_new = unit_id not in self.store.units
@@ -182,47 +236,3 @@ class FakeJobs:
         for stored in self.store.jobs:
             if stored.job.dedup_key == dedup_key and stored.status == "pending":
                 stored.status = "cancelled"
-
-
-class FakeLastSeenCache:
-    """LastSeenCache в памяти; broken=True изображает недоступный Redis."""
-
-    def __init__(self, broken: bool = False) -> None:
-        self.records: list[LastSeen] = []
-        self.broken = broken
-
-    async def remember_all(self, records: Sequence[LastSeen]) -> None:
-        if self.broken:
-            raise ConnectionError("redis down")
-        self.records.extend(records)
-
-    async def snapshot(self) -> Sequence[LastSeen]:
-        return list(self.records)
-
-
-@dataclass
-class FakePft:
-    """PftClient: заранее заданные ответы и журнал вызовов telemetry_since."""
-
-    units: list[PftUnit] = field(default_factory=list)
-    states: list[PftUnitState] = field(default_factory=list)
-    pages: dict[int, TelemetryPage] = field(default_factory=dict)
-    calls: list[tuple[str, int, int]] = field(default_factory=list)
-    error: Exception | None = None
-
-    async def list_units(self) -> Sequence[PftUnit]:
-        self._raise_if_broken()
-        return self.units
-
-    async def units_state(self) -> Sequence[PftUnitState]:
-        self._raise_if_broken()
-        return self.states
-
-    async def telemetry_since(self, unit_id: str, from_seq: int, limit: int) -> TelemetryPage:
-        self._raise_if_broken()
-        self.calls.append((unit_id, from_seq, limit))
-        return self.pages.get(from_seq, TelemetryPage(items=[], next_from_seq=None))
-
-    def _raise_if_broken(self) -> None:
-        if self.error is not None:
-            raise self.error

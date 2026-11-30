@@ -1,0 +1,55 @@
+"""PostgreSQL: параметры правил из справочника parameters (FR-11; ТЗ 4.1.1 — коды REGIMHOU через справочник)."""
+
+import json
+import time
+from collections.abc import Mapping
+from datetime import timedelta
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from alert_hub.application.ports.parameters import MissingParameterError
+from alert_hub.application.ports.rules_store import RulesParameters
+from alert_hub.domain.models.enums import ReeferMode
+
+LOOKBACK_KEY = "rules_lookback_sec"
+MODE_CODES_KEY = "reefer_mode_codes"
+_LOAD = text("SELECT key, value FROM parameters WHERE key = ANY(:keys)")
+
+
+class SqlRulesParameters:
+    """Реализация RulesParametersSource с коротким кэшем, как у параметров приёма (правка без деплоя)."""
+
+    def __init__(self, engine: AsyncEngine, cache_ttl_sec: float) -> None:
+        self._engine = engine
+        self._cache_ttl_sec = cache_ttl_sec
+        self._cached: RulesParameters | None = None
+        self._loaded_at = 0.0
+
+    async def load(self) -> RulesParameters:
+        """Текущие параметры; нет ключа или неверный формат — MissingParameterError."""
+        if self._cached is not None and time.monotonic() - self._loaded_at < self._cache_ttl_sec:
+            return self._cached
+        async with self._engine.connect() as connection:
+            rows = (await connection.execute(_LOAD, {"keys": [LOOKBACK_KEY, MODE_CODES_KEY]})).all()
+        values = {row.key: json.loads(row.value) if isinstance(row.value, str) else row.value for row in rows}
+        self._cached = RulesParameters(lookback=_lookback(values), reefer_mode_codes=_mode_codes(values))
+        self._loaded_at = time.monotonic()
+        return self._cached
+
+
+def _lookback(values: Mapping[str, object]) -> timedelta:
+    value = values.get(LOOKBACK_KEY)
+    if isinstance(value, bool) or not isinstance(value, int | float) or value <= 0:
+        raise MissingParameterError(f"Параметр {LOOKBACK_KEY} должен быть положительным числом секунд")
+    return timedelta(seconds=value)
+
+
+def _mode_codes(values: Mapping[str, object]) -> Mapping[int, ReeferMode]:
+    raw = values.get(MODE_CODES_KEY)
+    if not isinstance(raw, dict):
+        raise MissingParameterError(f"Параметр {MODE_CODES_KEY} должен быть объектом «код → режим»")
+    try:
+        return {int(code): ReeferMode(mode) for code, mode in raw.items()}
+    except ValueError as error:
+        raise MissingParameterError(f"Неверное значение {MODE_CODES_KEY}: {error}") from error

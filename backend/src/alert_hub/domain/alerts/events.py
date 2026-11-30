@@ -15,12 +15,22 @@ class AlertEvent(StrEnum):
     CLOSED_MANUALLY = "closed_manually"
     VIOLATION_REPEATED = "violation_repeated"
     ORDER_CANCELLED = "order_cancelled"
+    REACTION = "reaction"
+    NO_RECIPIENTS = "no_recipients"
+    DELIVERY_FAILED = "delivery_failed"
 
 
 INFORMATIONAL_EVENTS: frozenset[AlertEvent] = frozenset(
     {
         AlertEvent.VIOLATION_REPEATED,
         AlertEvent.ORDER_CANCELLED,
+        AlertEvent.REACTION,
+        AlertEvent.NO_RECIPIENTS,
+        AlertEvent.DELIVERY_FAILED,
     }
 )
-"""События, которые только пишутся в журнал и статус не меняют (например, повторное срабатывание, FR-14)."""
+"""События, которые только пишутся в журнал и статус не меняют.
+
+Повторное срабатывание (FR-14), реакция получателя (FR-31: статус алерта меняют отдельные события
+acknowledged / resolved_by_policy), «некому сообщить» (AGENTS 4, п. 11), «все каналы исчерпаны» (п. 26).
+"""

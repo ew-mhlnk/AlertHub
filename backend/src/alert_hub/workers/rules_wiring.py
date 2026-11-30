@@ -1,12 +1,17 @@
-"""Сборка сценариев правил и алертов этапа 2 из портов (ТЗ 3.2: Binding, Rules, Alerts, Journal)."""
+"""Сборка сценариев правил и алертов из портов (ТЗ 3.2: Binding, Rules, Alerts, Journal, Identity).
+
+Новый алерт сразу получает получателей и задачи отправки в той же транзакции (этап 3, FR-30; AGENTS 3, п. 10).
+"""
 
 from dataclasses import dataclass
 
 from alert_hub.application.ports.clock import Clock
 from alert_hub.application.ports.ingestion_unit_of_work import IngestionUnitOfWorkFactory
 from alert_hub.application.ports.rules_store import RulesParametersSource
+from alert_hub.application.ports.tokens import TokenHasher
 from alert_hub.application.use_cases.apply_rule_decision import ApplyRuleDecision
 from alert_hub.application.use_cases.apply_trip_snapshot import ApplyTripSnapshot
+from alert_hub.application.use_cases.assign_recipients import AssignRecipients
 from alert_hub.application.use_cases.bind_waiting_trips import BindWaitingTrips, TripUnitAlerts
 from alert_hub.application.use_cases.cancel_order import CancelOrder
 from alert_hub.application.use_cases.evaluate_rules import EvaluateRules
@@ -17,6 +22,7 @@ from alert_hub.application.use_cases.reevaluate_trip import ReevaluateTrip
 from alert_hub.application.use_cases.reject_message import RejectMessage
 from alert_hub.application.use_cases.report_unrecoverable_gap import ReportUnrecoverableGap
 from alert_hub.application.use_cases.run_rules_for_message import RunRulesForMessage
+from alert_hub.application.use_cases.sync_trip_employees import SyncTripEmployees
 from alert_hub.application.use_cases.track_leg_progress import TrackLegProgress
 from alert_hub.domain.rules.catalog import default_rules
 
@@ -34,11 +40,14 @@ class RulesServices:
 
 
 def build_rules_services(
-    unit_of_work: IngestionUnitOfWorkFactory, parameters: RulesParametersSource, clock: Clock
+    unit_of_work: IngestionUnitOfWorkFactory, parameters: RulesParametersSource, clock: Clock, tokens: TokenHasher
 ) -> RulesServices:
-    """Связывает сценарии между собой. Правила — из каталога domain/rules/catalog.py."""
-    opener = OpenAlert(clock)
+    """Связывает сценарии между собой. Правила — из каталога domain/rules/catalog.py.
+
+    tokens — HMAC табельных номеров для карточек сотрудников из снимка рейса (5.9).
+    """
     journal = RecordAlertEvent(clock)
+    opener = OpenAlert(clock, AssignRecipients(clock), journal)
     evaluate_rules = EvaluateRules(default_rules(), ApplyRuleDecision(opener, journal), parameters)
     technical_alerts = RaiseTechnicalAlert(opener, journal, clock)
     reevaluate_trip = ReevaluateTrip(evaluate_rules)
@@ -47,7 +56,9 @@ def build_rules_services(
         run_rules=RunRulesForMessage(evaluate_rules, TrackLegProgress()),
         reject=RejectMessage(unit_of_work, technical_alerts),
         report_gap=ReportUnrecoverableGap(unit_of_work, technical_alerts),
-        apply_snapshot=ApplyTripSnapshot(parameters, reevaluate_trip, trip_unit_alerts),
+        apply_snapshot=ApplyTripSnapshot(
+            parameters, reevaluate_trip, trip_unit_alerts, SyncTripEmployees(tokens, technical_alerts)
+        ),
         cancel_order=CancelOrder(journal),
         waiting_trips=BindWaitingTrips(unit_of_work, reevaluate_trip, trip_unit_alerts),
     )

@@ -19,6 +19,9 @@ _COLUMNS = (
     "sensor, late, resolution, resolved_at, criteria_snapshot, version"
 )
 _OPEN = "status NOT IN ('resolved', 'auto_resolved')"
+_GET = text(f"SELECT {_COLUMNS} FROM alerts WHERE id = :id")
+# Блокировка строки алерта: реакции, закрытие и запись доставки одного алерта идут по очереди (AGENTS 9.2).
+_LOCK = text(f"SELECT {_COLUMNS} FROM alerts WHERE id = :id FOR UPDATE")
 _FIND_OPEN = text(f"SELECT {_COLUMNS} FROM alerts WHERE dedup_key = :dedup_key AND {_OPEN}")
 _FIND_LATEST = text(
     f"SELECT {_COLUMNS} FROM alerts WHERE dedup_key = :dedup_key ORDER BY triggered_at DESC, created_at DESC LIMIT 1"
@@ -41,6 +44,16 @@ class SqlAlerts:
 
     def __init__(self, connection: AsyncConnection) -> None:
         self._connection = connection
+
+    async def get(self, alert_id: UUID) -> Alert | None:
+        """Алерт по id без блокировки."""
+        row = (await self._connection.execute(_GET, {"id": alert_id})).first()
+        return None if row is None else _alert(row)
+
+    async def lock(self, alert_id: UUID) -> Alert | None:
+        """Алерт по id с блокировкой строки до конца транзакции (SELECT ... FOR UPDATE)."""
+        row = (await self._connection.execute(_LOCK, {"id": alert_id})).first()
+        return None if row is None else _alert(row)
 
     async def find_open_by_dedup_key(self, dedup_key: str) -> Alert | None:
         """Открытый алерт с ключом (FR-14)."""

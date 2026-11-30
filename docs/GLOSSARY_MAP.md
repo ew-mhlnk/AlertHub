@@ -26,7 +26,8 @@
 | Авто-закрытие | `auto_resolve`, `AlertType.auto_resolve_window_sec` | `domain/alerts/` | 2, FR-1…FR-10 |
 | Эскалация | `EscalateAssignment` (use case), `EscalationScheduler` | `application/use_cases/`, `workers/` | 4.4, 7.4 |
 | Таймер эскалации и отложенные задачи | `scheduled_jobs` (таблица, поле `kind`) | `adapters/db/` | NFR-5; AGENTS 3.5, 3.10 |
-| Кто назначается на роль | `RoleResolver`, справочник `role_assignments` | `application/use_cases/`, `adapters/db/directories.py` | FR-30; AGENTS 4, п. 11 |
+| Кто назначается на роль | `AssignRecipients` (use case), `RecipientDirectory` (порт), справочник `role_assignments`; водитель и менеджер — из `trip_responsibles` | `application/use_cases/assign_recipients.py`, `adapters/db/recipients.py` | FR-30; AGENTS 4, п. 11 |
+| Матрица получателей | `RecipientRule` (справочник `recipient_rules`), `plan_assignments` — одно назначение на сотрудника | `domain/notifications/` | FR-30, FR-41 |
 | SLA | `RecipientRule.sla_sec`, `AlertAssignment.sla_deadline` | `domain/models/` | 2, FR-41 |
 | Уровень эскалации | `level` | `RecipientRule`, `AlertAssignment` | FR-41 |
 | Матрица получателей | `RecipientRule` | `domain/models/`, `adapters/db/directories.py` | FR-30 |
@@ -78,11 +79,14 @@
 | Сотрудник (модуль Identity) | `Employee` (ключ — табельный номер `TABN`) | `domain/identity/` | 3.2, 5.9, 6.1 |
 | ID сотрудника во внешней системе | `ExternalIdentity`, `employee_ref` | `domain/identity/` | 3.2, 5.9, 7.3 |
 | Канал уведомлений | `NotificationChannel` (Protocol), один файл на канал | `adapters/channels/` | 3.3, FR-50 |
-| Попытка доставки | `Delivery` (каждая попытка — новая запись; отдельной outbox-таблицы нет) | `domain/models/`, `adapters/db/` | FR-52; AGENTS 3.10 |
-| Шаблон уведомления | `NotificationTemplate` (справочник) | `domain/models/` | FR-53 |
-| Резервный канал | `fallback_channel` | `application/use_cases/` | FR-51 |
-| Ссылка реакции | `ReactionLink` (хранится `token_hash`), страница `/r/{token}` в консоли | `domain/models/`, `adapters/db/`, `api/v1/routers/reaction_links.py`, `frontend/src/pages/reaction-link/` | FR-33, FR-34; AGENTS 4, п. 17 |
-| Клиент API | `ApiClient` (хранится `key_hash`, `scopes`, `identity_system`) | `domain/models/`, `api/` | 7.2; AGENTS 4, п. 21 |
+| Попытка доставки | `DeliveryRecord`, `DeliveryJournal` (таблица `deliveries`, каждая попытка — новая запись; отправка — задача `scheduled_jobs`) | `application/ports/notifications.py`, `domain/notifications/delivery.py`, `adapters/db/deliveries.py` | FR-52; AGENTS 3.10 |
+| Повтор и что дальше | `RetrySchedule`, `decide_next_step` (`retry`, `fallback`, `give_up`, `exhausted`) | `domain/notifications/delivery.py` | FR-51 |
+| Сводка | `DigestPolicy`, `DigestTask`, `SendDigest` | `domain/notifications/digest.py`, `application/use_cases/` | AGENTS 4, п. 26 |
+| Шаблон уведомления | `MessageTemplate`, `render_template` (справочник `notification_templates`, только поля из `TEMPLATE_FIELDS`) | `domain/notifications/template.py`, `adapters/db/templates.py` | FR-53 |
+| Резервный канал | `AlertAssignment.fallback_channel`, `SendTask.is_fallback` | `domain/models/`, `application/use_cases/notification_jobs.py` | FR-51 |
+| Ссылка реакции | `ReactionLinkStore` (таблица `reaction_links`, хранится `token_hash`), `ReactViaLink` (токен на одну реакцию, следующий шаг — `next_token`), страница `/r/{token}` в консоли | `application/`, `adapters/db/reaction_links.py`, `api/v1/routers/reaction_links.py`, `frontend/src/pages/reaction-link/` | FR-33, FR-34; AGENTS 4, п. 17 |
+| Кнопки реакций в мессенджерах | `button_data` / `parse_button` (`r:<реакция>:<назначение>`), `ReactViaMessenger` | `adapters/channels/reaction_buttons.py`, `api/v1/routers/integrations_*.py` | FR-33; AGENTS 4, пп. 17, 21 |
+| Клиент API | `ApiClient` (хранится `key_hash`, `scopes`, `identity_system`), `AuthenticateApiClient`, `require_scope` | `application/ports/api_clients.py`, `api/auth.py` | 7.2; AGENTS 4, п. 21 |
 | Пользователь консоли | вход по OIDC, роли `viewer`, `operator`, `admin`, `auditor` | `api/`, `frontend/` | AGENTS 1, 4, п. 21 |
 | Webhook | `WebhookSubscription` (секрет — `secret_encrypted`), канал `webhook`, `event_id` | `adapters/channels/webhook.py` | 7.1, 7.2; AGENTS 3.8, 4, п. 28 |
 | Проверка рейса | `POST /checks/trip`, `CheckTripDocuments` (use case) | `api/v1/routers/checks.py`, `application/use_cases/` | FR-20 |

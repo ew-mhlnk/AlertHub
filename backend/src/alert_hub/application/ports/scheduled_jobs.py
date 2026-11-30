@@ -1,11 +1,13 @@
 """Порт отложенных задач в PostgreSQL: таймеры эскалации, отправки, дозапросы (NFR-4, NFR-5; AGENTS 3, п. 5)."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
 from typing import Protocol
 from uuid import UUID
+
+from alert_hub.application.ports.unit_of_work import UnitOfWork
 
 
 class JobKind(StrEnum):
@@ -54,8 +56,14 @@ class ScheduledJobQueue(Protocol):
         """Ставит задачу в текущей транзакции. False — активная задача с тем же dedup_key уже есть."""
         ...
 
-    async def claim_due(self, kinds: Sequence[JobKind], limit: int) -> Sequence[ClaimedJob]:
-        """Берёт в работу задачи, у которых наступил run_at."""
+    async def claim_due(
+        self, kinds: Sequence[JobKind], limit: int, partition: Mapping[str, str] | None = None
+    ) -> Sequence[ClaimedJob]:
+        """Берёт в работу задачи, у которых наступил run_at.
+
+        partition — только задачи с этими значениями аргументов (например, channel = mail): у каждого канала
+        своя очередь, и медленная почта не задерживает Telegram (FR-50).
+        """
         ...
 
     async def complete(self, job_id: UUID) -> None:
@@ -73,3 +81,16 @@ class ScheduledJobQueue(Protocol):
     async def cancel(self, dedup_key: str) -> None:
         """Отменяет ещё не выполненную задачу (например, эскалацию после реакции, FR-44)."""
         ...
+
+
+class JobsUnitOfWork(UnitOfWork, Protocol):
+    """Транзакция, в которой доступна очередь задач: этого хватает исполнителю задач."""
+
+    @property
+    def jobs(self) -> ScheduledJobQueue:
+        """Отложенные задачи."""
+        ...
+
+
+JobsUnitOfWorkFactory = Callable[[], JobsUnitOfWork]
+"""Каждый вызов открывает новую транзакцию."""

@@ -131,6 +131,13 @@ class FakeAlerts:
     def __init__(self, store: InMemoryRules) -> None:
         self.store = store
 
+    async def get(self, alert_id: UUID) -> Alert | None:
+        found = next((alert for alert in self.store.alerts if alert.id == alert_id), None)
+        return None if found is None else replace(found)
+
+    async def lock(self, alert_id: UUID) -> Alert | None:
+        return await self.get(alert_id)
+
     async def find_open_by_dedup_key(self, dedup_key: str) -> Alert | None:
         return next((alert for alert in self._open() if alert.dedup_key == dedup_key), None)
 
@@ -186,6 +193,9 @@ class FakeAlertTypes:
 
     async def load_active(self) -> Mapping[str, AlertType]:
         return dict(self.store.alert_types)
+
+    async def get(self, code: str) -> AlertType | None:
+        return self.store.alert_types.get(code)
 
     async def revision(self) -> int:
         return 7

@@ -1,7 +1,6 @@
 """Машина состояний получателя (диаграмма 4.7 + переходы AGENTS 4, п. 5; FR-31, FR-35, FR-43).
 
-На этапе 2 реакций ещё нет (они приходят с этапа 3), но переходы фиксируются и проверяются тестами сейчас,
-чтобы уведомления и эскалация опирались на готовую статусную логику.
+Реакции приходят из TruckOffice, Telegram, по ссылке и через REST (FR-33, этап 3); переходы — только здесь.
 """
 
 from alert_hub.domain.alerts.errors import InvalidReactionTransitionError
@@ -36,6 +35,20 @@ _TRANSITIONS: dict[AssignmentStatus, dict[Reaction, AssignmentStatus]] = {
 _HELP_ALLOWED = frozenset(
     {AssignmentStatus.PENDING, AssignmentStatus.TIMED_OUT, AssignmentStatus.ACKNOWLEDGED, AssignmentStatus.IN_PROGRESS}
 )
+
+
+TERMINAL_STATUSES: frozenset[AssignmentStatus] = frozenset(
+    {AssignmentStatus.RESOLVED, AssignmentStatus.REASSIGNED, AssignmentStatus.REJECTED}
+)
+"""Получатель в этих статусах больше не реагирует и не ждёт уведомлений."""
+
+
+def allowed_reactions(status: AssignmentStatus) -> tuple[Reaction, ...]:
+    """Какие реакции получатель может отправить сейчас — для кнопок в Telegram и на странице ссылки."""
+    reactions = list(_TRANSITIONS.get(status, {}))
+    if status in _HELP_ALLOWED:
+        reactions.append(Reaction.HELP_REQUESTED)
+    return tuple(reactions)
 
 
 def apply_reaction(status: AssignmentStatus, reaction: Reaction) -> AssignmentStatus:

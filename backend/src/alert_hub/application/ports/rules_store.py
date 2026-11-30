@@ -1,4 +1,4 @@
-"""Порты модулей Rules и Alerts: показания, доказательства, справочник типов алертов (ТЗ 6.1; AGENTS 4, пп. 16, 22)."""
+"""Порты модулей Rules и Alerts: показания, доказательства, параметры правил (ТЗ 6.1; AGENTS 4, пп. 16, 22)."""
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -6,9 +6,8 @@ from datetime import datetime, timedelta
 from typing import Protocol
 from uuid import UUID
 
-from alert_hub.application.ports.alerts import AlertJournalStore, AlertRepository, TimelineWriter
+from alert_hub.application.ports.alerts import AlertsStore
 from alert_hub.application.ports.trips import TripRepository
-from alert_hub.domain.alerts.alert_type import AlertType
 from alert_hub.domain.models.enums import ReeferMode
 from alert_hub.domain.models.reading import Reading, Signal
 
@@ -47,18 +46,6 @@ class EvidenceWriter(Protocol):
         ...
 
 
-class AlertTypeCatalog(Protocol):
-    """Справочник alert_types и его текущая ревизия (FR-11; AGENTS 4, п. 22)."""
-
-    async def load_active(self) -> Mapping[str, AlertType]:
-        """Активные типы по коду."""
-        ...
-
-    async def revision(self) -> int:
-        """Текущая ревизия справочника: её запоминает новый алерт."""
-        ...
-
-
 @dataclass(frozen=True, slots=True)
 class RulesParameters:
     """Параметры правил из справочника parameters (FR-11).
@@ -79,8 +66,11 @@ class RulesParametersSource(Protocol):
         ...
 
 
-class RulesStore(Protocol):
-    """Репозитории правил и алертов внутри текущей транзакции."""
+class RulesStore(AlertsStore, Protocol):
+    """Репозитории правил и алертов внутри текущей транзакции.
+
+    Алерт, назначения получателей и задачи отправки пишутся в одной транзакции (AGENTS 3, п. 10).
+    """
 
     @property
     def readings(self) -> ReadingRepository:
@@ -93,30 +83,10 @@ class RulesStore(Protocol):
         ...
 
     @property
-    def alerts(self) -> AlertRepository:
-        """Алерты."""
-        ...
-
-    @property
-    def timeline(self) -> TimelineWriter:
-        """Журнал алерта."""
-        ...
-
-    @property
     def evidence(self) -> EvidenceWriter:
         """Доказательства."""
         ...
 
-    @property
-    def alert_types(self) -> AlertTypeCatalog:
-        """Справочник типов алертов."""
-        ...
 
-
-class TechnicalAlertStore(AlertJournalStore, Protocol):
-    """Хранилище для технических алертов: алерты, журнал и справочник типов (AGENTS 4, п. 14)."""
-
-    @property
-    def alert_types(self) -> AlertTypeCatalog:
-        """Справочник типов алертов."""
-        ...
+class TechnicalAlertStore(AlertsStore, Protocol):
+    """Хранилище для технических алертов: алерты, журнал, получатели и справочник типов (AGENTS 4, п. 14)."""

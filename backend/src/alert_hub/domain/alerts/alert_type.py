@@ -14,6 +14,8 @@ class AlertType:
     dedup_template — шаблон ключа дедупликации (AGENTS 4, п. 1); варианты через « || », берётся первый,
     для которого известны все значения (например, по рейсу, а вне рейса — по трекеру).
     evidence_before_sec — сколько показаний до срабатывания сохранить в доказательства (AGENTS 4, п. 16).
+    title — название типа для текста уведомления (FR-53). digest_allowed — можно ли склеивать уведомления
+    этого типа в сводку при шторме (AGENTS 4, п. 26); для FR-3 и FR-4 — нельзя никогда.
     """
 
     code: str
@@ -24,3 +26,5 @@ class AlertType:
     dedup_template: str
     evidence_before_sec: int
     rule_settings: RuleSettings
+    title: str = ""
+    digest_allowed: bool = True

@@ -5,6 +5,7 @@ from datetime import datetime
 from enum import StrEnum
 from uuid import UUID
 
+from alert_hub.domain.identity.tms_employee import TmsEmployee
 from alert_hub.domain.models.trip import TripCriteria
 
 
@@ -43,7 +44,7 @@ class LegSnapshot:
 
 @dataclass(frozen=True, slots=True)
 class TripSnapshot:
-    """Полный снимок рейса из V_ALERT_TRIP (5.6). Ответственные сохраняются модулем Identity (этап 3)."""
+    """Полный снимок рейса из V_ALERT_TRIP (5.6). Ответственных (employees) сохраняет модуль Identity (5.9)."""
 
     planned_start: datetime
     planned_end: datetime | None
@@ -51,6 +52,7 @@ class TripSnapshot:
     tms_trailer_id: str
     trailer_plate: str | None
     legs: tuple[LegSnapshot, ...]
+    employees: tuple[TmsEmployee, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

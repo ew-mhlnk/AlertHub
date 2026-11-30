@@ -12,10 +12,12 @@ from alert_hub.domain.alerts.statuses import ClosingPolicy, LatePolicy
 from alert_hub.domain.models.enums import Severity
 from alert_hub.domain.rules.rule import RuleSettings
 
-_LOAD_ACTIVE = text(
-    "SELECT code, default_severity, trigger_delay_sec, auto_resolve_window_sec, closing_policy, auto_resolvable, "
-    "late_policy, dedup_template, evidence_before_sec, rule_settings FROM alert_types WHERE active"
+_COLUMNS = (
+    "code, title, default_severity, trigger_delay_sec, auto_resolve_window_sec, closing_policy, auto_resolvable, "
+    "late_policy, dedup_template, evidence_before_sec, rule_settings, digest_allowed"
 )
+_LOAD_ACTIVE = text(f"SELECT {_COLUMNS} FROM alert_types WHERE active")
+_GET = text(f"SELECT {_COLUMNS} FROM alert_types WHERE code = :code")
 _REVISION = text("SELECT revision FROM directory_heads WHERE directory = 'alert_types'")
 
 
@@ -29,6 +31,11 @@ class SqlAlertTypes:
         """Активные типы по коду."""
         rows = await self._connection.execute(_LOAD_ACTIVE)
         return {row.code: _alert_type(row) for row in rows}
+
+    async def get(self, code: str) -> AlertType | None:
+        """Тип по коду, даже выключенный: по нему живут уже открытые алерты."""
+        row = (await self._connection.execute(_GET, {"code": code})).first()
+        return None if row is None else _alert_type(row)
 
     async def revision(self) -> int:
         """Ревизия справочника; до первой правки через API — 0."""
@@ -52,4 +59,6 @@ def _alert_type(row: Row[Any]) -> AlertType:
             hysteresis=float(settings.get("hysteresis", 0)),
             setpoint_tolerance=int(settings.get("setpoint_tolerance", 0)),
         ),
+        title=row.title,
+        digest_allowed=row.digest_allowed,
     )

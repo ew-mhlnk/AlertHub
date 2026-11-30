@@ -13,7 +13,10 @@ TEMPLATE_SEPARATOR = "||"
 
 @dataclass(frozen=True, slots=True)
 class DedupValues:
-    """Значения для шаблона. trip_id — номер рейса в TMS (tms_trip_id), а не внутренний UUID (AGENTS 4, п. 1)."""
+    """Значения для шаблона. trip_id — номер рейса в TMS (tms_trip_id), а не внутренний UUID (AGENTS 4, п. 1).
+
+    employee_id, tms_employee_id, origin_type_code — для TECH-DELIVERY и TECH-EMPLOYEE (этап 3).
+    """
 
     type_code: str
     trip_id: str | None = None
@@ -22,6 +25,9 @@ class DedupValues:
     sensor: str | None = None
     source: str | None = None
     routing_key: str | None = None
+    employee_id: str | None = None
+    tms_employee_id: str | None = None
+    origin_type_code: str | None = None
 
     def as_mapping(self) -> Mapping[str, str]:
         """Только заполненные значения: пустое значение делает вариант шаблона неподходящим."""
@@ -33,6 +39,9 @@ class DedupValues:
             "sensor": self.sensor,
             "source": self.source,
             "routing_key": self.routing_key,
+            "employee_id": self.employee_id,
+            "tms_employee_id": self.tms_employee_id,
+            "origin_type_code": self.origin_type_code,
         }
         return {name: value for name, value in values.items() if value is not None}
 

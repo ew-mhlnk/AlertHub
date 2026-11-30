@@ -2,6 +2,7 @@
 
 from typing import Protocol
 
+from alert_hub.application.ports.employees import EmployeeRepository, TripResponsibleRepository
 from alert_hub.application.ports.processed_messages import ProcessedMessageRegistry
 from alert_hub.application.ports.rules_store import RulesStore
 from alert_hub.application.ports.trips import UnitRepository
@@ -22,6 +23,16 @@ class TripEventStore(RulesStore, Protocol):
     @property
     def units(self) -> UnitRepository:
         """Трекеры: сопоставление прицепа и блокировка на время повторного прогона правил."""
+        ...
+
+    @property
+    def employees(self) -> EmployeeRepository:
+        """Карточки сотрудников из снимка рейса (5.9)."""
+        ...
+
+    @property
+    def trip_responsibles(self) -> TripResponsibleRepository:
+        """Водитель и менеджер рейса — получатели алертов (FR-30)."""
         ...
 
     @property

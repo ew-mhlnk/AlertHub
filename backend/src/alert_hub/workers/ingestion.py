@@ -27,12 +27,13 @@ from alert_hub.adapters.db.unit_of_work import SqlIngestionUnitOfWork
 from alert_hub.adapters.pft.contract import PftContract
 from alert_hub.adapters.pft.rest_client import HttpPftClient, build_http_client
 from alert_hub.adapters.pft.telemetry_parser import JsonSchemaTelemetryParser
+from alert_hub.adapters.security.hmac_tokens import HmacTokenHasher
 from alert_hub.adapters.system_clock import SystemClock
 from alert_hub.adapters.tms.contract import TmsContract
 from alert_hub.adapters.tms.event_parser import JsonSchemaTripEventParser
 from alert_hub.application.use_cases.ensure_periodic_jobs import EnsurePeriodicJobs
 from alert_hub.application.use_cases.run_due_jobs import RunDueJobs
-from alert_hub.config import IngestionSettings, Settings
+from alert_hub.config import IngestionSettings, SecuritySettings, Settings
 from alert_hub.workers.ingestion_handlers import (
     IngestionParts,
     build_handlers,
@@ -75,13 +76,20 @@ class IngestionWorker:
                     await asyncio.wait_for(stop.wait(), timeout=self.settings.jobs_poll_interval_sec)
 
 
-def build_ingestion_worker(settings: Settings, ingestion: IngestionSettings) -> IngestionWorker:
-    """Создаёт воркер с подключениями к PostgreSQL, Redis, RabbitMQ и REST PFT."""
+def build_ingestion_worker(
+    settings: Settings, ingestion: IngestionSettings, security: SecuritySettings
+) -> IngestionWorker:
+    """Создаёт воркер с подключениями к PostgreSQL, Redis, RabbitMQ и REST PFT.
+
+    security — ключ HMAC для карточек сотрудников из снимка рейса (5.9).
+    """
     engine = build_engine(settings.database_url)
     redis = build_redis(settings.redis_url)
     http = build_http_client(ingestion.pft_base_url, ingestion.pft_timeout_sec)
     parts = _build_parts(engine, redis, http, ingestion)
-    services = build_rules_services(parts.unit_of_work, parts.rules_parameters, parts.clock)
+    services = build_rules_services(
+        parts.unit_of_work, parts.rules_parameters, parts.clock, HmacTokenHasher(security.hash_key)
+    )
     process_telemetry = build_process_telemetry(parts, services)
     process_trip_event = build_process_trip_event(parts, services)
     handlers = build_handlers(parts, process_telemetry, services, ingestion)

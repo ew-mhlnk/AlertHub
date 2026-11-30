@@ -73,3 +73,22 @@ class IngestionSettings:
             jobs_poll_interval_sec=float(os.environ.get("ALERTHUB_JOBS_POLL_INTERVAL_SEC", "1")),
             last_seen_flush_interval_sec=float(os.environ.get("ALERTHUB_LAST_SEEN_FLUSH_INTERVAL_SEC", "60")),
         )
+
+
+@dataclass(frozen=True, slots=True)
+class SecuritySettings:
+    """Ключ HMAC для хэшей токенов ссылок, ключей API и табельных номеров (ТЗ 6.2; AGENTS 3, п. 8; NFR-9).
+
+    В production — из хранилища секретов. Смена ключа делает недействительными выданные ссылки и ключи API.
+    """
+
+    hash_key: str
+    reaction_url_base: str
+
+    @classmethod
+    def from_environment(cls) -> "SecuritySettings":
+        """ALERTHUB_HASH_KEY обязателен; адрес страницы реакции по умолчанию — локальная консоль."""
+        return cls(
+            hash_key=_required("ALERTHUB_HASH_KEY"),
+            reaction_url_base=os.environ.get("ALERTHUB_REACTION_URL_BASE", "http://localhost:8080/r/"),
+        )

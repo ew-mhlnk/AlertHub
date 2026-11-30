@@ -1,0 +1,67 @@
+"""Единый формат ошибок API: code, message, details, trace_id (ТЗ 7.2; contracts/openapi.yaml Error).
+
+Доменные исключения переводятся в HTTP-коды здесь, а не в сценариях: бизнес-логика не знает про HTTP.
+"""
+
+from collections.abc import Awaitable, Callable
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+
+from alert_hub.adapters.observability.trace import current_trace_id
+from alert_hub.application.ports.alerts import AlertConcurrencyError
+from alert_hub.application.use_cases.authenticate_api_client import ScopeMissingError, UnauthenticatedError
+from alert_hub.domain.alerts.errors import (
+    AlertAlreadyClosedError,
+    AlertNotFoundError,
+    IdentitySystemMismatchError,
+    InvalidReactionTransitionError,
+    NotRecipientError,
+    ReactionLinkGoneError,
+    ReassignTargetError,
+)
+
+ERRORS: dict[type[Exception], tuple[int, str]] = {
+    UnauthenticatedError: (401, "unauthorized"),
+    ScopeMissingError: (403, "forbidden"),
+    NotRecipientError: (403, "not_recipient"),
+    IdentitySystemMismatchError: (403, "identity_system_mismatch"),
+    AlertNotFoundError: (404, "not_found"),
+    AlertAlreadyClosedError: (409, "alert_closed"),
+    InvalidReactionTransitionError: (409, "invalid_reaction_transition"),
+    AlertConcurrencyError: (409, "concurrent_update"),
+    ReactionLinkGoneError: (410, "link_gone"),
+    ReassignTargetError: (422, "reassign_target_invalid"),
+}
+"""Исключение → HTTP-код и машиночитаемый code."""
+
+
+def error_response(status_code: int, code: str, message: str, details: object | None = None) -> JSONResponse:
+    """Ответ в формате Error; trace_id — для поиска в логах (AGENTS 9.5)."""
+    body: dict[str, object] = {"code": code, "message": message, "trace_id": current_trace_id()}
+    if details is not None:
+        body["details"] = details
+    headers = {"WWW-Authenticate": "ApiKey"} if status_code == 401 else None
+    return JSONResponse(status_code=status_code, content=body, headers=headers)
+
+
+def install_error_handlers(app: FastAPI) -> None:
+    """Подключает перевод доменных ошибок и ошибок проверки тела запроса."""
+    for error_type, (status_code, code) in ERRORS.items():
+        app.add_exception_handler(error_type, _handler(status_code, code))
+    app.add_exception_handler(RequestValidationError, _validation_error)
+
+
+def _handler(status_code: int, code: str) -> Callable[[Request, Exception], Awaitable[JSONResponse]]:
+    async def handle(_request: Request, error: Exception) -> JSONResponse:
+        return error_response(status_code, code, str(error))
+
+    return handle
+
+
+async def _validation_error(_request: Request, error: Exception) -> JSONResponse:
+    # Поля, не прошедшие проверку; само значение не возвращаем — в нём могут быть персональные данные.
+    problems = error.errors() if isinstance(error, RequestValidationError) else []
+    details = {"fields": [{"loc": list(item.get("loc", ())), "msg": item.get("msg", "")} for item in problems]}
+    return error_response(400, "invalid_request", "Запрос не прошёл проверку", details)

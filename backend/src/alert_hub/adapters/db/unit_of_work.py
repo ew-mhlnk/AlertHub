@@ -1,4 +1,4 @@
-"""PostgreSQL: транзакция приёма данных и репозитории внутри неё (NFR-1; AGENTS 3, п. 3)."""
+"""PostgreSQL: транзакция приёма данных, правил и алертов и репозитории внутри неё (NFR-1; AGENTS 3, п. 3)."""
 
 from datetime import timedelta
 from types import TracebackType
@@ -6,11 +6,17 @@ from typing import Self
 
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncTransaction
 
+from alert_hub.adapters.db.alert_journal import SqlEvidence, SqlTimeline
+from alert_hub.adapters.db.alert_types import SqlAlertTypes
+from alert_hub.adapters.db.alerts import SqlAlerts
 from alert_hub.adapters.db.ingestion import SqlDeadLetters, SqlLastSeenStore, SqlProcessedMessages
+from alert_hub.adapters.db.readings import SqlReadings
 from alert_hub.adapters.db.scheduled_jobs import SqlScheduledJobs
+from alert_hub.adapters.db.trips import SqlTrips
 from alert_hub.adapters.db.units import SqlUnits
 
 PFT_SOURCE = "pft"
+TMS_SOURCE = "tms"
 
 
 class TransactionNotStartedError(Exception):
@@ -77,6 +83,41 @@ class SqlIngestionUnitOfWork:
     def last_seen(self) -> SqlLastSeenStore:
         """LastSeen в PostgreSQL."""
         return SqlLastSeenStore(self._active())
+
+    @property
+    def tms_messages(self) -> SqlProcessedMessages:
+        """Дедупликация событий TmsBridge."""
+        return SqlProcessedMessages(self._active(), TMS_SOURCE)
+
+    @property
+    def readings(self) -> SqlReadings:
+        """Показания для правил."""
+        return SqlReadings(self._active())
+
+    @property
+    def trips(self) -> SqlTrips:
+        """Рейсы."""
+        return SqlTrips(self._active())
+
+    @property
+    def alerts(self) -> SqlAlerts:
+        """Алерты."""
+        return SqlAlerts(self._active())
+
+    @property
+    def timeline(self) -> SqlTimeline:
+        """Журнал алерта."""
+        return SqlTimeline(self._active())
+
+    @property
+    def evidence(self) -> SqlEvidence:
+        """Доказательства нарушения."""
+        return SqlEvidence(self._active())
+
+    @property
+    def alert_types(self) -> SqlAlertTypes:
+        """Справочник типов алертов."""
+        return SqlAlertTypes(self._active())
 
     def _active(self) -> AsyncConnection:
         if self._connection is None:

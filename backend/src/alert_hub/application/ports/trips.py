@@ -3,6 +3,7 @@
 from datetime import datetime
 from typing import Protocol
 
+from alert_hub.domain.binding.leg_progress import LegProgress
 from alert_hub.domain.models.trip import Trip
 from alert_hub.domain.models.unit import Unit, UnitSequence
 
@@ -18,8 +19,23 @@ class TripRepository(Protocol):
         """Ищет рейс, на котором стоял трекер в момент recorded_at (Binding, перецепки)."""
         ...
 
+    async def unit_released_at(self, unit_id: str, before: datetime) -> datetime | None:
+        """Когда трекер последний раз сняли с рейса (конец последнего закрытого периода до before).
+
+        Вне рейса правила смотрят показания только после этого момента: нарушение, бывшее в рейсе,
+        не должно второй раз всплыть алертом «по трекеру».
+        """
+        ...
+
     async def save_snapshot(self, trip: Trip) -> None:
-        """Сохраняет снимок рейса из события TmsBridge."""
+        """Сохраняет снимок рейса: задания, критерии, геозоны, периоды трекеров.
+
+        Ход заданий (въезд в зону выгрузки, выезд) снимок TMS не перезаписывает: его ведёт Alert Hub.
+        """
+        ...
+
+    async def save_leg_progress(self, progress: LegProgress) -> None:
+        """Сохраняет въезд в зону выгрузки или завершение задания (AGENTS 4, п. 8)."""
         ...
 
 
@@ -44,6 +60,10 @@ class UnitRepository(Protocol):
 
     async def save_sequence(self, sequence: UnitSequence) -> None:
         """Сохраняет счётчик seq трекера."""
+        ...
+
+    async def find_by_trailer(self, tms_trailer_id: str, plate: str | None) -> str | None:
+        """unit_id трекера прицепа: по сопоставлению TPRICEP.KPRIC, иначе по госномеру из реестра PFT (5.6)."""
         ...
 
     async def register(self, unit_id: str, plate: str | None) -> bool:

@@ -10,8 +10,14 @@ from alert_hub.domain.models.enums import Severity
 
 @dataclass(frozen=True, slots=True)
 class CriteriaSnapshot:
-    """Критерии рейса на момент срабатывания: чтобы разбор алерта не зависел от поздних правок в TMS."""
+    """Критерии рейса на момент срабатывания: чтобы разбор алерта не зависел от поздних правок в TMS.
 
+    tms_leg_id и tms_order_id — задание и заказ: по ним order.cancelled находит алерты отменённого задания.
+    """
+
+    tms_trip_id: str | None = None
+    tms_leg_id: str | None = None
+    tms_order_id: str | None = None
     temp_min: int | None = None
     temp_max: int | None = None
     setpoint: int | None = None

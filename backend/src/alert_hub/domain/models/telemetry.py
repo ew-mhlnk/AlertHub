@@ -5,6 +5,8 @@ from datetime import datetime
 from enum import StrEnum
 from uuid import UUID
 
+from alert_hub.domain.models.reading import Reading
+
 
 class TelemetryKind(StrEnum):
     """Тип сообщения трекера — последняя часть routing key (5.2)."""
@@ -25,6 +27,7 @@ class TelemetryMessage:
 
     sensors — ID датчиков из payload (температурные датчики камер, датчик двери). Для сообщений без
     своего датчика (установка, координаты, кнопка) список пуст, контроль молчания их учитывает по типу.
+    lat / lon — координаты из конверта (могут быть пустыми). readings — показания для правил (этап 2).
     """
 
     message_id: UUID
@@ -34,6 +37,9 @@ class TelemetryMessage:
     received_at: datetime
     kind: TelemetryKind
     sensors: tuple[str, ...]
+    lat: float | None = None
+    lon: float | None = None
+    readings: tuple[Reading, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

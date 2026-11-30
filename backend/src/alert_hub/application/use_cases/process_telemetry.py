@@ -2,6 +2,7 @@
 
 Один и тот же сценарий обрабатывает сообщения из брокера и дозапрошенные через REST,
 поэтому дубли между двумя путями отсекаются одной дедупликацией по message_id.
+С этапа 2 в той же транзакции сохраняются показания и прогоняются правила (ТЗ 5.3: C → R).
 """
 
 from dataclasses import dataclass
@@ -20,6 +21,8 @@ from alert_hub.application.ports.telemetry import (
     TelemetryParser,
 )
 from alert_hub.application.use_cases.gap_recovery_job import GapRecoveryTask, gap_recovery_job
+from alert_hub.application.use_cases.reject_message import RejectMessage
+from alert_hub.application.use_cases.run_rules_for_message import RunRulesForMessage
 from alert_hub.application.use_cases.sequence_tracker import SequenceTracker, SequenceVerdict
 from alert_hub.domain.liveness.device_clock import DeviceClockPolicy, is_device_clock_valid
 from alert_hub.domain.liveness.seen_sensors import seen_sensors
@@ -47,10 +50,12 @@ class ProcessTelemetryDependencies:
     parameters: IngestionParametersSource
     last_seen_cache: LastSeenCache
     clock: Clock
+    rules: RunRulesForMessage
+    reject: RejectMessage
 
 
 class ProcessTelemetry:
-    """Проверка по контракту, дедупликация, контроль seq, LastSeen."""
+    """Проверка по контракту, дедупликация, контроль seq, правила, LastSeen."""
 
     def __init__(self, dependencies: ProcessTelemetryDependencies) -> None:
         self._deps = dependencies
@@ -58,7 +63,7 @@ class ProcessTelemetry:
     async def execute(self, raw: RawTelemetry) -> IngestionOutcome:
         """Обрабатывает сообщение и возвращает итог.
 
-        Всё, что сценарий пишет в PostgreSQL (ProcessedMessage, seq, задача дозапроса), коммитится
+        Всё, что сценарий пишет в PostgreSQL (ProcessedMessage, seq, задача дозапроса, показания, алерты), коммитится
         одной транзакцией до возврата: вызывающий делает ack только после этого (NFR-1).
         Исключение наружу означает временный сбой — сообщение нужно повторить.
         """
@@ -75,6 +80,8 @@ class ProcessTelemetry:
 
     async def _accept(self, message: TelemetryMessage, raw: RawTelemetry) -> IngestionOutcome:
         parameters = await self._deps.parameters.load()
+        policy = DeviceClockPolicy(parameters.clock_future_tolerance, parameters.pft_history_limit)
+        clock_valid = is_device_clock_valid(message.recorded_at, message.received_at, policy)
         async with self._deps.unit_of_work() as unit_of_work:
             # Атомарная регистрация (INSERT ... ON CONFLICT DO NOTHING), а не SELECT, затем INSERT (AGENTS 9.2).
             is_new = await unit_of_work.processed_messages.register(message.message_id, message.recorded_at)
@@ -82,8 +89,11 @@ class ProcessTelemetry:
                 logger.info("telemetry_duplicate", origin=raw.origin.value)
                 return IngestionOutcome.DUPLICATE
             await self._track_sequence(unit_of_work, message, parameters)
+            if clock_valid:
+                # Показание с неверным временем устройства сохраняется, но правила по нему не запускаются (п. 18).
+                await self._deps.rules.execute(unit_of_work, message)
             await unit_of_work.commit()
-        await self._update_last_seen(message, parameters)
+        await self._update_last_seen(message, clock_valid)
         return IngestionOutcome.ACCEPTED
 
     async def _track_sequence(
@@ -103,9 +113,8 @@ class ProcessTelemetry:
         if decision.verdict is SequenceVerdict.RESET:
             logger.warning("telemetry_seq_reset", seq=message.seq, epoch=decision.sequence.epoch)
 
-    async def _update_last_seen(self, message: TelemetryMessage, parameters: IngestionParameters) -> None:
-        policy = DeviceClockPolicy(parameters.clock_future_tolerance, parameters.pft_history_limit)
-        if not is_device_clock_valid(message.recorded_at, message.received_at, policy):
+    async def _update_last_seen(self, message: TelemetryMessage, clock_valid: bool) -> None:
+        if not clock_valid:
             # Неверные часы устройства не должны сдвигать LastSeen: иначе молчание трекера спрячется (п. 18).
             logger.warning("telemetry_clock_invalid", recorded_at=message.recorded_at.isoformat(),
                            received_at=message.received_at.isoformat())  # fmt: skip
@@ -123,8 +132,5 @@ class ProcessTelemetry:
             error=error.reason,
             body=raw.body,
         )
-        async with self._deps.unit_of_work() as unit_of_work:
-            await unit_of_work.dead_letters.record(dead_letter)
-            await unit_of_work.commit()
-        # TECH-DLQ подключается на этапе 2 (AGENTS 4, п. 14); пока — запись в dlq_messages и лог.
+        await self._deps.reject.execute(dead_letter)
         logger.error("telemetry_rejected", routing_key=raw.routing_key, origin=raw.origin.value, reason=error.reason)

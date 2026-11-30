@@ -11,8 +11,8 @@
 | Статус алерта | `AlertStatus` (Enum: `created`, `notified`, `acknowledged`, `escalated`, `resolved`, `auto_resolved`) | `domain/alerts/` | 4.6 |
 | Способ закрытия | `Alert.resolution` (Enum: `policy`, `auto`, `manual`) | `domain/alerts/` | AGENTS 4, п. 10 |
 | Ручное закрытие | `CloseAlertManually` (use case), событие `closed_manually` | `application/use_cases/` | AGENTS 4, п. 10 |
-| Технический алерт | `AlertType` с кодом `TECH-*` (`TECH-DLQ`, `TECH-GAP`, `TECH-EMPLOYEE`, `TECH-DELIVERY`, `TECH-DOCS`) | `adapters/db/directories.py` | 5.2, 5.9; AGENTS 4, п. 1 |
-| Доказательства нарушения | `AlertEvidence` (только добавление) | `domain/models/`, `adapters/db/alerts.py` | AGENTS 4, п. 16 |
+| Технический алерт | `AlertType` с кодом `TECH-*` (`TECH-DLQ`, `TECH-GAP`, `TECH-EMPLOYEE`, `TECH-DELIVERY`, `TECH-DOCS`); открывает `RaiseTechnicalAlert` | `adapters/db/directories.py`, `application/use_cases/raise_technical_alert.py` | 5.2, 5.9; AGENTS 4, п. 1 |
+| Доказательства нарушения | `AlertEvidence` (только добавление) | `domain/models/`, `adapters/db/alert_journal.py` | AGENTS 4, п. 16 |
 | Тип алерта | `AlertType` (справочник), `type_code` | `domain/models/`, `adapters/db/directories.py` | 6.1 |
 | Критичность | `Severity` (Enum), `default_severity` | `domain/models/` | 4.1 |
 | Ключ дедупликации алерта | `Alert.dedup_key`, шаблон `AlertType.dedup_template` | `domain/alerts/` | FR-14, FR-17; AGENTS 4.1 |
@@ -30,8 +30,10 @@
 | SLA | `RecipientRule.sla_sec`, `AlertAssignment.sla_deadline` | `domain/models/` | 2, FR-41 |
 | Уровень эскалации | `level` | `RecipientRule`, `AlertAssignment` | FR-41 |
 | Матрица получателей | `RecipientRule` | `domain/models/`, `adapters/db/directories.py` | FR-30 |
-| Журнал алерта (модуль Journal) | `AlertTimeline` (только добавление) | `domain/journal/`, `adapters/db/alerts.py` | 3.2, 6.2 |
+| Журнал алерта (модуль Journal) | `AlertTimeline` (только добавление) | `domain/journal/`, `adapters/db/alert_journal.py` | 3.2, 6.2 |
 | Правило контроля | `Rule` (Protocol), один класс на правило | `domain/rules/` | 3.2, 3.3, 4.1 |
+| Привязка показания к рейсу | `bind` → `TripBinding` (рейс, задание, окно) | `domain/binding/trip_binding.py` | 5.7; AGENTS 4, пп. 4, 8 |
+| Повторный прогон после trip.opened | `ReevaluateTrip` | `application/use_cases/reevaluate_trip.py` | AGENTS 4, п. 20 |
 | Гистерезис | `hysteresis` (параметры правила из справочника) | `domain/rules/` | 2, FR-1 |
 | Справочник | `Directory`, эндпоинт `/directories/{name}` | `api/v1/routers/directories.py` | 6.2, 7.1, FR-11 |
 | История изменений справочника | `DirectoryRevision` (только добавление), `Alert.directory_revision` | `adapters/db/directories.py` | AGENTS 4, п. 22 |
@@ -47,7 +49,7 @@
 | Критерии задания (камера) | `TripCriteria` (привязаны к `TripLeg`) | `domain/models/` | 4.1.1, 6.1; AGENTS 4, п. 8 |
 | Камера | `compartment` (1–3) | везде | 4.1.1, 5.2 |
 | Режим установки | `ReeferMode` (Enum: `continuous`, `auto`) | `domain/models/` | FR-1b, 4.1.1 |
-| Геозона погрузки/выгрузки | `Geofence` (`kind`: `loading`, `unloading`; полигон `area` + исходные центр и радиус из TMS), проверка через `shapely` | `domain/models/`, `domain/rules/` | FR-2, 5.6, 6.1; AGENTS 1 |
+| Геозона погрузки/выгрузки | `Geofence` (`kind`: `loading`, `unloading`; полигон `area` + исходные центр и радиус из TMS), проверка попадания по кругу (`is_inside`, формула гаверсинусов) | `domain/models/`, `domain/binding/geo.py` | FR-2, 5.6, 6.1; AGENTS 1 |
 | Ответственный по рейсу | `TripResponsible` | `domain/models/` | 6.1 |
 | Перецепка (прицеп — период) | `TripUnitPeriod`, таблица `trip_unit_periods` | `domain/models/`, `adapters/db/trips.py` | 5.7; AGENTS 4.4 |
 | Привязка показания к рейсу | `Binding` | `domain/binding/` | 3.2 |

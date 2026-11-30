@@ -1,0 +1,66 @@
+"""Ключ дедупликации алерта и проверка «это нарушение уже давало алерт» (FR-14, FR-17; AGENTS 4, п. 1)."""
+
+import string
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import datetime
+
+from alert_hub.domain.alerts.errors import InvalidDedupTemplateError
+from alert_hub.domain.models.alert import Alert
+
+TEMPLATE_SEPARATOR = "||"
+
+
+@dataclass(frozen=True, slots=True)
+class DedupValues:
+    """Значения для шаблона. trip_id — номер рейса в TMS (tms_trip_id), а не внутренний UUID (AGENTS 4, п. 1)."""
+
+    type_code: str
+    trip_id: str | None = None
+    unit_id: str | None = None
+    compartment: int | None = None
+    sensor: str | None = None
+    source: str | None = None
+    routing_key: str | None = None
+
+    def as_mapping(self) -> Mapping[str, str]:
+        """Только заполненные значения: пустое значение делает вариант шаблона неподходящим."""
+        values = {
+            "type_code": self.type_code,
+            "trip_id": self.trip_id,
+            "unit_id": self.unit_id,
+            "compartment": None if self.compartment is None else str(self.compartment),
+            "sensor": self.sensor,
+            "source": self.source,
+            "routing_key": self.routing_key,
+        }
+        return {name: value for name, value in values.items() if value is not None}
+
+
+def render_dedup_key(template: str, values: DedupValues) -> str:
+    """Заполняет первый вариант шаблона, для которого известны все значения.
+
+    Пример: «{type_code}:trip:{trip_id} || {type_code}:unit:{unit_id}» — в рейсе ключ по рейсу,
+    вне рейса по трекеру. Нет подходящего варианта — InvalidDedupTemplateError.
+    """
+    known = values.as_mapping()
+    for variant in template.split(TEMPLATE_SEPARATOR):
+        pattern = variant.strip()
+        names = {name for _text, name, _spec, _conversion in string.Formatter().parse(pattern) if name}
+        if names <= known.keys():
+            return pattern.format_map(known)
+    raise InvalidDedupTemplateError(f"Для шаблона «{template}» не хватает значений")
+
+
+def is_episode_covered(latest: Alert | None, confirmed_at: datetime) -> bool:
+    """True, если последний алерт с этим ключом уже покрывает нарушение, сработавшее в confirmed_at.
+
+    Повторный прогон правил по тем же показаниям (дозапрос, trip.opened, AGENTS 4, п. 20) не должен
+    создавать второй алерт на то же нарушение, даже если первый уже закрыт. Нарушение старше последнего
+    алерта тоже считается покрытым: новых алертов «в прошлое» за уже разобранным не создаём.
+    """
+    if latest is None:
+        return False
+    if latest.triggered_at >= confirmed_at:
+        return True
+    return latest.resolved_at is None or latest.resolved_at >= confirmed_at

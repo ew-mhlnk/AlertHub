@@ -1,7 +1,7 @@
 """Точка входа воркеров: python -m alert_hub.workers.
 
 Этап 1: consumer pft.telemetry, дозапрос пропусков, сверка с PFT и сброс LastSeen.
-Consumer tms.events и эскалации подключаются на следующих этапах.
+Этап 2: consumer tms.events, правила FR-1…FR-4 и алерты. Уведомления и эскалации — следующие этапы.
 """
 
 import asyncio

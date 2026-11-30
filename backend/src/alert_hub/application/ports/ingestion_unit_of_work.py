@@ -1,4 +1,4 @@
-"""Транзакция приёма данных: всё, что пишет Ingestion, коммитится вместе (NFR-1; AGENTS 3, пп. 3, 5)."""
+"""Транзакция приёма данных: всё, что пишут Ingestion, Rules и Alerts, коммитится вместе (NFR-1; AGENTS 3, пп. 3, 5)."""
 
 from collections.abc import Callable, Sequence
 from typing import Protocol
@@ -6,6 +6,7 @@ from typing import Protocol
 from alert_hub.application.ports.processed_messages import ProcessedMessageRegistry
 from alert_hub.application.ports.scheduled_jobs import ScheduledJobQueue
 from alert_hub.application.ports.telemetry import DeadLetterRecorder
+from alert_hub.application.ports.tms import TripEventStore
 from alert_hub.application.ports.trips import UnitRepository
 from alert_hub.application.ports.unit_of_work import UnitOfWork
 from alert_hub.domain.models.unit import LastSeen
@@ -19,8 +20,12 @@ class LastSeenStore(Protocol):
         ...
 
 
-class IngestionUnitOfWork(UnitOfWork, Protocol):
-    """Одна транзакция PostgreSQL и репозитории, которые в ней работают."""
+class IngestionUnitOfWork(UnitOfWork, TripEventStore, Protocol):
+    """Одна транзакция PostgreSQL и репозитории, которые в ней работают.
+
+    Приём данных, правила и алерты пишут в одну транзакцию: сообщение подтверждается только
+    после коммита всего результата, включая алерты и журнал (NFR-1).
+    """
 
     @property
     def processed_messages(self) -> ProcessedMessageRegistry:

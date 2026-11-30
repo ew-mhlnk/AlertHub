@@ -1,0 +1,51 @@
+"""Сценарии этапа 2 поверх подделок: собираются тем же build_rules_services, что и в воркере."""
+
+from alert_hub.adapters.pft.contract import PftContract
+from alert_hub.adapters.pft.telemetry_parser import JsonSchemaTelemetryParser
+from alert_hub.adapters.tms.contract import TmsContract
+from alert_hub.adapters.tms.event_parser import JsonSchemaTripEventParser
+from alert_hub.application.use_cases.process_telemetry import ProcessTelemetry, ProcessTelemetryDependencies
+from alert_hub.application.use_cases.process_trip_event import ProcessTripEvent, ProcessTripEventDependencies
+from alert_hub.workers.rules_wiring import RulesServices, build_rules_services
+from helpers.contracts import CONTRACTS_DIR
+from helpers.ingestion_fakes import FixedClock, FixedParameters, InMemoryIngestion
+from helpers.pft_fakes import FakeLastSeenCache
+from helpers.rules_fakes import FixedRulesParameters
+
+TELEMETRY_PARSER = JsonSchemaTelemetryParser(PftContract(CONTRACTS_DIR))
+TRIP_EVENT_PARSER = JsonSchemaTripEventParser(TmsContract(CONTRACTS_DIR))
+
+
+def rules_services(store: InMemoryIngestion) -> RulesServices:
+    """Сценарии правил и алертов над хранилищем в памяти."""
+    return build_rules_services(store.unit_of_work, FixedRulesParameters(), FixedClock())
+
+
+def process_telemetry(store: InMemoryIngestion, cache: FakeLastSeenCache | None = None) -> ProcessTelemetry:
+    """Приём сообщения PFT целиком: seq, показания, правила, LastSeen."""
+    services = rules_services(store)
+    return ProcessTelemetry(
+        ProcessTelemetryDependencies(
+            unit_of_work=store.unit_of_work,
+            parser=TELEMETRY_PARSER,
+            parameters=FixedParameters(),
+            last_seen_cache=cache or FakeLastSeenCache(),
+            clock=FixedClock(),
+            rules=services.run_rules,
+            reject=services.reject,
+        )
+    )
+
+
+def process_trip_event(store: InMemoryIngestion) -> ProcessTripEvent:
+    """Приём события TmsBridge целиком."""
+    services = rules_services(store)
+    return ProcessTripEvent(
+        ProcessTripEventDependencies(
+            unit_of_work=store.unit_of_work,
+            parser=TRIP_EVENT_PARSER,
+            apply_snapshot=services.apply_snapshot,
+            cancel_order=services.cancel_order,
+            reject=services.reject,
+        )
+    )

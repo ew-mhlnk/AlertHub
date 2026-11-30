@@ -18,10 +18,11 @@ async def health_live() -> HealthLiveResponse:
     "/health/ready",
     response_model=HealthReadyResponse,
     operation_id="getHealthReady",
+    response_model_exclude_none=True,
     responses={503: {"model": HealthReadyResponse}},
 )
 async def health_ready(request: Request, response: Response) -> HealthReadyResponse:
-    """Реальная проверка PostgreSQL, RabbitMQ и Redis. 503, если хоть одна недоступна."""
+    """Реальная проверка PostgreSQL, RabbitMQ и Redis. 503, если хоть одна недоступна; pft_heartbeat — справочно."""
     return await _readiness(request, response)
 
 
@@ -29,6 +30,7 @@ async def health_ready(request: Request, response: Response) -> HealthReadyRespo
     "/health",
     response_model=HealthReadyResponse,
     operation_id="getHealth",
+    response_model_exclude_none=True,
     responses={503: {"model": HealthReadyResponse}},
 )
 async def health(request: Request, response: Response) -> HealthReadyResponse:

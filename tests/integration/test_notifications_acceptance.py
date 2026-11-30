@@ -106,8 +106,8 @@ async def _send_mail(engine: AsyncEngine, smtp_port: int, tokens: HmacTokenHashe
 
 
 def _api(engine: AsyncEngine, tokens: HmacTokenHasher) -> httpx.AsyncClient:
-    ports = ApiPorts(lambda: SqlIngestionUnitOfWork(engine, "test-api", timedelta(minutes=1)), SqlApiClients(engine),
-                     tokens, SystemClock())  # fmt: skip
+    unit_of_work = lambda: SqlIngestionUnitOfWork(engine, "test-api", timedelta(minutes=1))  # noqa: E731
+    ports = ApiPorts(unit_of_work, SqlApiClients(engine), tokens, SystemClock(), unit_of_work)
     app = create_app(probes=(), health_timeout_sec=1, services=build_api_services(ports, MessengerSecrets(None, None)))
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
 

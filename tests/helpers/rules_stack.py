@@ -41,6 +41,7 @@ def process_telemetry(store: InMemoryIngestion, cache: FakeLastSeenCache | None 
             clock=FixedClock(),
             rules=services.run_rules,
             reject=services.reject,
+            invalid_clock=services.invalid_clock,
         )
     )
 

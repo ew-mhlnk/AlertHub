@@ -36,6 +36,7 @@ def alert_message_values(context: MessageContext) -> dict[str, str]:
         "tms_trip_id": alert.criteria_snapshot.tms_trip_id or "",
         "unit_id": alert.unit_id or "",
         "compartment": "" if alert.compartment is None else str(alert.compartment),
+        "sensor": alert.sensor or "",
         "triggered_at": local_time(context),
         "late_note": LATE_NOTE if alert.late else "",
         "reaction_url": context.reaction_url or "",

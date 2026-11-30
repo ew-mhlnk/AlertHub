@@ -22,6 +22,7 @@ class JobKind(StrEnum):
     MAINTENANCE_EXPIRY = "maintenance_expiry"
     RETENTION = "retention"
     LAST_SEEN_FLUSH = "last_seen_flush"
+    LIVENESS_CHECK = "liveness_check"
 
 
 @dataclass(frozen=True, slots=True)

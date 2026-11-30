@@ -15,6 +15,7 @@ from alert_hub.api.v1.routers import (
     integrations_viber,
     reaction_links,
     reactions,
+    units,
 )
 from alert_hub.application.ports.health import HealthProbe
 from alert_hub.application.use_cases.check_readiness import CheckReadiness
@@ -51,6 +52,7 @@ def create_app(
             app.include_router(router)
         app.include_router(integrations_telegram.router)
         app.include_router(integrations_viber.router)
+        app.include_router(units.router)
     return app
 
 

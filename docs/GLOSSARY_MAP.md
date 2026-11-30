@@ -60,15 +60,19 @@
 | Перецепка (прицеп — период) | `TripUnitPeriod`, таблица `trip_unit_periods` | `domain/models/`, `adapters/db/trips.py` | 5.7; AGENTS 4.4 |
 | Привязка показания к рейсу | `Binding` | `domain/binding/` | 3.2 |
 | Трекер (unit) | `Unit`, `unit_id` | `domain/models/` | 2, 6.1 |
-| Режим обслуживания | `Unit.maintenance_mode`, `maintenance_until`, `PUT /units/{id}/maintenance` | `domain/models/`, `api/v1/routers/units.py` | FR-16; AGENTS 4, п. 12 |
+| Режим обслуживания | `Unit.maintenance_mode`, `maintenance_until`, `PUT /units/{id}/maintenance`, `SetUnitMaintenance`, `ExpireUnitMaintenance` | `domain/liveness/maintenance.py`, `api/v1/routers/units.py`, `application/use_cases/` | FR-16; AGENTS 4, п. 12 |
+| Начало контроля трекера | `units.monitoring_since` (добавлен в реестр или вышел из обслуживания) | `domain/liveness/snapshot.py` | FR-8, ТЗ 9 (этап 5) |
 | seq | `seq`, `UnitSequence.last_seq`, `UnitSequence.epoch` (сброс счётчика) | `domain/models/` | 2, 5.1; AGENTS 4, пп. 3, 19 |
 | Последние данные датчика | `LastSeen` | `domain/models/`, `adapters/cache/` | 6.1, 6.2 |
 | Контроль seq | `SequenceTracker` | `application/use_cases/` | 5.3 |
 | Дозапрос пропусков | `GapRecovery` | `application/use_cases/`, `adapters/pft/` | 5.3 |
 | Сверка с PFT | `Reconciler` | `application/use_cases/`, `workers/` | 5.4 |
 | Приём данных (модуль Ingestion) | `ProcessTelemetry` (use case) | `application/use_cases/`, `adapters/broker/` | 3.2, 5.3 |
-| Контроль молчания (модуль Liveness) | `domain/liveness/` | `domain/liveness/` | 3.2, FR-7…FR-10 |
-| Heartbeat PFT | `pft.heartbeat` | `adapters/broker/` | 5.1, FR-7 |
+| Контроль молчания (модуль Liveness) | `domain/liveness/`, `CheckLiveness` (задача `liveness_check`), `plan_silence` | `domain/liveness/`, `application/use_cases/` | 3.2, FR-7…FR-10 |
+| Heartbeat PFT | `pft.heartbeat`, `RecordPftHeartbeat`, таблица `pft_link` | `adapters/broker/`, `adapters/db/liveness.py` | 5.1, FR-7 |
+| Подавление каскада при обрыве PFT | `silence_opening_allowed` | `domain/liveness/link.py` | FR-15 |
+| Пауза после старта и восстановления связи | `pft_link.silence_grace_until`, параметр `liveness_grace_sec` | `domain/liveness/link.py` | AGENTS 4, п. 25 |
+| Лестница порогов молчания | `SilenceLadder`, таблицы `liveness_thresholds` (subject × context × level), `liveness_levels` | `domain/liveness/thresholds.py` | FR-8, FR-9, ТЗ 10.1 |
 | Конверт сообщения PFT | `TelemetryEnvelope` | `contracts/pft-telemetry.schema.json` | 5.2 |
 | Время на устройстве / приёма | `recorded_at` / `received_at` | везде | FR-12, 5.2 |
 | Обработанное сообщение | `ProcessedMessage` | `adapters/db/ingestion.py` | 6.2, NFR-2 |

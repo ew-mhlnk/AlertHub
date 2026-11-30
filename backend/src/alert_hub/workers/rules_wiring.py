@@ -20,6 +20,7 @@ from alert_hub.application.use_cases.raise_technical_alert import RaiseTechnical
 from alert_hub.application.use_cases.record_alert_event import RecordAlertEvent
 from alert_hub.application.use_cases.reevaluate_trip import ReevaluateTrip
 from alert_hub.application.use_cases.reject_message import RejectMessage
+from alert_hub.application.use_cases.report_invalid_clock import ReportInvalidClock
 from alert_hub.application.use_cases.report_unrecoverable_gap import ReportUnrecoverableGap
 from alert_hub.application.use_cases.run_rules_for_message import RunRulesForMessage
 from alert_hub.application.use_cases.sync_trip_employees import SyncTripEmployees
@@ -37,6 +38,7 @@ class RulesServices:
     apply_snapshot: ApplyTripSnapshot
     cancel_order: CancelOrder
     waiting_trips: BindWaitingTrips
+    invalid_clock: ReportInvalidClock
 
 
 def build_rules_services(
@@ -61,4 +63,5 @@ def build_rules_services(
         ),
         cancel_order=CancelOrder(journal),
         waiting_trips=BindWaitingTrips(unit_of_work, reevaluate_trip, trip_unit_alerts),
+        invalid_clock=ReportInvalidClock(technical_alerts),
     )

@@ -3,6 +3,7 @@
 import json
 from collections.abc import Sequence
 from dataclasses import asdict, fields
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
@@ -27,6 +28,12 @@ _FIND_LATEST = text(
     f"SELECT {_COLUMNS} FROM alerts WHERE dedup_key = :dedup_key ORDER BY triggered_at DESC, created_at DESC LIMIT 1"
 )
 _LIST_OPEN_BY_TRIP = text(f"SELECT {_COLUMNS} FROM alerts WHERE trip_id = :trip_id AND {_OPEN} ORDER BY triggered_at")
+# Проверка молчания: последний алерт по трекеру и датчику — все открытые и закрытые после :since (FR-8…FR-10).
+_LATEST_PER_UNIT = text(
+    f"SELECT DISTINCT ON (type_code, unit_id, COALESCE(sensor, '')) {_COLUMNS} FROM alerts "
+    f"WHERE type_code = ANY(:codes) AND unit_id IS NOT NULL AND ({_OPEN} OR triggered_at >= :since) "
+    "ORDER BY type_code, unit_id, COALESCE(sensor, ''), triggered_at DESC, created_at DESC"
+)
 _INSERT = text(
     "INSERT INTO alerts (id, type_code, dedup_key, severity, status, triggered_at, directory_revision, trip_id, "
     "unit_id, compartment, sensor, late, resolution, resolved_at, criteria_snapshot, version) VALUES (:id, "
@@ -68,6 +75,11 @@ class SqlAlerts:
     async def list_open_by_trip(self, trip_id: UUID) -> Sequence[Alert]:
         """Открытые алерты рейса."""
         return [_alert(row) for row in await self._connection.execute(_LIST_OPEN_BY_TRIP, {"trip_id": trip_id})]
+
+    async def latest_per_unit(self, type_codes: Sequence[str], since: datetime) -> Sequence[Alert]:
+        """Последний алерт каждого типа по трекеру и датчику (для проверки молчания)."""
+        parameters = {"codes": list(type_codes), "since": since}
+        return [_alert(row) for row in await self._connection.execute(_LATEST_PER_UNIT, parameters)]
 
     async def add(self, alert: Alert) -> None:
         """Новый алерт. Второй открытый с тем же ключом не даст вставить частичный уникальный индекс."""

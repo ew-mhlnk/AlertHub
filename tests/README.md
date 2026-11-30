@@ -9,5 +9,5 @@
 
 Запуск всех проверок — `make check` из корня репозитория. Интеграционным тестам нужны PostgreSQL, RabbitMQ и Redis
 из Docker Compose (`make test-db` поднимает все три); адрес PostgreSQL — `ALERTHUB_TEST_ADMIN_URL`, брокера и Redis —
-`ALERTHUB_TEST_RABBITMQ_URL` и `ALERTHUB_TEST_REDIS_URL` (по умолчанию порты 55672 и 56379 с хоста).
+`ALERTHUB_TEST_RABBITMQ_URL` и `ALERTHUB_TEST_REDIS_URL` (по умолчанию порты 25672 и 26379 с хоста).
 Тесты берут отдельный vhost RabbitMQ `alerthub_test` и базу Redis 15, поэтому не мешают запущенному `make up`.

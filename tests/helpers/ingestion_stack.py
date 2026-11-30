@@ -25,9 +25,9 @@ from helpers.documents_bridge import DocumentsBridge, running_documents_bridge
 
 TEST_VHOST = "alerthub_test"
 TEST_SECURITY = SecuritySettings(hash_key="test-hash-key", reaction_url_base="http://console.test/r/")
-RABBITMQ_URL = os.environ.get("ALERTHUB_TEST_RABBITMQ_URL", "amqp://alerthub:alerthub-rabbit-local@localhost:55672/")
+RABBITMQ_URL = os.environ.get("ALERTHUB_TEST_RABBITMQ_URL", "amqp://alerthub:alerthub-rabbit-local@localhost:25672/")
 RABBITMQ_MANAGEMENT_URL = os.environ.get("ALERTHUB_TEST_RABBITMQ_MANAGEMENT_URL", "http://localhost:15672")
-REDIS_URL = os.environ.get("ALERTHUB_TEST_REDIS_URL", "redis://localhost:56379/15")
+REDIS_URL = os.environ.get("ALERTHUB_TEST_REDIS_URL", "redis://localhost:26379/15")
 
 
 @dataclass(frozen=True)

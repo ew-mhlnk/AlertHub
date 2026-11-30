@@ -45,7 +45,8 @@ services:
       - ./infra/postgres/01-roles.sh:/docker-entrypoint-initdb.d/01-roles.sh:ro
       - postgres-data:/var/lib/postgresql/data
     ports:
-      - "${POSTGRES_HOST_PORT:-55432}:5432"
+      # Порты с хоста — ниже 32768: выше Linux раздаёт исходящие соединения, и порт может оказаться занят.
+      - "${POSTGRES_HOST_PORT:-25432}:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d alerthub"]
       interval: 3s
@@ -62,7 +63,7 @@ services:
     ports:
       - "15672:15672"
       # AMQP с хоста — для интеграционных тестов (tests/integration), сервисам внутри Compose не нужен.
-      - "${RABBITMQ_HOST_PORT:-55672}:5672"
+      - "${RABBITMQ_HOST_PORT:-25672}:5672"
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
       interval: 5s
@@ -73,7 +74,7 @@ services:
     image: redis:7-alpine
     ports:
       # Для интеграционных тестов с хоста (они берут отдельную базу Redis 15).
-      - "${REDIS_HOST_PORT:-56379}:6379"
+      - "${REDIS_HOST_PORT:-26379}:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 3s

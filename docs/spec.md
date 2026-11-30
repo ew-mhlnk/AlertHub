@@ -1,6 +1,6 @@
 # ТЗ: Alert Hub — система контроля событий рейса
 
-> Источник: Confluence, пространство AHUB, страница [90472449](https://lansomo.atlassian.net/wiki/spaces/AHUB/pages/90472449), версия 22 от 2026-11-27.
+> Источник: Confluence, пространство AHUB, страница [90472449](https://lansomo.atlassian.net/wiki/spaces/AHUB/pages/90472449), версия 23 от 2026-11-30.
 > Разделы упорядочены по номерам 1–10. Диаграммы приведены исходниками Mermaid.
 
 ## 1. Цель и контекст

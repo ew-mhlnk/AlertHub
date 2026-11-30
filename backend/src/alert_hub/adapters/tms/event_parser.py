@@ -82,6 +82,7 @@ def _trip_snapshot(snapshot: dict[str, Any]) -> TripSnapshot:
         trailer_plate=trailer.get("plate"),
         legs=tuple(_leg(leg) for leg in snapshot["legs"]),
         employees=tuple(_employee(employee) for employee in snapshot.get("employees", ())),
+        tms_tractor_id=snapshot.get("tractor_id"),
     )
 
 

@@ -106,3 +106,7 @@ class Trip:
     tms_trailer_id: str | None = None
     """Прицеп из снимка TMS (TPRICEP.KPRIC): по нему трекер ищется заново, если сразу не нашёлся."""
     trailer_plate: str | None = None
+    tms_tractor_id: str | None = None
+    """Тягач из путевого листа (TPUTLIST.KAVTO): его документы проверяются раз в сутки (ТЗ 5.8; FR-5, FR-6)."""
+    tms_driver_id: str | None = None
+    """Водитель в TMS (TSOTR.ID): документы водителя проверяются и без табельного номера (ТЗ 5.8)."""

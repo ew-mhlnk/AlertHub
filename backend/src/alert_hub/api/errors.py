@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 
 from alert_hub.adapters.observability.trace import current_trace_id
 from alert_hub.application.ports.alerts import AlertConcurrencyError
+from alert_hub.application.ports.documents import DocumentsUnavailableError
 from alert_hub.application.use_cases.authenticate_api_client import ScopeMissingError, UnauthenticatedError
 from alert_hub.domain.alerts.errors import (
     AlertAlreadyClosedError,
@@ -35,6 +36,7 @@ ERRORS: dict[type[Exception], tuple[int, str]] = {
     InvalidReactionTransitionError: (409, "invalid_reaction_transition"),
     AlertConcurrencyError: (409, "concurrent_update"),
     ReactionLinkGoneError: (410, "link_gone"),
+    DocumentsUnavailableError: (503, "documents_unavailable"),
     ReassignTargetError: (422, "reassign_target_invalid"),
 }
 """Исключение → HTTP-код и машиночитаемый code."""

@@ -10,7 +10,7 @@ from uuid import uuid4
 
 from alert_hub.domain.binding.geo import circle_polygon
 from alert_hub.domain.binding.unit_periods import close_unit_periods, next_unit_periods
-from alert_hub.domain.models.enums import GeofenceKind, ReeferMode
+from alert_hub.domain.models.enums import GeofenceKind, RecipientRole, ReeferMode
 from alert_hub.domain.models.trip import (
     LEG_PENDING,
     TRIP_CLOSED,
@@ -63,6 +63,8 @@ def build_trip(data: TripSnapshotInput) -> Trip:
         unit_periods=_unit_periods(data, snapshot),
         tms_trailer_id=snapshot.tms_trailer_id,
         trailer_plate=snapshot.trailer_plate,
+        tms_tractor_id=snapshot.tms_tractor_id,
+        tms_driver_id=_driver_id(snapshot),
     )
 
 
@@ -124,3 +126,11 @@ def _rule_inputs(trip: Trip) -> tuple[tuple[object, ...], ...]:
     return tuple(
         (leg.tms_leg_id, leg.sequence, leg.is_reefer, leg.reefer_mode, leg.criteria, leg.geofences) for leg in trip.legs
     )
+
+
+def _driver_id(snapshot: TripSnapshot) -> str | None:
+    # Водитель для проверки документов (ТЗ 5.8): TSOTR.ID из снимка, даже если у него нет табельного номера.
+    for employee in snapshot.employees:
+        if employee.role is RecipientRole.DRIVER:
+            return employee.tms_employee_id
+    return None

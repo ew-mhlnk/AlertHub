@@ -92,3 +92,25 @@ class SecuritySettings:
             hash_key=_required("ALERTHUB_HASH_KEY"),
             reaction_url_base=os.environ.get("ALERTHUB_REACTION_URL_BASE", "http://localhost:8080/r/"),
         )
+
+
+@dataclass(frozen=True, slots=True)
+class DocumentsSettings:
+    """Адрес read-only эндпоинта документов TmsBridge и таймаут (ТЗ 5.8; AGENTS 4, п. 9: 3 секунды).
+
+    Нужен и API (синхронный POST /checks/trip), и воркеру (проверки после событий рейса и по расписанию).
+    """
+
+    tms_bridge_url: str
+    contracts_dir: Path
+    timeout_sec: float = 3.0
+    parameters_cache_ttl_sec: float = 30.0
+
+    @classmethod
+    def from_environment(cls) -> "DocumentsSettings":
+        """ALERTHUB_TMS_BRIDGE_URL обязателен."""
+        return cls(
+            tms_bridge_url=_required("ALERTHUB_TMS_BRIDGE_URL"),
+            contracts_dir=Path(os.environ.get("ALERTHUB_CONTRACTS_DIR", str(_DEVELOPMENT_CONTRACTS_DIR))),
+            timeout_sec=float(os.environ.get("ALERTHUB_TMS_BRIDGE_TIMEOUT_SEC", "3")),
+        )

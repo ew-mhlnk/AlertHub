@@ -19,6 +19,7 @@ class JobKind(StrEnum):
     GAP_RECOVERY = "gap_recovery"
     RECONCILE = "reconcile"
     DOCUMENTS_DAILY_CHECK = "documents_daily_check"
+    DOCUMENTS_CHECK = "documents_check"
     MAINTENANCE_EXPIRY = "maintenance_expiry"
     RETENTION = "retention"
     LAST_SEEN_FLUSH = "last_seen_flush"

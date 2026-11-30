@@ -63,31 +63,26 @@ async def emit_trip_event(
 
 
 @app.get("/documents")
-async def documents(driver: str, tractor: str, trailer: str) -> dict[str, object]:
-    """Read-only эндпоинт документов TmsBridge (AGENTS 4, п. 9). Страховка прицепа просрочена — для этапа 6."""
+async def documents(
+    driver: str | None = None, tractor: str | None = None, trailer: str | None = None
+) -> dict[str, object]:
+    """Read-only эндпоинт документов TmsBridge (contracts/tms-documents.schema.json; AGENTS 4, п. 9).
+
+    Приёмка этапа 6: страховка прицепа просрочена (FR-5), страховка тягача истекает через 5 дней (FR-6).
+    Медкомиссия водителя — дата из TSOTR без TVADOK.DAYEND (warn_days = null), действует ещё 200 дней.
+    Участника, которого не передали, в ответе нет.
+    """
     today = utc_now().date()
-    return {
-        "items": [
-            {
-                "subject_kind": "driver",
-                "subject_id": driver,
-                "document_type": "MED",
-                "valid_until": str(today + timedelta(days=200)),
-                "warn_days": 14,
-            },
-            {
-                "subject_kind": "tractor",
-                "subject_id": tractor,
-                "document_type": "INSURANCE",
-                "valid_until": str(today + timedelta(days=5)),
-                "warn_days": 10,
-            },
-            {
-                "subject_kind": "trailer",
-                "subject_id": trailer,
-                "document_type": "INSURANCE",
-                "valid_until": str(today - timedelta(days=1)),
-                "warn_days": 10,
-            },
-        ]
-    }
+    # Участник, номер, тип документа, срок, TVADOK.DAYEND.
+    samples = (
+        ("driver", driver, "MED", today + timedelta(days=200), None),
+        ("tractor", tractor, "INSURANCE", today + timedelta(days=5), 10),
+        ("trailer", trailer, "INSURANCE", today - timedelta(days=1), 10),
+    )
+    items = [
+        {"subject_kind": kind, "subject_id": subject_id, "document_type": document_type,
+         "valid_until": valid_until.isoformat(), "warn_days": warn_days}
+        for kind, subject_id, document_type, valid_until, warn_days in samples
+        if subject_id
+    ]  # fmt: skip
+    return {"items": items}

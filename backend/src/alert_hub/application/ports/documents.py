@@ -1,37 +1,33 @@
-"""Порт хранилища документов (ТЗ 5.8, FR-20…FR-22; AGENTS 4, п. 9)."""
+"""Порт хранилища документов (ТЗ 5.8, FR-20…FR-22; AGENTS 4, п. 9).
+
+Alert Hub не ходит в Oracle и не хранит копию документов: каждый раз спрашивает read-only эндпоинт TmsBridge.
+"""
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date
 from typing import Protocol
+
+from alert_hub.domain.models.document import DocumentRecord
 
 
 @dataclass(frozen=True, slots=True)
 class DocumentsQuery:
-    """Чьи документы проверить: ID водителя, тягача и прицепа в TMS."""
+    """Чьи документы проверить: ID водителя (TSOTR.ID), тягача (KAVTO) и прицепа (KPRIC) в TMS.
 
-    driver_tms_employee_id: str
-    tractor_id: str
-    trailer_id: str
+    None — этого участника нет в рейсе (например, путевой лист без тягача): его документы не запрашиваются.
+    """
 
-
-@dataclass(frozen=True, slots=True)
-class DocumentRecord:
-    """Документ и его срок. warn_days — за сколько дней предупреждать (TVADOK.DAYEND или справочник, FR-6)."""
-
-    subject_kind: str
-    subject_id: str
-    document_type: str
-    valid_until: date
-    warn_days: int
+    driver_tms_employee_id: str | None
+    tractor_id: str | None
+    trailer_id: str | None
 
 
 class DocumentsUnavailableError(Exception):
-    """Источник документов не ответил: /checks/trip отвечает 503, создаётся TECH-DOCS (AGENTS 4, п. 9)."""
+    """Источник документов не ответил или ответил не по контракту: /checks/trip даёт 503, создаётся TECH-DOCS."""
 
 
 class DocumentsPort(Protocol):
-    """Чтение документов. В production — read-only эндпоинт TmsBridge с таймаутом 3 с."""
+    """Чтение документов. В production — read-only эндпоинт TmsBridge с таймаутом 3 с (AGENTS 4, п. 9)."""
 
     async def find(self, query: DocumentsQuery) -> Sequence[DocumentRecord]:
         """Возвращает действующие (не архивные) документы. Недоступность — DocumentsUnavailableError."""

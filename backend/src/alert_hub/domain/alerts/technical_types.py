@@ -5,3 +5,6 @@ TECH_DELIVERY = "TECH-DELIVERY"
 
 TECH_EMPLOYEE = "TECH-EMPLOYEE"
 """Сотрудник TMS без табельного номера или с дублем: алерты ему не назначаются (5.9)."""
+
+TECH_DOCS = "TECH-DOCS"
+"""Источник документов (read-only эндпоинт TmsBridge) недоступен: проверка FR-5/FR-6 не выполнена (AGENTS 4, п. 9)."""

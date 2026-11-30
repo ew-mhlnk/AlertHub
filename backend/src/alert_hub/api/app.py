@@ -10,6 +10,7 @@ from alert_hub.api.middleware.trace_id import trace_id_middleware
 from alert_hub.api.services import ApiServices
 from alert_hub.api.v1.routers import (
     alerts,
+    checks,
     health,
     integrations_telegram,
     integrations_viber,
@@ -53,6 +54,8 @@ def create_app(
         app.include_router(integrations_telegram.router)
         app.include_router(integrations_viber.router)
         app.include_router(units.router)
+        if services.check_trip is not None:
+            app.include_router(checks.router)
     return app
 
 

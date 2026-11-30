@@ -43,6 +43,8 @@ async def load_trip(connection: AsyncConnection, trip_row: Row[Any]) -> Trip:
         unit_periods=tuple(TripUnitPeriod(row.unit_id, row.valid_from, row.valid_to) for row in periods),
         tms_trailer_id=trip_row.tms_trailer_id,
         trailer_plate=trip_row.trailer_plate,
+        tms_tractor_id=trip_row.tms_tractor_id,
+        tms_driver_id=trip_row.tms_driver_id,
     )
 
 

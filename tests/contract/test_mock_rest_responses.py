@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 
 from helpers.contracts import errors, validator_for, validator_for_routing_key
 from pft_mock import app as pft_app
+from tms_mock import app as tms_app
 
 SCHEMA = "pft-telemetry.schema.json"
 
@@ -29,3 +30,14 @@ async def test_simulated_seq_grows_by_one_and_messages_are_valid() -> None:
     _, second = unit.next_temperature(datetime(2026, 11, 30, 10, 1, tzinfo=UTC))
     assert second["seq"] == first["seq"] + 1  # type: ignore[operator]
     assert errors(validator_for_routing_key(SCHEMA, first_key), first) == []
+
+
+async def test_tms_mock_documents_match_contract_and_cover_stage6_acceptance() -> None:
+    # Этап 6: страховка прицепа просрочена (FR-5), у даты TSOTR водителя нет TVADOK.DAYEND (warn_days = null).
+    response = await tms_app.documents(driver="1042", tractor="3001", trailer="4001")
+    assert errors(validator_for("tms-documents.schema.json"), response) == []
+    by_kind = {item["subject_kind"]: item for item in response["items"]}  # type: ignore[attr-defined]
+    assert by_kind["driver"]["warn_days"] is None
+    assert by_kind["trailer"]["valid_until"] < str(datetime.now(UTC).date())
+    only_trailer = await tms_app.documents(trailer="4001")
+    assert [item["subject_kind"] for item in only_trailer["items"]] == ["trailer"]  # type: ignore[attr-defined]

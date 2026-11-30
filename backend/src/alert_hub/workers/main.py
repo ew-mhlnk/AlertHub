@@ -4,6 +4,8 @@
 Этап 2: consumer tms.events, правила FR-1…FR-4 и алерты.
 Этап 3: очереди уведомлений по каналам (FR-50, FR-51).
 Этап 4: таймеры эскалации из scheduled_jobs (FR-40…FR-44; NFR-4, NFR-5).
+Этап 5: контроль молчания (FR-7…FR-10, FR-15, FR-16).
+Этап 6: проверка документов после событий рейса и раз в сутки (FR-5, FR-6, FR-22).
 """
 
 import asyncio
@@ -13,7 +15,7 @@ import structlog
 
 from alert_hub.adapters.broker.declare_topology import declare_topology
 from alert_hub.adapters.observability.logging import configure_logging
-from alert_hub.config import IngestionSettings, SecuritySettings, Settings
+from alert_hub.config import DocumentsSettings, IngestionSettings, SecuritySettings, Settings
 from alert_hub.config_channels import ChannelSettings
 from alert_hub.workers.ingestion import build_ingestion_worker
 from alert_hub.workers.notifications import build_notification_worker
@@ -28,7 +30,7 @@ async def run() -> None:
     await declare_topology(settings.rabbitmq_url)
     ingestion = IngestionSettings.from_environment()
     security = SecuritySettings.from_environment()
-    worker = build_ingestion_worker(settings, ingestion, security)
+    worker = build_ingestion_worker(settings, ingestion, security, DocumentsSettings.from_environment())
     notifier = build_notification_worker(settings, ingestion, security, ChannelSettings.from_environment())
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()

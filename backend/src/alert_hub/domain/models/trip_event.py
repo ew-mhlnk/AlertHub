@@ -53,6 +53,7 @@ class TripSnapshot:
     trailer_plate: str | None
     legs: tuple[LegSnapshot, ...]
     employees: tuple[TmsEmployee, ...] = ()
+    tms_tractor_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

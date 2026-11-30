@@ -17,7 +17,7 @@
 
 - `backend/` — сам Alert Hub (Python): API, воркеры, миграции БД.
 - `frontend/` — веб-консоль на React: страница реакции по ссылке из письма, просмотр алертов, справочники и права.
-- `contracts/` — схемы сообщений и API, общие для всех: `pft-telemetry`, `tms-events`, `events`, `webhook-events`, `openapi.yaml`.
+- `contracts/` — схемы сообщений и API, общие для всех: `pft-telemetry`, `tms-events`, `tms-documents`, `events`, `webhook-events`, `openapi.yaml`.
 - `mocks/` — заглушки PFT, TmsBridge, каналов и SSO для локального запуска и тестов.
 - `tests/` — модульные, контрактные и интеграционные тесты.
 - `infra/` — служебные файлы окружения (создание ролей PostgreSQL), `scripts/` — проверки кода.

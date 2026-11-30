@@ -12,7 +12,8 @@ from alert_hub.domain.binding.leg_progress import LegProgress
 from alert_hub.domain.models.trip import Trip
 
 _TRIP_COLUMNS = (
-    "id, tms_trip_id, status, planned_start, planned_end, closed_at, snapshot_version, tms_trailer_id, trailer_plate"
+    "id, tms_trip_id, status, planned_start, planned_end, closed_at, snapshot_version, tms_trailer_id, trailer_plate, "
+    "tms_tractor_id, tms_driver_id"
 )
 _BY_TMS_ID = text(f"SELECT {_TRIP_COLUMNS} FROM trips WHERE tms_trip_id = :tms_trip_id")
 # Binding: рейс, на котором стоял трекер в момент recorded_at (перецепки, AGENTS 4, п. 4).

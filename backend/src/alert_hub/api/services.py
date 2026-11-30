@@ -8,6 +8,7 @@ from alert_hub.application.ports.liveness import MaintenanceUnitOfWorkFactory
 from alert_hub.application.ports.notifications import NotificationUnitOfWorkFactory
 from alert_hub.application.ports.tokens import TokenHasher
 from alert_hub.application.use_cases.authenticate_api_client import AuthenticateApiClient
+from alert_hub.application.use_cases.check_trip_documents import CheckTripDocuments
 from alert_hub.application.use_cases.close_alert_manually import CloseAlertManually
 from alert_hub.application.use_cases.escalation_assembly import build_escalate_assignment
 from alert_hub.application.use_cases.react_via_api import ReactViaApi
@@ -36,6 +37,8 @@ class ApiPorts:
     tokens: TokenHasher
     clock: Clock
     maintenance_unit_of_work: MaintenanceUnitOfWorkFactory
+    check_trip: CheckTripDocuments | None = None
+    """Проверка документов (этап 6). None — роутер /checks/trip не подключается (тесты других этапов)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,6 +53,7 @@ class ApiServices:
     close_alert: CloseAlertManually
     messengers: MessengerSecrets
     set_maintenance: SetUnitMaintenance
+    check_trip: CheckTripDocuments | None = None
 
 
 def build_api_services(ports: ApiPorts, messengers: MessengerSecrets) -> ApiServices:
@@ -65,4 +69,5 @@ def build_api_services(ports: ApiPorts, messengers: MessengerSecrets) -> ApiServ
         close_alert=CloseAlertManually(ports.unit_of_work, journal, ports.clock),
         messengers=messengers,
         set_maintenance=SetUnitMaintenance(ports.maintenance_unit_of_work, ports.clock),
+        check_trip=ports.check_trip,
     )

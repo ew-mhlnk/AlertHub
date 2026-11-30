@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://alerthub.local/contracts/tms-documents.schema.json",
+  "title": "Документы рейса: read-only эндпоинт TmsBridge → Alert Hub (ТЗ 5.8; AGENTS 4, п. 9)",
+  "description": "Ответ `GET /documents?driver=&tractor=&trailer=`. Параметр без значения не передаётся: такого участника в рейсе нет. Возвращаются только действующие (не архивные, `ARCH = 0`) документы: TDOKS и даты TSOTR водителя, TDOKA тягача, TDOKP прицепа. Таймаут на стороне Alert Hub — 3 с; недоступность или ответ не по схеме — `503 documents_unavailable` и `TECH-DOCS`.",
+  "type": "object",
+  "required": ["items"],
+  "properties": {
+    "items": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/document" }
+    }
+  },
+  "$defs": {
+    "document": {
+      "type": "object",
+      "required": ["subject_kind", "subject_id", "document_type", "valid_until", "warn_days"],
+      "properties": {
+        "subject_kind": { "type": "string", "enum": ["driver", "tractor", "trailer"], "description": "Чей документ." },
+        "subject_id": { "type": "string", "minLength": 1, "description": "TSOTR.ID водителя, KAVTO тягача или KPRIC прицепа." },
+        "document_type": { "type": "string", "minLength": 1, "description": "Тип документа TVADOK или имя поля TSOTR (MED, MEDSPR, VOD_MEJ, VIEZD, SHENG, PRDEL)." },
+        "valid_until": { "type": "string", "format": "date", "description": "DATEND (или дата из TSOTR) — последний день действия, местная дата TMS." },
+        "warn_days": {
+          "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "null" }],
+          "description": "TVADOK.DAYEND — за сколько дней предупреждать (FR-6). null для дат из TSOTR: тогда срок из справочника Alert Hub."
+        }
+      }
+    }
+  }
+}

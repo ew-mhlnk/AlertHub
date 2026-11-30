@@ -9,6 +9,8 @@ x-backend-env: &backend-env
   ALERTHUB_REDIS_URL: redis://redis:6379/0
   ALERTHUB_LOG_LEVEL: ${ALERTHUB_LOG_LEVEL:-INFO}
   ALERTHUB_PFT_BASE_URL: http://pft-mock:8081
+  # Этап 6: read-only эндпоинт документов TmsBridge (ТЗ 5.8; AGENTS 4, п. 9), локально — заглушка tms-mock.
+  ALERTHUB_TMS_BRIDGE_URL: http://tms-mock:8082
   # Этап 3: ключ HMAC для хэшей токенов ссылок, ключей API и табельных номеров (NFR-9) и каналы-заглушки.
   ALERTHUB_HASH_KEY: ${ALERTHUB_HASH_KEY:-alerthub-hash-key-local}
   ALERTHUB_REACTION_URL_BASE: ${ALERTHUB_REACTION_URL_BASE:-http://localhost:8080/r/}

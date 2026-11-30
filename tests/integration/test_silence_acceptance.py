@@ -17,6 +17,7 @@ import pytest
 
 from alert_hub.adapters.broker.declare_topology import declare_topology
 from helpers.database import MigratedDatabase
+from helpers.documents_bridge import DocumentsBridge, running_documents_bridge
 from helpers.escalation_db import employee
 from helpers.ingestion_stack import build_test_worker, clear_redis, recreate_vhost, running_pft_mock
 
@@ -131,9 +132,9 @@ async def test_pft_outage_gives_one_link_alert_and_control_resumes_after_it(
     await clear_redis()
     await declare_topology(rabbitmq_url)
     stop = asyncio.Event()
-    async with AsyncExitStack() as pft:
+    async with running_documents_bridge(DocumentsBridge()) as documents_url, AsyncExitStack() as pft:
         pft_url = await pft.enter_async_context(running_pft_mock(rabbitmq_url, HEARTBEAT_INTERVAL_SEC))
-        worker = asyncio.create_task(build_test_worker(test_database, rabbitmq_url, pft_url).run(stop))
+        worker = asyncio.create_task(build_test_worker(test_database, rabbitmq_url, pft_url, documents_url).run(stop))
         try:
             await _wait_for(lambda: _heartbeat_since(app, since), "heartbeat PFT дошёл до Alert Hub")
             await pft.aclose()  # PFT остановлена: heartbeat больше не приходит

@@ -17,10 +17,11 @@ import uvicorn
 from redis.asyncio import Redis
 
 from alert_hub.adapters.broker.declare_topology import declare_topology
-from alert_hub.config import IngestionSettings, SecuritySettings, Settings
+from alert_hub.config import DocumentsSettings, IngestionSettings, SecuritySettings, Settings
 from alert_hub.workers.ingestion import IngestionWorker, build_ingestion_worker
 from helpers.contracts import CONTRACTS_DIR
 from helpers.database import MigratedDatabase
+from helpers.documents_bridge import DocumentsBridge, running_documents_bridge
 
 TEST_VHOST = "alerthub_test"
 TEST_SECURITY = SecuritySettings(hash_key="test-hash-key", reaction_url_base="http://console.test/r/")
@@ -35,6 +36,7 @@ class IngestionStack:
 
     rabbitmq_url: str
     pft_url: str
+    documents: DocumentsBridge
 
 
 def _free_port() -> int:
@@ -90,8 +92,13 @@ async def running_pft_mock(rabbitmq_url: str, heartbeat_interval_sec: float = 36
         await task
 
 
-def build_test_worker(database: MigratedDatabase, rabbitmq_url: str, pft_url: str) -> IngestionWorker:
-    """Воркер приёма данных с быстрым опросом задач и сбросом LastSeen раз в секунду."""
+def build_test_worker(
+    database: MigratedDatabase, rabbitmq_url: str, pft_url: str, documents_url: str
+) -> IngestionWorker:
+    """Воркер приёма данных с быстрым опросом задач и сбросом LastSeen раз в секунду.
+
+    documents_url — тестовый эндпоинт документов TmsBridge (этап 6, helpers/documents_bridge.py).
+    """
     settings = Settings(
         database_url=database.app_url.replace("postgresql://", "postgresql+asyncpg://"),
         rabbitmq_url=rabbitmq_url,
@@ -104,7 +111,10 @@ def build_test_worker(database: MigratedDatabase, rabbitmq_url: str, pft_url: st
         last_seen_flush_interval_sec=1.0,
         parameters_cache_ttl_sec=0.0,
     )
-    return build_ingestion_worker(settings, ingestion, TEST_SECURITY)
+    documents = DocumentsSettings(
+        tms_bridge_url=documents_url, contracts_dir=CONTRACTS_DIR, timeout_sec=3.0, parameters_cache_ttl_sec=0.0
+    )
+    return build_ingestion_worker(settings, ingestion, TEST_SECURITY, documents)
 
 
 @asynccontextmanager
@@ -113,11 +123,13 @@ async def running_ingestion(database: MigratedDatabase) -> AsyncIterator[Ingesti
     rabbitmq_url = await recreate_vhost()
     await clear_redis()
     await declare_topology(rabbitmq_url)
-    async with running_pft_mock(rabbitmq_url) as pft_url:
+    bridge = DocumentsBridge()
+    async with running_pft_mock(rabbitmq_url) as pft_url, running_documents_bridge(bridge) as documents_url:
         stop = asyncio.Event()
-        worker_task = asyncio.create_task(build_test_worker(database, rabbitmq_url, pft_url).run(stop))
+        worker = build_test_worker(database, rabbitmq_url, pft_url, documents_url)
+        worker_task = asyncio.create_task(worker.run(stop))
         try:
-            yield IngestionStack(rabbitmq_url=rabbitmq_url, pft_url=pft_url)
+            yield IngestionStack(rabbitmq_url=rabbitmq_url, pft_url=pft_url, documents=bridge)
         finally:
             stop.set()
             await asyncio.wait_for(worker_task, timeout=30)

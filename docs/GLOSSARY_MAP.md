@@ -98,6 +98,9 @@
 | Клиент API | `ApiClient` (хранится `key_hash`, `scopes`, `identity_system`), `AuthenticateApiClient`, `require_scope` | `application/ports/api_clients.py`, `api/auth.py` | 7.2; AGENTS 4, п. 21 |
 | Пользователь консоли | вход по OIDC, роли `viewer`, `operator`, `admin`, `auditor` | `api/`, `frontend/` | AGENTS 1, 4, п. 21 |
 | Webhook | `WebhookSubscription` (секрет — `secret_encrypted`), канал `webhook`, `event_id` | `adapters/channels/webhook.py` | 7.1, 7.2; AGENTS 3.8, 4, п. 28 |
-| Проверка рейса | `POST /checks/trip`, `CheckTripDocuments` (use case) | `api/v1/routers/checks.py`, `application/use_cases/` | FR-20 |
-| Хранилище документов | `DocumentsPort` (в production — read-only эндпоинт TmsBridge) | `adapters/documents/` | 5.8; AGENTS 4, п. 9 |
+| Проверка рейса | `POST /checks/trip`, `CheckTripDocuments` (один сценарий для API, `trip.opened`, `trip.closed` и обхода), `CheckTrigger`, `RecordDocumentFindings` (алерты FR-5/FR-6 или `AuditLog`) | `api/v1/routers/checks.py`, `application/use_cases/check_trip_documents.py`, `record_document_findings.py` | FR-20…FR-22 |
+| Документ и его срок | `DocumentRecord` (`warn_days` = TVADOK.DAYEND или `None` для дат TSOTR), `DocumentProblem`, `ProblemKind` (`expired` — FR-5, `expiring` — FR-6) | `domain/models/document.py` | 5.8 |
+| Правила документов | `is_document_expired` (FR-5), `is_document_expiring` (FR-6), `find_document_problems`, `WarnDaysPolicy` (справочник `documents_warn_days_*`), `check_date_for` (дата по часовому поясу TMS) | `domain/rules/fr05_document_expired.py`, `fr06_document_expiring.py`, `document_check.py` | FR-5, FR-6 |
+| Проверка документов по расписанию | задачи `scheduled_jobs.kind = documents_check` (рейс) и `documents_daily_check` (обход открытых рейсов) | `application/use_cases/documents_jobs.py` | 5.8, FR-22 |
+| Хранилище документов | `DocumentsPort` (в production — read-only эндпоинт TmsBridge `GET /documents`, контракт `contracts/tms-documents.schema.json`, таймаут 3 с) | `adapters/documents/tms_bridge.py` | 5.8; AGENTS 4, п. 9 |
 | Ключ идемпотентности | `Idempotency-Key`, таблица `idempotency_keys` (PostgreSQL) | `api/`, `adapters/db/` | 7.2, NFR-2; AGENTS 4, п. 25 |

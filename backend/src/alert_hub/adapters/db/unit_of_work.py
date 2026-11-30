@@ -15,6 +15,7 @@ from alert_hub.adapters.db.alerts import SqlAlerts
 from alert_hub.adapters.db.assignments import SqlAssignments
 from alert_hub.adapters.db.audit_log import SqlAuditLog
 from alert_hub.adapters.db.deliveries import SqlDeliveries
+from alert_hub.adapters.db.document_checks import SqlDocumentChecks
 from alert_hub.adapters.db.employees import SqlEmployees, SqlTripResponsibles
 from alert_hub.adapters.db.ingestion import SqlDeadLetters, SqlLastSeenStore, SqlProcessedMessages
 from alert_hub.adapters.db.liveness import SqlLivenessLevels, SqlPftLink
@@ -191,6 +192,11 @@ class SqlIngestionUnitOfWork:
     def maintenance(self) -> SqlMaintenance:
         """Режим обслуживания трекеров (FR-16)."""
         return SqlMaintenance(self._active())
+
+    @property
+    def document_checks(self) -> SqlDocumentChecks:
+        """Прошлые проверки документов и открытые рейсы (FR-5, FR-6)."""
+        return SqlDocumentChecks(self._active())
 
     def _active(self) -> AsyncConnection:
         if self._connection is None:

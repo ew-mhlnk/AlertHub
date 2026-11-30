@@ -36,7 +36,8 @@ from alert_hub.adapters.tms.event_parser import JsonSchemaTripEventParser
 from alert_hub.application.ports.scheduled_jobs import JobKind
 from alert_hub.application.use_cases.ensure_periodic_jobs import EnsurePeriodicJobs
 from alert_hub.application.use_cases.run_due_jobs import JobHandler, RunDueJobs, handler_key
-from alert_hub.config import IngestionSettings, SecuritySettings, Settings
+from alert_hub.config import DocumentsSettings, IngestionSettings, SecuritySettings, Settings
+from alert_hub.workers.documents_wiring import build_documents_handlers
 from alert_hub.workers.ingestion_handlers import (
     IngestionParts,
     build_handlers,
@@ -87,9 +88,12 @@ class IngestionWorker:
 
 
 def build_ingestion_worker(
-    settings: Settings, ingestion: IngestionSettings, security: SecuritySettings
+    settings: Settings, ingestion: IngestionSettings, security: SecuritySettings, documents: DocumentsSettings
 ) -> IngestionWorker:
-    """Воркер с подключениями к PostgreSQL, Redis, RabbitMQ и PFT; security — ключ HMAC табельных номеров (5.9)."""
+    """Воркер с подключениями к PostgreSQL, Redis, RabbitMQ, PFT и TmsBridge.
+
+    security — ключ HMAC табельных номеров (5.9); documents — адрес эндпоинта документов TmsBridge (этап 6).
+    """
     engine = build_engine(settings.database_url)
     redis = build_redis(settings.redis_url)
     http = build_http_client(ingestion.pft_base_url, ingestion.pft_timeout_sec)
@@ -101,6 +105,8 @@ def build_ingestion_worker(
     process_trip_event = build_process_trip_event(parts, services)
     liveness = _build_liveness(engine, parts, services, ingestion)
     handlers = _with_liveness(build_handlers(parts, process_telemetry, services, ingestion), liveness)
+    documents_parts = build_documents_handlers(engine, _sql_unit_of_work(engine, ingestion), documents, parts.clock)
+    handlers.update(documents_parts.handlers)
     rabbitmq_url, prefetch = settings.rabbitmq_url, ingestion.consumer_prefetch
     return IngestionWorker(
         consumers=(
@@ -111,8 +117,8 @@ def build_ingestion_worker(
         run_due_jobs=RunDueJobs(parts.unit_of_work, handlers, parts.clock),
         ensure_periodic_jobs=EnsurePeriodicJobs(parts.unit_of_work, parts.clock),
         settings=ingestion,
-        closers=[http.aclose, redis.aclose, engine.dispose],
-        startup=(liveness.start.execute,),
+        closers=[http.aclose, documents_parts.close, redis.aclose, engine.dispose],
+        startup=(liveness.start.execute, documents_parts.ensure_daily),
     )
 
 
@@ -142,6 +148,12 @@ def _build_liveness(
             reject=services.reject,
         )
     )
+
+
+def _sql_unit_of_work(engine: AsyncEngine, ingestion: IngestionSettings) -> Callable[[], SqlIngestionUnitOfWork]:
+    worker_id = f"{socket.gethostname()}:{os.getpid()}"
+    lease = timedelta(seconds=ingestion.job_lease_sec)
+    return lambda: SqlIngestionUnitOfWork(engine, worker_id, lease)
 
 
 def _build_parts(

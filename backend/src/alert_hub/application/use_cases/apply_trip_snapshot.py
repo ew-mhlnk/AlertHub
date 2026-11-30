@@ -5,7 +5,9 @@ import structlog
 from alert_hub.application.ports.rules_store import RulesParametersSource
 from alert_hub.application.ports.tms import TripEventStore
 from alert_hub.application.use_cases.bind_waiting_trips import TripUnitAlerts
+from alert_hub.application.use_cases.documents_jobs import documents_check_job
 from alert_hub.application.use_cases.lock_trip_units import lock_trip_units
+from alert_hub.application.use_cases.record_document_findings import CheckTrigger
 from alert_hub.application.use_cases.reevaluate_trip import ReevaluateTrip
 from alert_hub.application.use_cases.sync_trip_employees import SyncTripEmployees
 from alert_hub.domain.binding.trip_snapshot import (
@@ -51,12 +53,24 @@ class ApplyTripSnapshot:
         trip = build_trip(TripSnapshotInput(event, existing, unit_id, mode_codes))
         await store.trips.save_snapshot(trip)
         logger.info("trip_snapshot_saved", trip_event=event.kind.value, status=trip.status, unit_id=unit_id)
+        await _schedule_documents_check(store, event)
         # Ответственные — до прогона правил: алерты, созданные прогоном, сразу назначаются водителю (FR-30).
         await self._sync_employees.execute(store, trip, snapshot.employees)
         if unit_id is not None:
             await self._trip_unit_alerts.resolve(store, trip)
         if _needs_rerun(existing, trip, event):
             await self._reevaluate_trip.execute(store, trip)
+
+
+async def _schedule_documents_check(store: TripEventStore, event: TripEvent) -> None:
+    # Документы проверяются при открытии и закрытии рейса (ТЗ 5.8; FR-22). TmsBridge здесь не вызываем:
+    # задача в той же транзакции, что и снимок, а сама проверка — вне её (AGENTS 3, п. 10).
+    trigger = _DOCUMENT_TRIGGERS.get(event.kind)
+    if trigger is not None:
+        await store.jobs.schedule(documents_check_job(event.tms_trip_id, trigger, event.occurred_at))
+
+
+_DOCUMENT_TRIGGERS = {TripEventKind.OPENED: CheckTrigger.TRIP_OPENED, TripEventKind.CLOSED: CheckTrigger.TRIP_CLOSED}
 
 
 def _needs_rerun(existing: Trip | None, trip: Trip, event: TripEvent) -> bool:

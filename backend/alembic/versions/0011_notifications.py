@@ -74,7 +74,8 @@ def downgrade() -> None:
     op.drop_constraint("ck_deliveries_status", "deliveries", type_="check")
     # Строки digested журнал хранит вечно (только добавление), поэтому старая проверка — NOT VALID.
     op.execute(
-        f"ALTER TABLE deliveries ADD CONSTRAINT ck_deliveries_status CHECK (status IN {OLD_DELIVERY_STATUSES}) NOT VALID"
+        "ALTER TABLE deliveries ADD CONSTRAINT ck_deliveries_status "
+        f"CHECK (status IN {OLD_DELIVERY_STATUSES}) NOT VALID"
     )
     op.drop_column("alert_types", "digest_allowed")
     op.drop_index("uq_alert_assignments_active_employee", table_name="alert_assignments")

@@ -181,3 +181,46 @@ async def test_three_required_recipients_close_alert_only_together_and_links_wor
     async with _api(engine, tokens) as api:
         next_tokens = await _react_all(api, app, alert_id, first_tokens)
     await _assert_journals(app, alert_id, first_tokens + next_tokens)
+
+
+async def _truckoffice_client(owner: asyncpg.Connection, email: str, tokens: HmacTokenHasher) -> tuple[str, str]:
+    """ID сотрудника в TruckOffice и ключ клиента API TruckOffice (в БД — только хэш ключа)."""
+    employee_id = await owner.fetchval("SELECT id FROM employees WHERE email = $1", email)
+    driver_id = f"D-{uuid4().hex[:8]}"
+    await owner.execute(
+        "INSERT INTO external_identities (employee_id, system, external_id) VALUES ($1, 'truckoffice', $2)",
+        employee_id,
+        driver_id,
+    )
+    api_key = f"to-key-{uuid4().hex}"
+    await owner.execute(
+        "INSERT INTO api_clients (name, key_hash, scopes, identity_system) "
+        "VALUES ('truckoffice', $1, ARRAY['reactions:write'], 'truckoffice')",
+        tokens.hash(api_key),
+    )
+    return driver_id, api_key
+
+
+async def test_rest_reaction_with_real_api_key_and_identity_check(
+    engine: AsyncEngine, smtp_port: int, app: asyncpg.Connection, owner: asyncpg.Connection
+) -> None:
+    """Ключ хранится только HMAC-хэшем; клиент TruckOffice реагирует только за своих сотрудников (п. 21)."""
+    code, emails = await _three_recipients(owner)
+    tokens = HmacTokenHasher(TEST_SECURITY.hash_key)
+    driver_id, api_key = await _truckoffice_client(owner, emails[0], tokens)
+    alert_id = await _open_alert(engine, code)
+    url = f"/api/v1/alerts/{alert_id}/reactions"
+    own = {"employee_ref": {"system": "truckoffice", "external_id": driver_id}, "reaction": "acknowledged"}
+    foreign = {"employee_ref": {"system": "telegram", "external_id": "42"}, "reaction": "acknowledged"}
+    async with _api(engine, tokens) as api:
+        wrong_key = await api.post(url, json=own, headers={"X-Api-Key": "not-a-key"})
+        mismatch = await api.post(url, json=foreign, headers={"X-Api-Key": api_key})
+        accepted = await api.post(url, json=own, headers={"X-Api-Key": api_key})
+    assert wrong_key.status_code == 401 and mismatch.status_code == 403
+    assert accepted.status_code == 200, accepted.text
+    assert accepted.json()["alert_status"] == "acknowledged"
+    actor = await app.fetchval(
+        "SELECT actor_type FROM alert_timeline WHERE alert_id = $1 AND event = 'reaction'", alert_id
+    )
+    assert actor == "api_client"
+    assert await app.fetchval("SELECT count(*) FROM api_clients WHERE key_hash = $1", api_key) == 0

@@ -87,7 +87,10 @@ def _seed_tech_types() -> None:
         op.execute(insert.bindparams(code=code, title=title, template=template))
 
 
-def _seed_rules(type_codes: Sequence[str], matrix: Sequence[tuple[int, str, int, bool, tuple[str, ...], str | None]]) -> None:
+MatrixRow = tuple[int, str, int, bool, tuple[str, ...], str | None]
+
+
+def _seed_rules(type_codes: Sequence[str], matrix: Sequence[MatrixRow]) -> None:
     insert = sa.text(
         "INSERT INTO recipient_rules (alert_type_code, level, role, sla_sec, reaction_required, channels, "
         "fallback_channel) SELECT :code, :level, :role, :sla, :required, CAST(:channels AS text[]), :fallback "

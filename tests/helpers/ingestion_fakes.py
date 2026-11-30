@@ -11,16 +11,8 @@ from alert_hub.application.ports.parameters import IngestionParameters
 from alert_hub.application.ports.scheduled_jobs import ClaimedJob, JobKind, NewJob
 from alert_hub.application.ports.telemetry import DeadLetter
 from alert_hub.domain.models.unit import LastSeen, Unit, UnitSequence
-from helpers.notification_fakes import (
-    FakeAssignments,
-    FakeAudit,
-    FakeDeliveries,
-    FakeEmployees,
-    FakeReactionLinks,
-    FakeRecipients,
-    FakeTemplates,
-    InMemoryNotifications,
-)
+from helpers.notification_fakes import InMemoryNotifications
+from helpers.notification_repositories import NotificationRepositories
 from helpers.rules_fakes import (
     FakeAlerts,
     FakeAlertTypes,
@@ -89,7 +81,7 @@ class InMemoryIngestion:
         return [stored for stored in self.jobs if stored.job.kind is kind]
 
 
-class FakeUnitOfWork:
+class FakeUnitOfWork(NotificationRepositories):
     """Реализация IngestionUnitOfWork поверх InMemoryIngestion; сама она же — все репозитории."""
 
     def __init__(self, store: InMemoryIngestion) -> None:
@@ -105,38 +97,6 @@ class FakeUnitOfWork:
 
     async def commit(self) -> None:
         self.store.commits += 1
-
-    @property
-    def assignments(self) -> FakeAssignments:
-        return FakeAssignments(self.store.notifications)
-
-    @property
-    def recipients(self) -> FakeRecipients:
-        return FakeRecipients(self.store.notifications)
-
-    @property
-    def employees(self) -> FakeEmployees:
-        return FakeEmployees(self.store.notifications)
-
-    @property
-    def trip_responsibles(self) -> FakeEmployees:
-        return FakeEmployees(self.store.notifications)
-
-    @property
-    def deliveries(self) -> FakeDeliveries:
-        return FakeDeliveries(self.store.notifications)
-
-    @property
-    def reaction_links(self) -> FakeReactionLinks:
-        return FakeReactionLinks(self.store.notifications)
-
-    @property
-    def templates(self) -> FakeTemplates:
-        return FakeTemplates(self.store.notifications)
-
-    @property
-    def audit(self) -> FakeAudit:
-        return FakeAudit(self.store.notifications)
 
     @property
     def processed_messages(self) -> Self:

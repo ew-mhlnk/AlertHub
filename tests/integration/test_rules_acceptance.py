@@ -12,6 +12,7 @@ from uuid import uuid4
 import aio_pika
 import asyncpg
 import pytest
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from alert_hub.adapters.broker.topology import PFT_TELEMETRY_EXCHANGE, TMS_EVENTS_EXCHANGE
 from alert_hub.adapters.db.engine import build_engine
@@ -19,7 +20,7 @@ from alert_hub.adapters.db.rules_parameters import SqlRulesParameters
 from alert_hub.adapters.db.unit_of_work import SqlIngestionUnitOfWork
 from alert_hub.adapters.security.hmac_tokens import HmacTokenHasher
 from alert_hub.adapters.system_clock import SystemClock
-from alert_hub.workers.rules_wiring import build_rules_services
+from alert_hub.workers.rules_wiring import RulesServices, build_rules_services
 from helpers.database import MigratedDatabase
 from helpers.ingestion_stack import TEST_SECURITY, IngestionStack, running_ingestion
 from pft_mock import messages
@@ -112,17 +113,21 @@ async def test_trip_opened_before_unit_is_known_gets_unit_later(
     await owner.execute("INSERT INTO units (unit_id, plate) VALUES ($1, $2)", unit_id, plate)  # как SyncUnitsRegistry
     engine = build_engine(test_database.app_url.replace("postgresql://", "postgresql+asyncpg://"))
     try:
-        services = build_rules_services(
-            lambda: SqlIngestionUnitOfWork(engine, "test", timedelta(minutes=1)),
-            SqlRulesParameters(engine, 0.0),
-            SystemClock(),
-            HmacTokenHasher(TEST_SECURITY.hash_key),
-        )
-        assert await services.waiting_trips.execute(raise_missing=True) >= 1
+        assert await _rules_services(engine).waiting_trips.execute(raise_missing=True) >= 1
     finally:
         await engine.dispose()
     period = await app.fetchrow("SELECT unit_id, valid_from FROM trip_unit_periods WHERE trip_id = $1", trip_id)
     assert (period["unit_id"], period["valid_from"]) == (unit_id, start)
+
+
+def _rules_services(engine: AsyncEngine) -> RulesServices:
+    """Сценарии правил над настоящей БД — те же, что собирает воркер."""
+    return build_rules_services(
+        lambda: SqlIngestionUnitOfWork(engine, "test", timedelta(minutes=1)),
+        SqlRulesParameters(engine, 0.0),
+        SystemClock(),
+        HmacTokenHasher(TEST_SECURITY.hash_key),
+    )
 
 
 async def _wait_for_trip(app: asyncpg.Connection, tms_trip_id: str) -> object:

@@ -17,10 +17,13 @@ from alert_hub.adapters.db.audit_log import SqlAuditLog
 from alert_hub.adapters.db.deliveries import SqlDeliveries
 from alert_hub.adapters.db.employees import SqlEmployees, SqlTripResponsibles
 from alert_hub.adapters.db.ingestion import SqlDeadLetters, SqlLastSeenStore, SqlProcessedMessages
+from alert_hub.adapters.db.liveness import SqlLivenessLevels, SqlPftLink
+from alert_hub.adapters.db.maintenance import SqlMaintenance
 from alert_hub.adapters.db.reaction_links import SqlReactionLinks
 from alert_hub.adapters.db.readings import SqlReadings
 from alert_hub.adapters.db.recipients import SqlRecipients
 from alert_hub.adapters.db.scheduled_jobs import SqlScheduledJobs
+from alert_hub.adapters.db.silence_watch import SqlSilenceWatch
 from alert_hub.adapters.db.templates import SqlTemplates
 from alert_hub.adapters.db.trips import SqlTrips
 from alert_hub.adapters.db.units import SqlUnits
@@ -168,6 +171,26 @@ class SqlIngestionUnitOfWork:
     def audit(self) -> SqlAuditLog:
         """Журнал административных действий."""
         return SqlAuditLog(self._active())
+
+    @property
+    def pft_link(self) -> SqlPftLink:
+        """Связь с PFT (FR-7)."""
+        return SqlPftLink(self._active())
+
+    @property
+    def silence_watch(self) -> SqlSilenceWatch:
+        """Снимок для проверки молчания (FR-8…FR-10)."""
+        return SqlSilenceWatch(self._active())
+
+    @property
+    def liveness_levels(self) -> SqlLivenessLevels:
+        """Ступени алертов молчания."""
+        return SqlLivenessLevels(self._active())
+
+    @property
+    def maintenance(self) -> SqlMaintenance:
+        """Режим обслуживания трекеров (FR-16)."""
+        return SqlMaintenance(self._active())
 
     def _active(self) -> AsyncConnection:
         if self._connection is None:

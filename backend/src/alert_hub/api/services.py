@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from alert_hub.application.ports.api_clients import ApiClientDirectory
 from alert_hub.application.ports.clock import Clock
+from alert_hub.application.ports.liveness import MaintenanceUnitOfWorkFactory
 from alert_hub.application.ports.notifications import NotificationUnitOfWorkFactory
 from alert_hub.application.ports.tokens import TokenHasher
 from alert_hub.application.use_cases.authenticate_api_client import AuthenticateApiClient
@@ -14,6 +15,7 @@ from alert_hub.application.use_cases.react_via_link import ReactViaLink
 from alert_hub.application.use_cases.react_via_messenger import ReactViaMessenger
 from alert_hub.application.use_cases.record_alert_event import RecordAlertEvent
 from alert_hub.application.use_cases.record_reaction import RecordReaction
+from alert_hub.application.use_cases.set_unit_maintenance import SetUnitMaintenance
 from alert_hub.application.use_cases.show_reaction_link import ShowReactionLink
 
 
@@ -33,6 +35,7 @@ class ApiPorts:
     api_clients: ApiClientDirectory
     tokens: TokenHasher
     clock: Clock
+    maintenance_unit_of_work: MaintenanceUnitOfWorkFactory
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,6 +49,7 @@ class ApiServices:
     react_via_messenger: ReactViaMessenger
     close_alert: CloseAlertManually
     messengers: MessengerSecrets
+    set_maintenance: SetUnitMaintenance
 
 
 def build_api_services(ports: ApiPorts, messengers: MessengerSecrets) -> ApiServices:
@@ -60,4 +64,5 @@ def build_api_services(ports: ApiPorts, messengers: MessengerSecrets) -> ApiServ
         react_via_messenger=ReactViaMessenger(ports.unit_of_work, record),
         close_alert=CloseAlertManually(ports.unit_of_work, journal, ports.clock),
         messengers=messengers,
+        set_maintenance=SetUnitMaintenance(ports.maintenance_unit_of_work, ports.clock),
     )

@@ -19,10 +19,11 @@ class HealthChecks(BaseModel):
     database: HealthCheckStatus
     broker: HealthCheckStatus
     cache: HealthCheckStatus
+    pft_heartbeat: HealthCheckStatus | None = None
 
 
 class HealthReadyResponse(BaseModel):
-    """Готовность сервиса: ok, только если все зависимости ok."""
+    """Готовность сервиса: ok, только если все зависимости ok. pft_heartbeat — информационный (FR-7)."""
 
     status: HealthCheckStatus
     checks: HealthChecks

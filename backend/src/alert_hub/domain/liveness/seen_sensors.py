@@ -18,6 +18,16 @@ _KINDS_WITHOUT_OWN_SENSOR: frozenset[TelemetryKind] = frozenset(
 """У этих сообщений нет ID датчика в payload: молчание отслеживаем по типу сообщения."""
 
 
+def is_physical_sensor(name: str) -> bool:
+    """True — запись LastSeen относится к датчику из payload (температура, дверь), а не к трекеру или типу сообщения.
+
+    Именно такие датчики контролирует FR-9: «нет данных от датчика температуры/двери дольше порога».
+    """
+    if name == TRACKER_SENSOR:
+        return False
+    return name not in {kind.value for kind in _KINDS_WITHOUT_OWN_SENSOR}
+
+
 def seen_sensors(message: TelemetryMessage) -> tuple[LastSeen, ...]:
     """Записи LastSeen, которые нужно обновить по этому сообщению.
 

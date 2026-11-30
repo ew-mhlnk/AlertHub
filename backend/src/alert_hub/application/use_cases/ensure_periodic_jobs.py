@@ -7,6 +7,7 @@ import structlog
 from alert_hub.application.ports.clock import Clock
 from alert_hub.application.ports.ingestion_unit_of_work import IngestionUnitOfWorkFactory
 from alert_hub.application.use_cases.bind_waiting_trips import next_waiting_trips_job
+from alert_hub.application.use_cases.check_liveness import next_liveness_job
 from alert_hub.application.use_cases.flush_last_seen import next_last_seen_flush_job
 from alert_hub.application.use_cases.reconcile_units_state import next_units_state_job
 from alert_hub.application.use_cases.sync_units_registry import next_units_registry_job
@@ -19,7 +20,7 @@ FIRST_WAITING_TRIPS_CHECK = timedelta(minutes=5)
 
 
 class EnsurePeriodicJobs:
-    """Ставит сверку seq, синхронизацию реестра и сброс LastSeen, если их ещё нет.
+    """Ставит сверку seq, синхронизацию реестра, сброс LastSeen и проверку молчания, если их ещё нет.
 
     Каждая задача одна на кластер благодаря dedup_key, поэтому старт второй реплики ничего не дублирует.
     Первая синхронизация реестра идёт сразу: новые трекеры попадают в units, не дожидаясь часа.
@@ -40,6 +41,7 @@ class EnsurePeriodicJobs:
                 next_units_state_job(now),
                 next_last_seen_flush_job(now),
                 next_waiting_trips_job(now + FIRST_WAITING_TRIPS_CHECK),
+                next_liveness_job(now),
             )
             for job in jobs:
                 if await unit_of_work.jobs.schedule(job):

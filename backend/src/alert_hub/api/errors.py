@@ -21,6 +21,7 @@ from alert_hub.domain.alerts.errors import (
     ReactionLinkGoneError,
     ReassignTargetError,
 )
+from alert_hub.domain.liveness.maintenance import InvalidMaintenanceError, UnknownUnitError
 
 ERRORS: dict[type[Exception], tuple[int, str]] = {
     UnauthenticatedError: (401, "unauthorized"),
@@ -28,6 +29,8 @@ ERRORS: dict[type[Exception], tuple[int, str]] = {
     NotRecipientError: (403, "not_recipient"),
     IdentitySystemMismatchError: (403, "identity_system_mismatch"),
     AlertNotFoundError: (404, "not_found"),
+    UnknownUnitError: (404, "not_found"),
+    InvalidMaintenanceError: (400, "invalid_request"),
     AlertAlreadyClosedError: (409, "alert_closed"),
     InvalidReactionTransitionError: (409, "invalid_reaction_transition"),
     AlertConcurrencyError: (409, "concurrent_update"),

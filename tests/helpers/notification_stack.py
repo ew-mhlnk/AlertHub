@@ -89,7 +89,8 @@ class NotificationScene:
 
     def services(self, telegram: str | None = "tg-secret", viber: str | None = "viber-token") -> ApiServices:
         """Сценарии API; telegram и viber — секреты вебхуков (None — интеграция выключена)."""
-        ports = ApiPorts(self.store.unit_of_work, ApiClientsInMemory(self.api_clients), self.tokens, FixedClock())
+        ports = ApiPorts(self.store.unit_of_work, ApiClientsInMemory(self.api_clients), self.tokens, FixedClock(),
+                         self.store.unit_of_work)  # fmt: skip
         return build_api_services(ports, MessengerSecrets(telegram, viber))
 
     def recipients(self, role: RecipientRole, *names: str, **identities: str) -> list[UUID]:

@@ -66,12 +66,14 @@ async def clear_redis() -> None:
 
 
 @asynccontextmanager
-async def running_pft_mock(rabbitmq_url: str) -> AsyncIterator[str]:
-    """Запускает заглушку PFT (uvicorn) на свободном порту и возвращает её адрес."""
+async def running_pft_mock(rabbitmq_url: str, heartbeat_interval_sec: float = 3600) -> AsyncIterator[str]:
+    """Запускает заглушку PFT (uvicorn) на свободном порту и возвращает её адрес.
+
+    Показания по таймеру тестам не нужны; heartbeat по умолчанию тоже, частый — для приёмки контроля связи (FR-7).
+    """
     os.environ["PFT_MOCK_RABBITMQ_URL"] = rabbitmq_url
-    # Фоновая публикация заглушки не нужна тесту: только её REST и сценарий приёмки.
     os.environ["PFT_MOCK_READING_INTERVAL_SEC"] = "3600"
-    os.environ["PFT_MOCK_HEARTBEAT_INTERVAL_SEC"] = "3600"
+    os.environ["PFT_MOCK_HEARTBEAT_INTERVAL_SEC"] = str(heartbeat_interval_sec)
     from pft_mock.app import app as pft_app  # импорт после настройки окружения: заглушка читает его при старте
 
     port = _free_port()

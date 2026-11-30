@@ -33,7 +33,9 @@ export interface paths {
         };
         /**
          * Сервис готов принимать трафик
-         * @description Реальная проверка PostgreSQL, RabbitMQ и Redis (AGENTS 9.5). Статус `pft_heartbeat` добавляется на этапе 5 (FR-7).
+         * @description Реальная проверка PostgreSQL, RabbitMQ и Redis (AGENTS 9.5) и статус `pft_heartbeat` (FR-7).
+         *     `pft_heartbeat` — справочный: потеря связи с PFT открывает FR-7, но не делает сервис неготовым (503),
+         *     чтобы реакции на алерты принимались и во время сбоя PFT.
          *     Ответ не раскрывает хосты, пароли и тексты ошибок.
          */
         get: operations["getHealthReady"];

@@ -22,6 +22,7 @@ from alert_hub.application.ports.telemetry import (
 )
 from alert_hub.application.use_cases.gap_recovery_job import GapRecoveryTask, gap_recovery_job
 from alert_hub.application.use_cases.reject_message import RejectMessage
+from alert_hub.application.use_cases.report_invalid_clock import ReportInvalidClock
 from alert_hub.application.use_cases.run_rules_for_message import RunRulesForMessage
 from alert_hub.application.use_cases.sequence_tracker import SequenceTracker, SequenceVerdict
 from alert_hub.domain.liveness.device_clock import DeviceClockPolicy, is_device_clock_valid
@@ -52,6 +53,7 @@ class ProcessTelemetryDependencies:
     clock: Clock
     rules: RunRulesForMessage
     reject: RejectMessage
+    invalid_clock: ReportInvalidClock
 
 
 class ProcessTelemetry:
@@ -90,8 +92,10 @@ class ProcessTelemetry:
                 return IngestionOutcome.DUPLICATE
             await self._track_sequence(unit_of_work, message, parameters)
             if clock_valid:
-                # Показание с неверным временем устройства сохраняется, но правила по нему не запускаются (п. 18).
                 await self._deps.rules.execute(unit_of_work, message)
+            else:
+                # Показание с неверным временем устройства не запускает правила, а открывает FR-10 (п. 18).
+                await self._deps.invalid_clock.execute(unit_of_work, message)
             await unit_of_work.commit()
         await self._update_last_seen(message, clock_valid)
         return IngestionOutcome.ACCEPTED

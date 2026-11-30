@@ -7,7 +7,7 @@ import asyncio
 import contextlib
 import os
 import socket
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import timedelta
 
@@ -17,22 +17,25 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from alert_hub.adapters.broker.telemetry_consumer import TelemetryConsumer
-from alert_hub.adapters.broker.topology import PFT_TELEMETRY_QUEUE, TMS_EVENTS_QUEUE
+from alert_hub.adapters.broker.topology import PFT_HEARTBEAT_QUEUE, PFT_TELEMETRY_QUEUE, TMS_EVENTS_QUEUE
 from alert_hub.adapters.cache.client import build_redis
 from alert_hub.adapters.cache.last_seen import RedisLastSeenCache
 from alert_hub.adapters.db.engine import build_engine
+from alert_hub.adapters.db.liveness_parameters import SqlLivenessParameters
 from alert_hub.adapters.db.parameters import SqlIngestionParameters
 from alert_hub.adapters.db.rules_parameters import SqlRulesParameters
 from alert_hub.adapters.db.unit_of_work import SqlIngestionUnitOfWork
 from alert_hub.adapters.pft.contract import PftContract
+from alert_hub.adapters.pft.heartbeat_parser import JsonSchemaHeartbeatParser
 from alert_hub.adapters.pft.rest_client import HttpPftClient, build_http_client
 from alert_hub.adapters.pft.telemetry_parser import JsonSchemaTelemetryParser
 from alert_hub.adapters.security.hmac_tokens import HmacTokenHasher
 from alert_hub.adapters.system_clock import SystemClock
 from alert_hub.adapters.tms.contract import TmsContract
 from alert_hub.adapters.tms.event_parser import JsonSchemaTripEventParser
+from alert_hub.application.ports.scheduled_jobs import JobKind
 from alert_hub.application.use_cases.ensure_periodic_jobs import EnsurePeriodicJobs
-from alert_hub.application.use_cases.run_due_jobs import RunDueJobs
+from alert_hub.application.use_cases.run_due_jobs import JobHandler, RunDueJobs, handler_key
 from alert_hub.config import IngestionSettings, SecuritySettings, Settings
 from alert_hub.workers.ingestion_handlers import (
     IngestionParts,
@@ -40,7 +43,8 @@ from alert_hub.workers.ingestion_handlers import (
     build_process_telemetry,
     build_process_trip_event,
 )
-from alert_hub.workers.rules_wiring import build_rules_services
+from alert_hub.workers.liveness_wiring import LivenessParts, LivenessServices, build_liveness_services
+from alert_hub.workers.rules_wiring import RulesServices, build_rules_services
 
 logger = structlog.get_logger(__name__)
 
@@ -54,10 +58,16 @@ class IngestionWorker:
     ensure_periodic_jobs: EnsurePeriodicJobs
     settings: IngestionSettings
     closers: list[Callable[[], Awaitable[None]]] = field(default_factory=list)
+    startup: tuple[Callable[[], Awaitable[None]], ...] = ()
 
     async def run(self, stop: asyncio.Event) -> None:
-        """Ставит периодические задачи и работает до stop, затем закрывает соединения (AGENTS 9.3)."""
+        """Ставит периодические задачи и работает до stop, затем закрывает соединения (AGENTS 9.3).
+
+        startup — шаги при старте: например, отметка начала наблюдения за heartbeat PFT (AGENTS 4, п. 25).
+        """
         try:
+            for step in self.startup:
+                await step()
             await self.ensure_periodic_jobs.execute()
             await asyncio.gather(*(consumer.run(stop) for consumer in self.consumers), self._run_jobs(stop))
         finally:
@@ -79,10 +89,7 @@ class IngestionWorker:
 def build_ingestion_worker(
     settings: Settings, ingestion: IngestionSettings, security: SecuritySettings
 ) -> IngestionWorker:
-    """Создаёт воркер с подключениями к PostgreSQL, Redis, RabbitMQ и REST PFT.
-
-    security — ключ HMAC для карточек сотрудников из снимка рейса (5.9).
-    """
+    """Воркер с подключениями к PostgreSQL, Redis, RabbitMQ и PFT; security — ключ HMAC табельных номеров (5.9)."""
     engine = build_engine(settings.database_url)
     redis = build_redis(settings.redis_url)
     http = build_http_client(ingestion.pft_base_url, ingestion.pft_timeout_sec)
@@ -92,17 +99,48 @@ def build_ingestion_worker(
     )
     process_telemetry = build_process_telemetry(parts, services)
     process_trip_event = build_process_trip_event(parts, services)
-    handlers = build_handlers(parts, process_telemetry, services, ingestion)
+    liveness = _build_liveness(engine, parts, services, ingestion)
+    handlers = _with_liveness(build_handlers(parts, process_telemetry, services, ingestion), liveness)
     rabbitmq_url, prefetch = settings.rabbitmq_url, ingestion.consumer_prefetch
     return IngestionWorker(
         consumers=(
             TelemetryConsumer(rabbitmq_url, PFT_TELEMETRY_QUEUE, process_telemetry.execute, prefetch),
             TelemetryConsumer(rabbitmq_url, TMS_EVENTS_QUEUE, process_trip_event.execute, prefetch),
+            TelemetryConsumer(rabbitmq_url, PFT_HEARTBEAT_QUEUE, liveness.heartbeat.execute, prefetch),
         ),
         run_due_jobs=RunDueJobs(parts.unit_of_work, handlers, parts.clock),
         ensure_periodic_jobs=EnsurePeriodicJobs(parts.unit_of_work, parts.clock),
         settings=ingestion,
         closers=[http.aclose, redis.aclose, engine.dispose],
+        startup=(liveness.start.execute,),
+    )
+
+
+def _with_liveness(handlers: Mapping[str, JobHandler], liveness: LivenessServices) -> dict[str, JobHandler]:
+    # Проверка молчания и снятие режима обслуживания по сроку — задачи того же исполнителя scheduled_jobs.
+    return {
+        **handlers,
+        handler_key(JobKind.LIVENESS_CHECK): liveness.check,
+        handler_key(JobKind.MAINTENANCE_EXPIRY): liveness.expire_maintenance,
+    }
+
+
+def _build_liveness(
+    engine: AsyncEngine, parts: IngestionParts, services: RulesServices, ingestion: IngestionSettings
+) -> LivenessServices:
+    # Контроль молчания (этап 5) работает в той же транзакции и с теми же получателями, что и правила.
+    worker_id = f"{socket.gethostname()}:{os.getpid()}"
+    lease = timedelta(seconds=ingestion.job_lease_sec)
+    return build_liveness_services(
+        LivenessParts(
+            unit_of_work=lambda: SqlIngestionUnitOfWork(engine, worker_id, lease),
+            maintenance_unit_of_work=lambda: SqlIngestionUnitOfWork(engine, worker_id, lease),
+            parameters=SqlLivenessParameters(engine, ingestion.parameters_cache_ttl_sec),
+            heartbeat_parser=JsonSchemaHeartbeatParser(PftContract(ingestion.contracts_dir)),
+            last_seen_cache=parts.last_seen_cache,
+            clock=parts.clock,
+            reject=services.reject,
+        )
     )
 
 

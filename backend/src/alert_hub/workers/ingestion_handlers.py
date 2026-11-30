@@ -58,6 +58,7 @@ def build_process_telemetry(parts: IngestionParts, services: RulesServices) -> P
             clock=parts.clock,
             rules=services.run_rules,
             reject=services.reject,
+            invalid_clock=services.invalid_clock,
         )
     )
 

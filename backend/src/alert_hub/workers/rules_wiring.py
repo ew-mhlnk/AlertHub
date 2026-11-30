@@ -10,7 +10,7 @@ from alert_hub.application.ports.ingestion_unit_of_work import IngestionUnitOfWo
 from alert_hub.application.ports.rules_store import RulesParametersSource
 from alert_hub.application.ports.tokens import TokenHasher
 from alert_hub.application.use_cases.apply_rule_decision import ApplyRuleDecision
-from alert_hub.application.use_cases.apply_trip_snapshot import ApplyTripSnapshot
+from alert_hub.application.use_cases.apply_trip_snapshot import ApplyTripSnapshot, TripSnapshotAlerts
 from alert_hub.application.use_cases.assign_recipients import AssignRecipients
 from alert_hub.application.use_cases.bind_waiting_trips import BindWaitingTrips, TripUnitAlerts
 from alert_hub.application.use_cases.cancel_order import CancelOrder
@@ -25,6 +25,7 @@ from alert_hub.application.use_cases.report_unrecoverable_gap import ReportUnrec
 from alert_hub.application.use_cases.run_rules_for_message import RunRulesForMessage
 from alert_hub.application.use_cases.sync_trip_employees import SyncTripEmployees
 from alert_hub.application.use_cases.track_leg_progress import TrackLegProgress
+from alert_hub.application.use_cases.trip_temperature_alerts import TripTemperatureAlerts
 from alert_hub.domain.rules.catalog import default_rules
 
 
@@ -59,7 +60,10 @@ def build_rules_services(
         reject=RejectMessage(unit_of_work, technical_alerts),
         report_gap=ReportUnrecoverableGap(unit_of_work, technical_alerts),
         apply_snapshot=ApplyTripSnapshot(
-            parameters, reevaluate_trip, trip_unit_alerts, SyncTripEmployees(tokens, technical_alerts)
+            parameters,
+            reevaluate_trip,
+            TripSnapshotAlerts(trip_unit_alerts, TripTemperatureAlerts(technical_alerts)),
+            SyncTripEmployees(tokens, technical_alerts),
         ),
         cancel_order=CancelOrder(journal),
         waiting_trips=BindWaitingTrips(unit_of_work, reevaluate_trip, trip_unit_alerts),

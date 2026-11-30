@@ -31,6 +31,7 @@ from alert_hub.domain.notifications.delivery import (
     DeliveryDecision,
     DeliveryStatus,
     NextStep,
+    RetrySchedule,
     decide_next_step,
 )
 from alert_hub.domain.notifications.template import TemplatePurpose
@@ -75,16 +76,23 @@ class RecordDelivery:
         """Возвращает принятое решение (done / retry / fallback / give_up / exhausted)."""
         schedule = (await self._parameters.load()).retry
         async with self._unit_of_work() as store:
-            now = self._clock.now()
-            await store.deliveries.append(_record(report, now))
-            if report.result.status is DeliveryStatus.DELIVERED:
-                await self._mark_notified(store, report.recipient.alert_id, now)
-            delivered = await store.deliveries.has_delivered(report.task.assignment_id)
-            decision = decide_next_step(_attempt(report), report.result.status, schedule, delivered)
-            # Задачу завершаем здесь же: следующая попытка того же канала использует тот же dedup_key.
-            await store.jobs.complete(report.job_id)
-            await self._follow_up(store, report, decision, now)
+            decision = await self.record_in(store, report, schedule)
             await store.commit()
+        return decision
+
+    async def record_in(
+        self, store: NotificationStore, report: DeliveryReport, schedule: RetrySchedule
+    ) -> DeliveryDecision:
+        """То же внутри чужой транзакции: сводка записывает итог всех своих алертов одним коммитом."""
+        now = self._clock.now()
+        await store.deliveries.append(_record(report, now))
+        if report.result.status is DeliveryStatus.DELIVERED:
+            await self._mark_notified(store, report.recipient.alert_id, now)
+        delivered = await store.deliveries.has_delivered(report.task.assignment_id)
+        decision = decide_next_step(_attempt(report), report.result.status, schedule, delivered)
+        # Задачу завершаем здесь же: следующая попытка того же канала использует тот же dedup_key.
+        await store.jobs.complete(report.job_id)
+        await self._follow_up(store, report, decision, now)
         logger.info("notification_next_step", step=decision.step.value, attempt=report.task.attempt)
         return decision
 

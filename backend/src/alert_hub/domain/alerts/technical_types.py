@@ -8,3 +8,6 @@ TECH_EMPLOYEE = "TECH-EMPLOYEE"
 
 TECH_DOCS = "TECH-DOCS"
 """Источник документов (read-only эндпоинт TmsBridge) недоступен: проверка FR-5/FR-6 не выполнена (AGENTS 4, п. 9)."""
+
+TECH_TRIP_TEMP = "TECH-TRIP-TEMP"
+"""Рефрейс без температуры: в заказе TMS не выставлены диапазон и setpoint (0..0), сообщаем менеджеру (D-9)."""

@@ -15,7 +15,7 @@ def deterministic_message_id(tms_trip_id: str, event: str, snapshot_version: str
 
 
 def sample_trip_snapshot(planned_start: datetime) -> dict[str, object]:
-    """Рейс с одним рефзаданием на две камеры: +2…+6 °C и −20…−16 °C, режим REGIMHOU = 1."""
+    """Рейс с одним рефзаданием на две камеры: +2…+6 °C и −20…−16 °C, режим REGIMHOU = 3 (Continuous)."""
     return {
         "status": 1,
         "planned_start": to_contract_time(planned_start),
@@ -42,7 +42,7 @@ def _sample_leg() -> dict[str, object]:
         "tms_order_id": "660001",
         "sequence": 1,
         "is_reefer": True,
-        "reefer_mode_code": 1,
+        "reefer_mode_code": 3,
         "compartments": [
             {"compartment": 1, "setpoint": 4, "temp_min": 2, "temp_max": 6},
             {"compartment": 2, "setpoint": -18, "temp_min": -20, "temp_max": -16},

@@ -32,4 +32,5 @@ class AuthenticateConsoleUser:
             raise ScopeMissingError("У пользователя консоли нет роли для этой операции")
         # Оператор — сотрудник компании, реакцию за получателя подтверждает в любой системе (Caller).
         operator = ConsoleRole.OPERATOR in user.roles
-        return Caller(Actor(ActorType.USER, user.subject), identity_system=None, acts_for_any_system=operator)
+        # Консоль — внутренний инструмент: «мои алерты» любого сотрудника видны любой роли с правом чтения.
+        return Caller(Actor(ActorType.USER, user.subject), None, acts_for_any_system=operator, reads_all_employees=True)

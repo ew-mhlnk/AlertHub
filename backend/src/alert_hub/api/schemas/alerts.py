@@ -1,6 +1,10 @@
-"""HTTP-схема AlertDetails (contracts/openapi.yaml): алерт и его получатели без персональных данных."""
+"""HTTP-схема AlertDetails (contracts/openapi.yaml): алерт и его получатели.
+
+Имя получателя отдаётся только в карточке GET /alerts/{id} (scope alerts:read); контакты не отдаются никогда.
+"""
 
 from dataclasses import asdict
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -10,10 +14,11 @@ from alert_hub.domain.models.alert import Alert, AlertAssignment
 
 
 class AssignmentBody(BaseModel):
-    """Получатель алерта. ФИО не отдаём: для этого нужен scope alerts:read (этап 7)."""
+    """Получатель алерта. employee_name — только при чтении со scope alerts:read (AGENTS 4, п. 23)."""
 
     id: UUID
     employee_id: UUID
+    employee_name: str | None = None
     level: int
     required: bool
     status: str
@@ -43,8 +48,10 @@ class AlertDetailsBody(BaseModel):
     directory_revision: int
 
 
-def alert_details(alert: Alert, assignments: list[AlertAssignment]) -> AlertDetailsBody:
-    """Ответ AlertDetails из доменных объектов."""
+def alert_details(
+    alert: Alert, assignments: list[AlertAssignment], names: dict[UUID, str | None] | None = None
+) -> AlertDetailsBody:
+    """Ответ AlertDetails из доменных объектов. names — имена получателей по id назначения (None — не отдавать)."""
     snapshot = alert.criteria_snapshot
     return AlertDetailsBody(
         id=alert.id,
@@ -59,16 +66,17 @@ def alert_details(alert: Alert, assignments: list[AlertAssignment]) -> AlertDeta
         sensor=alert.sensor,
         triggered_at=alert.triggered_at,
         resolved_at=alert.resolved_at,
-        assignments=[_assignment(item) for item in assignments],
+        assignments=[_assignment(item, (names or {}).get(item.id)) for item in assignments],
         criteria_snapshot={key: value for key, value in asdict(snapshot).items() if value is not None},
         directory_revision=alert.directory_revision,
     )
 
 
-def _assignment(assignment: AlertAssignment) -> AssignmentBody:
+def _assignment(assignment: AlertAssignment, employee_name: str | None) -> AssignmentBody:
     return AssignmentBody(
         id=assignment.id,
         employee_id=assignment.employee_id,
+        employee_name=employee_name,
         level=assignment.level,
         required=assignment.required,
         status=assignment.status.value,
@@ -77,3 +85,9 @@ def _assignment(assignment: AlertAssignment) -> AssignmentBody:
         reacted_via=assignment.reacted_via,
         comment=assignment.comment,
     )
+
+
+class AcceptedBody(BaseModel):
+    """Ответ 202 Accepted: действие поставлено в очередь."""
+
+    status: Literal["accepted"]

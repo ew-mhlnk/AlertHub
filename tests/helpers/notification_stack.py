@@ -19,6 +19,7 @@ from alert_hub.domain.notifications.delivery import DeliveryStatus
 from alert_hub.domain.notifications.recipient_rule import RecipientRule
 from alert_hub.domain.notifications.template import MessageTemplate, TemplatePurpose
 from alert_hub.workers.notification_wiring import NotificationParts, build_notification_handlers
+from helpers.alert_queries_stub import EmptyAlertQueries
 from helpers.api_guards import memory_guards
 from helpers.ingestion_fakes import NOW, FixedClock, InMemoryIngestion
 from helpers.notification_fakes import FakeTokenHasher, FixedNotificationParameters, InMemoryNotifications
@@ -91,8 +92,9 @@ class NotificationScene:
 
     def services(self, telegram: str | None = "tg-secret", viber: str | None = "viber-token") -> ApiServices:
         """Сценарии API; telegram и viber — секреты вебхуков (None — интеграция выключена)."""
-        ports = ApiPorts(self.store.unit_of_work, ApiClientsInMemory(self.api_clients), self.tokens, FixedClock(),
-                         self.store.unit_of_work)  # fmt: skip
+        unit_of_work = self.store.unit_of_work
+        ports = ApiPorts(unit_of_work, ApiClientsInMemory(self.api_clients), self.tokens, FixedClock(), unit_of_work,
+                         EmptyAlertQueries(), unit_of_work)  # fmt: skip
         return build_api_services(ports, MessengerSecrets(telegram, viber), self.guards)
 
     def recipients(self, role: RecipientRole, *names: str, **identities: str) -> list[UUID]:

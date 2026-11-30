@@ -10,6 +10,7 @@ function fakeSession(user: ConsoleUser | null): ConsoleSession & { signIn: Retur
     signIn: vi.fn(() => Promise.resolve()),
     signOut: () => Promise.resolve(),
     completeSignIn: () => Promise.resolve(),
+    accessToken: () => Promise.resolve(null),
   };
 }
 

@@ -122,6 +122,8 @@ class FakeUnitOfWork(NotificationRepositories):
     def tms_messages(self) -> "FakeTmsMessages":
         return FakeTmsMessages(self.store)
 
+    api_events = tms_messages  # события POST /events дедуплицируются так же, как события TmsBridge
+
     @property
     def readings(self) -> FakeReadings:
         return FakeReadings(self.store.rules)
@@ -147,10 +149,9 @@ class FakeUnitOfWork(NotificationRepositories):
         return FakeAlertTypes(self.store.rules)
 
     async def register(self, message_id: UUID, message_time: datetime) -> bool:
-        if message_id in self.store.processed:
-            return False
+        is_new = message_id not in self.store.processed
         self.store.processed.add(message_id)
-        return True
+        return is_new
 
     async def record(self, dead_letter: DeadLetter) -> None:
         self.store.dead_letters.append(dead_letter)
@@ -166,10 +167,9 @@ class FakeTmsMessages:
         self.store = store
 
     async def register(self, message_id: UUID, message_time: datetime) -> bool:
-        if message_id in self.store.tms_processed:
-            return False
+        is_new = message_id not in self.store.tms_processed
         self.store.tms_processed.add(message_id)
-        return True
+        return is_new
 
 
 class FakeUnits:

@@ -15,6 +15,7 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from alert_hub.adapters.channels.mail import MailChannel
+from alert_hub.adapters.db.alert_queries import SqlAlertQueries
 from alert_hub.adapters.db.api_clients import SqlApiClients
 from alert_hub.adapters.db.engine import build_engine
 from alert_hub.adapters.db.notification_parameters import SqlNotificationParameters
@@ -108,7 +109,9 @@ async def _send_mail(engine: AsyncEngine, smtp_port: int, tokens: HmacTokenHashe
 
 def _api(engine: AsyncEngine, tokens: HmacTokenHasher) -> httpx.AsyncClient:
     unit_of_work = lambda: SqlIngestionUnitOfWork(engine, "test-api", timedelta(minutes=1))  # noqa: E731
-    ports = ApiPorts(unit_of_work, SqlApiClients(engine), tokens, SystemClock(), unit_of_work)
+    ports = ApiPorts(
+        unit_of_work, SqlApiClients(engine), tokens, SystemClock(), unit_of_work, SqlAlertQueries(engine), unit_of_work
+    )
     app = create_app(
         probes=(),
         health_timeout_sec=1,

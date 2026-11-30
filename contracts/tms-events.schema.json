@@ -1,0 +1,161 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://alerthub.local/contracts/tms-events.schema.json",
+  "title": "События рейса TmsBridge → Alert Hub (ТЗ 5.7, 5.10)",
+  "description": "Сообщения exchange `tms.events` (topic, persistent), routing key равен полю `event`. Каждое событие несёт полный снимок рейса из V_ALERT_TRIP, поэтому порядок доставки не важен: событие со `snapshot_version` старше сохранённого игнорируется (AGENTS 4, п. 13). `message_id` = uuid5(tms_trip_id + event + snapshot_version), две копии bridge дают одинаковый ID.",
+  "x-exchange": "tms.events",
+  "x-routing-keys": {
+    "trip.opened": "#/$defs/tripEvent",
+    "trip.updated": "#/$defs/tripEvent",
+    "trip.closed": "#/$defs/tripEvent",
+    "order.cancelled": "#/$defs/orderCancelledEvent"
+  },
+  "oneOf": [
+    { "$ref": "#/$defs/tripEvent" },
+    { "$ref": "#/$defs/orderCancelledEvent" }
+  ],
+  "$defs": {
+    "utcDateTime": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z$"
+    },
+    "uuid": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "tmsId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "Ключ строки в TMS (NUMBER в Oracle), передаётся строкой, чтобы не терять разряды."
+    },
+    "baseEvent": {
+      "type": "object",
+      "required": ["schema_version", "message_id", "event", "tms_trip_id", "snapshot_version", "occurred_at", "snapshot"],
+      "properties": {
+        "schema_version": { "type": "string", "pattern": "^1\\.[0-9]+$" },
+        "message_id": { "$ref": "#/$defs/uuid" },
+        "event": { "type": "string" },
+        "tms_trip_id": { "$ref": "#/$defs/tmsId", "description": "TGREIS.KREIS." },
+        "snapshot_version": {
+          "$ref": "#/$defs/utcDateTime",
+          "description": "Максимальный CHANGED_AT записей аудита, вошедших в снимок. Сравнивается как время."
+        },
+        "occurred_at": { "$ref": "#/$defs/utcDateTime", "description": "Когда изменение произошло в TMS." },
+        "snapshot": { "type": "object" }
+      }
+    },
+    "tripEvent": {
+      "allOf": [
+        { "$ref": "#/$defs/baseEvent" },
+        {
+          "properties": {
+            "event": { "enum": ["trip.opened", "trip.updated", "trip.closed"] },
+            "snapshot": { "$ref": "#/$defs/tripSnapshot" }
+          }
+        }
+      ]
+    },
+    "orderCancelledEvent": {
+      "allOf": [
+        { "$ref": "#/$defs/baseEvent" },
+        {
+          "properties": {
+            "event": { "const": "order.cancelled" },
+            "snapshot": {
+              "type": "object",
+              "required": ["tms_order_id", "cancelled_at"],
+              "properties": {
+                "tms_order_id": { "$ref": "#/$defs/tmsId", "description": "TZACAZ.KZAC." },
+                "cancelled_at": { "$ref": "#/$defs/utcDateTime", "description": "TZACAZ.CANCELLED_AT." }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "tripSnapshot": {
+      "type": "object",
+      "description": "Полный снимок рейса из V_ALERT_TRIP (5.6).",
+      "required": ["status", "planned_start", "planned_end", "trailer", "legs", "employees"],
+      "properties": {
+        "status": { "type": "integer", "enum": [0, 1, 2, 3], "description": "TGREIS.STATUS: 0 — план, 1 — текущий, 2 — расчётный, 3 — архив." },
+        "planned_start": { "$ref": "#/$defs/utcDateTime", "description": "TGREIS.DATE_N." },
+        "planned_end": { "anyOf": [{ "$ref": "#/$defs/utcDateTime" }, { "type": "null" }], "description": "Плановое окончание рейса." },
+        "closed_at": { "anyOf": [{ "$ref": "#/$defs/utcDateTime" }, { "type": "null" }], "description": "TGREIS.DATE_K, заполнена при статусе 2." },
+        "tms_waybill_id": { "anyOf": [{ "$ref": "#/$defs/tmsId" }, { "type": "null" }], "description": "TGREIS.KPUTLIST." },
+        "tractor_id": { "anyOf": [{ "$ref": "#/$defs/tmsId" }, { "type": "null" }], "description": "TPUTLIST.KAVTO." },
+        "trailer": {
+          "type": "object",
+          "required": ["tms_trailer_id"],
+          "properties": {
+            "tms_trailer_id": { "$ref": "#/$defs/tmsId", "description": "TPUTLIST.KPRIC." },
+            "plate": { "type": ["string", "null"], "description": "TPRICEP.GNUMP. Сопоставление с unit_id PFT — справочник Alert Hub." }
+          }
+        },
+        "legs": { "type": "array", "items": { "$ref": "#/$defs/tripLeg" } },
+        "employees": {
+          "type": "array",
+          "description": "Ответственные по рейсу. Контакты нужны модулю Identity (5.9) и в логи не пишутся.",
+          "items": { "$ref": "#/$defs/tripEmployee" }
+        }
+      }
+    },
+    "tripLeg": {
+      "type": "object",
+      "description": "Задание рейса TIREIS (AGENTS 4, п. 8). Критерии и геозоны — на уровне задания.",
+      "required": ["tms_leg_id", "tms_order_id", "sequence", "is_reefer", "reefer_mode_code", "compartments", "loading_point", "unloading_point"],
+      "properties": {
+        "tms_leg_id": { "$ref": "#/$defs/tmsId" },
+        "tms_order_id": { "$ref": "#/$defs/tmsId", "description": "TIREIS.KZAC." },
+        "sequence": { "type": "integer", "minimum": 0 },
+        "is_reefer": { "type": "boolean", "description": "TIREIS.BITERMO. Признак рефперевозки — открытый вопрос (10.2)." },
+        "reefer_mode_code": {
+          "type": ["integer", "null"],
+          "description": "TIREIS.REGIMHOU как есть. Перевод в continuous/auto — по справочнику Alert Hub, не в bridge (4.1.1)."
+        },
+        "compartments": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "required": ["compartment", "setpoint", "temp_min", "temp_max"],
+            "properties": {
+              "compartment": { "type": "integer", "minimum": 1, "maximum": 3 },
+              "setpoint": { "type": ["integer", "null"], "description": "ZNACHENIEHOU / ZNACHENIEHOU2." },
+              "temp_min": { "type": ["integer", "null"], "description": "MINTEMP / MINTEMP2." },
+              "temp_max": { "type": ["integer", "null"], "description": "MAXTEMP / MAXTEMP2." }
+            }
+          }
+        },
+        "loading_point": { "anyOf": [{ "$ref": "#/$defs/point" }, { "type": "null" }], "description": "TIREIS.KPZAG → TPOINTS." },
+        "unloading_point": { "anyOf": [{ "$ref": "#/$defs/point" }, { "type": "null" }], "description": "TIREIS.KPRAZ → TPOINTS." },
+        "manager_oracle_user": { "type": ["string", "null"], "description": "TIREIS.USEREDITOR." }
+      }
+    },
+    "point": {
+      "type": "object",
+      "required": ["tms_point_id", "lat", "lon", "radius_m"],
+      "properties": {
+        "tms_point_id": { "$ref": "#/$defs/tmsId" },
+        "lat": { "type": "number", "minimum": -90, "maximum": 90 },
+        "lon": { "type": "number", "minimum": -180, "maximum": 180 },
+        "radius_m": { "type": "number", "exclusiveMinimum": 0, "description": "TPOINTS.RADIUS в метрах." }
+      }
+    },
+    "tripEmployee": {
+      "type": "object",
+      "required": ["role", "tms_employee_id", "tabn"],
+      "properties": {
+        "role": { "type": "string", "enum": ["driver", "manager"] },
+        "tms_employee_id": { "$ref": "#/$defs/tmsId", "description": "TSOTR.ID." },
+        "tabn": { "type": ["string", "null"], "description": "TSOTR.TABN. Пусто — Alert Hub создаёт TECH-EMPLOYEE (5.9)." },
+        "full_name": { "type": ["string", "null"] },
+        "email": { "type": ["string", "null"], "description": "TSOTR.EMAIL." },
+        "phone": { "type": ["string", "null"], "description": "TSOTR.MOBIL." }
+      }
+    }
+  }
+}

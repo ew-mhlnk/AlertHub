@@ -1,0 +1,59 @@
+"""Алерт и назначение получателя (ТЗ 6.1; AGENTS 4, пп. 1, 2, 5, 22)."""
+
+from dataclasses import dataclass, field
+from datetime import datetime
+from uuid import UUID
+
+from alert_hub.domain.alerts.statuses import AlertStatus, AssignmentStatus, Resolution
+from alert_hub.domain.models.enums import Severity
+
+
+@dataclass(frozen=True, slots=True)
+class CriteriaSnapshot:
+    """Критерии рейса на момент срабатывания: чтобы разбор алерта не зависел от поздних правок в TMS."""
+
+    temp_min: int | None = None
+    temp_max: int | None = None
+    setpoint: int | None = None
+    setpoint_tolerance: int | None = None
+    reefer_mode: str | None = None
+
+
+@dataclass(slots=True)
+class Alert:
+    """Зафиксированное нарушение. unit_id и trip_id пустые у системных алертов (FR-7, TECH-*)."""
+
+    id: UUID
+    type_code: str
+    dedup_key: str
+    severity: Severity
+    status: AlertStatus
+    triggered_at: datetime
+    directory_revision: int
+    trip_id: UUID | None = None
+    unit_id: str | None = None
+    compartment: int | None = None
+    sensor: str | None = None
+    late: bool = False
+    resolution: Resolution | None = None
+    resolved_at: datetime | None = None
+    criteria_snapshot: CriteriaSnapshot = field(default_factory=CriteriaSnapshot)
+    version: int = 0
+
+
+@dataclass(slots=True)
+class AlertAssignment:
+    """Получатель алерта со своей реакцией и своим SLA (FR-31, FR-40)."""
+
+    id: UUID
+    alert_id: UUID
+    employee_id: UUID
+    level: int
+    required: bool
+    status: AssignmentStatus
+    sla_deadline: datetime
+    reacted_at: datetime | None = None
+    reacted_via: str | None = None
+    comment: str | None = None
+    reassigned_from_id: UUID | None = None
+    version: int = 0

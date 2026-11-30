@@ -6,16 +6,52 @@
 
 ## Статус
 
-Репозиторий на старте: зафиксировано ТЗ, код ещё не написан. Стек и правила разработки — в [AGENTS.md](AGENTS.md). Соответствие терминов ТЗ и имён в коде — в [docs/GLOSSARY_MAP.md](docs/GLOSSARY_MAP.md).
+Сдан на ревью **этап 0 — каркас и контракты**: структура модулей, интерфейсы портов, схемы в `contracts/`,
+миграции БД, Docker Compose с заглушками, `GET /health`, каркас консоли со входом через SSO-заглушку.
+Бизнес-логики (приём данных, правила, алерты) ещё нет — она появляется с этапа 1. Стек и правила разработки — в [AGENTS.md](AGENTS.md). Соответствие терминов ТЗ и имён в коде — в [docs/GLOSSARY_MAP.md](docs/GLOSSARY_MAP.md).
 
 ТЗ в `docs/spec.md` не правится. Наши сознательные отличия от ТЗ (например, веб-консоль на React) перечислены в [AGENTS.md, раздел 10](AGENTS.md#10-сознательные-отличия-от-тз-наши-правила), открытые вопросы и бэклог — в разделе 11.
 
 ## Из чего состоит
 
-- `backend/` — сам Alert Hub (Python): API и воркеры.
-- `tms_bridge/` — отдельный сервис, который читает данные TMS из Oracle.
+- `backend/` — сам Alert Hub (Python): API, воркеры, миграции БД.
 - `frontend/` — веб-консоль на React: страница реакции по ссылке из письма, просмотр алертов, справочники и права.
-- `contracts/` — схемы сообщений и API, общие для всех.
+- `contracts/` — схемы сообщений и API, общие для всех: `pft-telemetry`, `tms-events`, `events`, `webhook-events`, `openapi.yaml`.
+- `mocks/` — заглушки PFT, TmsBridge, каналов и SSO для локального запуска и тестов.
+- `tests/` — модульные, контрактные и интеграционные тесты.
+- `infra/` — служебные файлы окружения (создание ролей PostgreSQL), `scripts/` — проверки кода.
+- `tms_bridge/` — отдельный сервис, который читает данные TMS из Oracle (появится позже).
+
+## Как запустить у себя
+
+Нужен только [Docker Desktop](https://www.docker.com/products/docker-desktop/) (или Docker Engine с Compose v2).
+
+```bash
+git clone https://github.com/ew-mhlnk/alerthub.git
+cd alerthub
+docker compose up -d --build --wait
+```
+
+Первый запуск собирает образы, это занимает несколько минут. Когда команда завершится, откройте:
+
+| Что | Адрес |
+| --- | --- |
+| Состояние сервиса (`GET /health`) | http://localhost:8000/health — ответ `{"status":"ok", ...}` |
+| Консоль (вход через SSO-заглушку, выберите любого тестового пользователя) | http://localhost:8080 |
+| Очереди RabbitMQ (логин `alerthub`, пароль `alerthub-rabbit-local`) | http://localhost:15672 |
+| Заглушка PFT: трекеры и их последний `seq` | http://localhost:8081/units/state |
+| Заглушка TmsBridge: документы | http://localhost:8082/documents?driver=1&tractor=2&trailer=3 |
+| PostgreSQL (для DBeaver и т. п., пользователь `alerthub_owner`, пароль `alerthub-owner-local`) | `localhost:55432`, база `alerthub` |
+
+Остановить: `docker compose down`. Остановить и стереть данные БД: `docker compose down -v`.
+Пароли выше — только для локального запуска; поменять их можно в файле `.env` (образец — `.env.example`).
+
+## Проверки перед коммитом
+
+`make check` запускает всё сразу (AGENTS 8.4): ruff, mypy, проверку границ слоёв, лимиты размера файлов и функций,
+все тесты бэкенда на PostgreSQL из Docker Compose и проверки консоли (eslint, tsc, vitest, совпадение клиента API с `openapi.yaml`).
+Для бэкенда нужен [uv](https://docs.astral.sh/uv/) (`cd backend && uv sync`), для консоли — Node.js 22.
+Сквозной сценарий консоли: `make up`, затем `make e2e`. Те же проверки идут в GitHub Actions на каждый PR.
 
 ## Этапы работ
 

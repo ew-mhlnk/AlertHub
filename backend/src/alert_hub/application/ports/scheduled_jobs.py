@@ -1,0 +1,69 @@
+"""Порт отложенных задач в PostgreSQL: таймеры эскалации, отправки, дозапросы (NFR-4, NFR-5; AGENTS 3, п. 5)."""
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import datetime
+from enum import StrEnum
+from typing import Protocol
+from uuid import UUID
+
+
+class JobKind(StrEnum):
+    """Виды задач в таблице scheduled_jobs."""
+
+    ESCALATION = "escalation"
+    SEND_NOTIFICATION = "send_notification"
+    SEND_WEBHOOK = "send_webhook"
+    GAP_RECOVERY = "gap_recovery"
+    RECONCILE = "reconcile"
+    DOCUMENTS_DAILY_CHECK = "documents_daily_check"
+    MAINTENANCE_EXPIRY = "maintenance_expiry"
+    RETENTION = "retention"
+
+
+@dataclass(frozen=True, slots=True)
+class NewJob:
+    """Задача, которую нужно выполнить не раньше run_at.
+
+    dedup_key не даёт поставить одну и ту же задачу дважды (например, эскалацию одного назначения).
+    """
+
+    kind: JobKind
+    run_at: datetime
+    arguments: Mapping[str, str] = field(default_factory=dict)
+    dedup_key: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ClaimedJob:
+    """Задача, взятая воркером в работу через SELECT ... FOR UPDATE SKIP LOCKED."""
+
+    id: UUID
+    kind: JobKind
+    run_at: datetime
+    attempt: int
+    arguments: Mapping[str, str]
+
+
+class ScheduledJobQueue(Protocol):
+    """Очередь задач в БД. Две реплики воркера никогда не берут одну задачу (NFR-4)."""
+
+    async def schedule(self, job: NewJob) -> None:
+        """Ставит задачу в текущей транзакции."""
+        ...
+
+    async def claim_due(self, kinds: Sequence[JobKind], limit: int) -> Sequence[ClaimedJob]:
+        """Берёт в работу задачи, у которых наступил run_at."""
+        ...
+
+    async def complete(self, job_id: UUID) -> None:
+        """Отмечает задачу выполненной."""
+        ...
+
+    async def retry_later(self, job_id: UUID, run_at: datetime, error: str) -> None:
+        """Возвращает задачу в очередь на новое время после временного сбоя."""
+        ...
+
+    async def cancel(self, dedup_key: str) -> None:
+        """Отменяет ещё не выполненную задачу (например, эскалацию после реакции, FR-44)."""
+        ...

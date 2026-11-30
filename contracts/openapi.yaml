@@ -1,0 +1,1348 @@
+openapi: 3.1.0
+info:
+  title: Alert Hub API
+  version: "1.0.0"
+  description: |
+    Публичный API Alert Hub (ТЗ 7.1, 7.2) — контракт для всех интеграторов и веб-консоли.
+    Консоль — обычный клиент этого API, закрытых эндпоинтов для неё нет (AGENTS 1).
+
+    Общие правила:
+    - Все даты в UTC, формат RFC 3339 с суффиксом Z (NFR-6).
+    - Каждый `POST` принимает `Idempotency-Key`: повтор с тем же ключом и тем же телом возвращает первый ответ,
+      с другим телом — `422 idempotency_key_reused` (AGENTS 4, п. 25).
+    - Ошибки в едином формате `Error` (`code`, `message`, `details`).
+    - Списки — пагинация курсором (`cursor`, `limit`, ответ `next_cursor`).
+    - Нужный scope клиента указан в `x-scope` операции; роли консоли — в `x-console-roles` (AGENTS 4, п. 21).
+    - Несовместимые изменения — только в `/api/v2` (AGENTS 4, п. 28).
+
+    Отличия от перечня 7.1 — в AGENTS.md, раздел 10: `D-2` (дополнительные эндпоинты), `D-6` (`/health/live`, `/health/ready`).
+servers:
+  - url: http://localhost:8000
+    description: Локальный Docker Compose
+security:
+  - ApiKeyAuth: []
+  - ConsoleOidc: []
+tags:
+  - name: health
+  - name: events
+  - name: checks
+  - name: alerts
+  - name: reactions
+  - name: reaction-links
+  - name: employees
+  - name: units
+  - name: webhooks
+  - name: directories
+  - name: api-clients
+  - name: dlq
+  - name: integrations
+
+paths:
+  /health/live:
+    get:
+      tags: [health]
+      operationId: getHealthLive
+      summary: Процесс жив (без проверки зависимостей)
+      description: Для liveness-проверки оркестратора (D-6). Без авторизации и без внутренних деталей.
+      security: []
+      responses:
+        "200":
+          description: Процесс отвечает
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HealthLive" }
+  /health/ready:
+    get:
+      tags: [health]
+      operationId: getHealthReady
+      summary: Сервис готов принимать трафик
+      description: |
+        Реальная проверка PostgreSQL, RabbitMQ и Redis (AGENTS 9.5). Статус `pft_heartbeat` добавляется на этапе 5 (FR-7).
+        Ответ не раскрывает хосты, пароли и тексты ошибок.
+      security: []
+      responses:
+        "200":
+          description: Все зависимости доступны
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HealthReady" }
+        "503":
+          description: Хотя бы одна зависимость недоступна
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HealthReady" }
+  /health:
+    get:
+      tags: [health]
+      operationId: getHealth
+      summary: Состояние сервиса (ТЗ 7.1)
+      description: Совместимость с `GET /health` из ТЗ 7.1 — тот же ответ, что `/health/ready`.
+      security: []
+      responses:
+        "200":
+          description: Все зависимости доступны
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HealthReady" }
+        "503":
+          description: Хотя бы одна зависимость недоступна
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HealthReady" }
+
+  /api/v1/events:
+    post:
+      tags: [events]
+      operationId: postEvent
+      summary: Приём события от внешней системы в едином формате
+      x-scope: events:write
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "./events.schema.json" }
+      responses:
+        "202":
+          description: Событие принято (или уже было принято раньше — `duplicate = true`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EventAccepted" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /api/v1/checks/trip:
+    post:
+      tags: [checks]
+      operationId: checkTrip
+      summary: Синхронная проверка документов перед рейсом (FR-20, FR-21)
+      description: |
+        Возвращает список проблем; решение блокировать рейс принимает TMS. При проблемах одновременно создаётся алерт (FR-21).
+        Источник документов недоступен — `503 documents_unavailable` и технический алерт `TECH-DOCS` (AGENTS 4, п. 9).
+      x-scope: checks:write
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TripCheckRequest" }
+      responses:
+        "200":
+          description: Проверка выполнена
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TripCheckResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+
+  /api/v1/alerts:
+    get:
+      tags: [alerts]
+      operationId: listAlerts
+      summary: Список алертов с фильтрами
+      x-scope: alerts:read
+      x-console-roles: [viewer, operator, admin, auditor]
+      parameters:
+        - name: status
+          in: query
+          description: Один или несколько статусов
+          schema:
+            type: array
+            items: { $ref: "#/components/schemas/AlertStatus" }
+          style: form
+          explode: false
+        - name: type_code
+          in: query
+          schema: { type: string }
+        - name: tms_trip_id
+          in: query
+          schema: { type: string }
+        - name: unit_id
+          in: query
+          schema: { type: string }
+        - name: late
+          in: query
+          schema: { type: boolean }
+        - name: triggered_from
+          in: query
+          description: Начало периода по `triggered_at`, включительно
+          schema: { $ref: "#/components/schemas/UtcDateTime" }
+        - name: triggered_to
+          in: query
+          description: Конец периода по `triggered_at`, не включительно
+          schema: { $ref: "#/components/schemas/UtcDateTime" }
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Страница алертов
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AlertPage" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /api/v1/alerts/{alert_id}:
+    parameters:
+      - $ref: "#/components/parameters/AlertId"
+    get:
+      tags: [alerts]
+      operationId: getAlert
+      summary: Карточка алерта с получателями и их реакциями
+      x-scope: alerts:read
+      x-console-roles: [viewer, operator, admin, auditor]
+      responses:
+        "200":
+          description: Карточка алерта
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AlertDetails" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/alerts/{alert_id}/timeline:
+    parameters:
+      - $ref: "#/components/parameters/AlertId"
+    get:
+      tags: [alerts]
+      operationId: getAlertTimeline
+      summary: Журнал алерта (AlertTimeline, только добавление)
+      x-scope: alerts:read
+      x-console-roles: [viewer, operator, admin, auditor]
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Страница журнала, по возрастанию времени
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TimelinePage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/alerts/{alert_id}/reactions:
+    parameters:
+      - $ref: "#/components/parameters/AlertId"
+    post:
+      tags: [reactions]
+      operationId: postAlertReaction
+      summary: Реакция сотрудника (FR-31, FR-33, FR-35, FR-43; пример 7.3)
+      description: |
+        Сотрудник передаётся ссылкой на его ID во внешней системе, Alert Hub находит его по `ExternalIdentity`.
+        `employee_ref.system` должен совпадать с `identity_system` клиента; сотрудник должен быть текущим получателем алерта,
+        иначе `403` (AGENTS 4, п. 21). Недопустимый переход статуса — `409 invalid_reaction_transition`.
+      x-scope: reactions:write
+      x-console-roles: [operator]
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReactionRequest" }
+            example:
+              employee_ref: { system: truckoffice, external_id: drv-1042 }
+              reaction: acknowledged
+              comment: Объезжаю пробку
+      responses:
+        "200":
+          description: Реакция принята
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReactionResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /api/v1/alerts/{alert_id}/close:
+    parameters:
+      - $ref: "#/components/parameters/AlertId"
+    post:
+      tags: [alerts]
+      operationId: closeAlertManually
+      summary: Ручное закрытие с обязательной причиной (D-2; AGENTS 4, п. 10)
+      description: Пишет `closed_manually` в журнал и отменяет эскалации; статус вычисляется как `resolved` с `resolution = manual`.
+      x-scope: alerts:close
+      x-console-roles: [operator]
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReasonRequest" }
+      responses:
+        "200":
+          description: Алерт закрыт
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AlertDetails" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  /api/v1/alerts/{alert_id}/assignments/{assignment_id}/resend:
+    parameters:
+      - $ref: "#/components/parameters/AlertId"
+      - name: assignment_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [alerts]
+      operationId: resendAssignmentNotification
+      summary: Повтор уведомления получателю (D-2; AGENTS 4, п. 29)
+      x-scope: ops:manage
+      x-console-roles: [operator]
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReasonRequest" }
+      responses:
+        "202":
+          description: Повтор поставлен в очередь отправки
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Accepted" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/v1/reaction-links/{token}:
+    parameters:
+      - $ref: "#/components/parameters/ReactionToken"
+    get:
+      tags: [reaction-links]
+      operationId: getReactionLink
+      summary: Карточка алерта по ссылке из письма или Viber (FR-33, FR-34)
+      description: |
+        Только показывает карточку и **не тратит** токен: почтовые сканеры открывают ссылки сами (AGENTS 4, п. 17).
+        Минимум персональных данных: страницу может открыть посторонний.
+      security: []
+      responses:
+        "200":
+          description: Карточка для страницы `/r/{token}` консоли
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReactionLinkCard" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "410": { $ref: "#/components/responses/Gone" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+  /api/v1/reaction-links/{token}/reactions:
+    parameters:
+      - $ref: "#/components/parameters/ReactionToken"
+    post:
+      tags: [reaction-links]
+      operationId: postReactionLinkReaction
+      summary: Подтверждение реакции кнопкой на странице ссылки (тратит токен)
+      description: Токен одноразовый и привязан к `AlertAssignment`; повторное использование — `410` (FR-34).
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReactionLinkReactionRequest" }
+      responses:
+        "200":
+          description: Реакция принята, токен использован
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReactionResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "410": { $ref: "#/components/responses/Gone" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /api/v1/employees/{employee_id}/alerts:
+    get:
+      tags: [employees]
+      operationId: listEmployeeAlerts
+      summary: «Мои алерты» для встраивания в приложения
+      description: |
+        `employee_id` — ID сотрудника во внешней системе `system`. Клиент видит только сотрудников своей `identity_system`,
+        если у него нет scope `alerts:read:all` (AGENTS 4, п. 21).
+      x-scope: alerts:read
+      x-console-roles: [viewer, operator, admin, auditor]
+      parameters:
+        - name: employee_id
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+        - name: system
+          in: query
+          required: true
+          schema: { $ref: "#/components/schemas/IdentitySystem" }
+        - name: status
+          in: query
+          schema:
+            type: array
+            items: { $ref: "#/components/schemas/AssignmentStatus" }
+          style: form
+          explode: false
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Страница алертов сотрудника
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AlertPage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/units/{unit_id}/maintenance:
+    put:
+      tags: [units]
+      operationId: setUnitMaintenance
+      summary: Включить или снять режим обслуживания трекера (FR-16; D-2; AGENTS 4, п. 12)
+      description: В режиме обслуживания трекер не контролируется по FR-8, FR-9. Каждое изменение пишется в `AuditLog`.
+      x-scope: units:manage
+      x-console-roles: [operator]
+      parameters:
+        - name: unit_id
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 64 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MaintenanceRequest" }
+      responses:
+        "200":
+          description: Текущее состояние трекера
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UnitMaintenance" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/webhooks/subscriptions:
+    get:
+      tags: [webhooks]
+      operationId: listWebhookSubscriptions
+      summary: Подписки клиента на события
+      x-scope: webhooks:manage
+      x-console-roles: [admin]
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Страница подписок
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WebhookSubscriptionPage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [webhooks]
+      operationId: createWebhookSubscription
+      summary: Подписаться на события
+      description: |
+        URL проверяется: адреса локальных и приватных сетей запрещены (защита от SSRF, AGENTS 9.4).
+        Секрет подписи показывается один раз в ответе, в БД хранится зашифрованным (D-3).
+      x-scope: webhooks:manage
+      x-console-roles: [admin]
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WebhookSubscriptionCreate" }
+      responses:
+        "201":
+          description: Подписка создана
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WebhookSubscriptionCreated" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /api/v1/webhooks/subscriptions/{subscription_id}:
+    delete:
+      tags: [webhooks]
+      operationId: deleteWebhookSubscription
+      summary: Отписаться
+      x-scope: webhooks:manage
+      x-console-roles: [admin]
+      parameters:
+        - name: subscription_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204": { description: Подписка удалена }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/directories:
+    get:
+      tags: [directories]
+      operationId: listDirectories
+      summary: Перечень справочников и их текущие ревизии
+      x-scope: directories:manage
+      x-console-roles: [admin, auditor]
+      responses:
+        "200":
+          description: Справочники
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/DirectoryHead" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v1/directories/{name}:
+    parameters:
+      - name: name
+        in: path
+        required: true
+        schema: { $ref: "#/components/schemas/DirectoryName" }
+    get:
+      tags: [directories]
+      operationId: getDirectory
+      summary: Содержимое справочника (FR-11)
+      description: Заголовок ответа `ETag` равен текущей ревизии, его нужно передать в `If-Match` при изменении.
+      x-scope: directories:manage
+      x-console-roles: [admin, auditor]
+      responses:
+        "200":
+          description: Справочник
+          headers:
+            ETag:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Directory" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [directories]
+      operationId: replaceDirectory
+      summary: Заменить содержимое справочника (FR-11; AGENTS 4, п. 22)
+      description: |
+        Требует `If-Match` с текущей ревизией (иначе `409 revision_conflict`) и причину. Содержимое проверяется
+        JSON Schema справочника до сохранения. Изменение пишет `DirectoryRevision` и применяется только к новым алертам.
+      x-scope: directories:manage
+      x-console-roles: [admin]
+      parameters:
+        - name: If-Match
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DirectoryReplace" }
+      responses:
+        "200":
+          description: Новая ревизия справочника
+          headers:
+            ETag:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Directory" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "428":
+          description: Не передан `If-Match`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/v1/api-clients:
+    get:
+      tags: [api-clients]
+      operationId: listApiClients
+      summary: Клиенты API и их права (D-2)
+      x-scope: api_clients:manage
+      x-console-roles: [admin, auditor]
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Страница клиентов
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiClientPage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [api-clients]
+      operationId: createApiClient
+      summary: Создать клиента; ключ показывается один раз (AGENTS 4, п. 24)
+      x-scope: api_clients:manage
+      x-console-roles: [admin]
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ApiClientCreate" }
+      responses:
+        "201":
+          description: Клиент создан
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiClientCreated" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /api/v1/api-clients/{client_id}:
+    delete:
+      tags: [api-clients]
+      operationId: deactivateApiClient
+      summary: Отключить клиента (ключ перестаёт работать, запись остаётся для аудита)
+      x-scope: api_clients:manage
+      x-console-roles: [admin]
+      parameters:
+        - name: client_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204": { description: Клиент отключён }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/dlq/messages:
+    get:
+      tags: [dlq]
+      operationId: listDlqMessages
+      summary: Сообщения в DLQ для разбора (D-2; AGENTS 4, п. 29)
+      x-scope: ops:manage
+      x-console-roles: [operator, auditor]
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: "#/components/schemas/DlqStatus" }
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Страница сообщений
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DlqPage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v1/dlq/messages/{dlq_message_id}/replay:
+    parameters:
+      - $ref: "#/components/parameters/DlqMessageId"
+    post:
+      tags: [dlq]
+      operationId: replayDlqMessage
+      summary: Отправить сообщение на повторную обработку
+      x-scope: ops:manage
+      x-console-roles: [operator]
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReasonRequest" }
+      responses:
+        "202":
+          description: Сообщение отправлено на повтор
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DlqMessage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/dlq/messages/{dlq_message_id}/discard:
+    parameters:
+      - $ref: "#/components/parameters/DlqMessageId"
+    post:
+      tags: [dlq]
+      operationId: discardDlqMessage
+      summary: Отметить сообщение как разобранное без повтора
+      x-scope: ops:manage
+      x-console-roles: [operator]
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReasonRequest" }
+      responses:
+        "200":
+          description: Сообщение отмечено
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DlqMessage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/v1/integrations/telegram/updates:
+    post:
+      tags: [integrations]
+      operationId: receiveTelegramUpdate
+      summary: Нажатия кнопок Telegram-бота (FR-33; AGENTS 4, п. 17)
+      description: |
+        Проверяется заголовок `X-Telegram-Bot-Api-Secret-Token` (сравнение через `hmac.compare_digest`).
+        Нажавший сопоставляется с сотрудником по `ExternalIdentity`; реакция принимается, только если он получатель алерта.
+      security: []
+      parameters:
+        - name: X-Telegram-Bot-Api-Secret-Token
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Объект Update из Telegram Bot API.
+      responses:
+        "200": { description: Обновление принято }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/integrations/viber/callback:
+    post:
+      tags: [integrations]
+      operationId: receiveViberCallback
+      summary: Обратные вызовы Viber (FR-33; AGENTS 4, п. 17)
+      description: Проверяется подпись `X-Viber-Content-Signature` (HMAC-SHA256 тела токеном бота).
+      security: []
+      parameters:
+        - name: X-Viber-Content-Signature
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Событие Viber REST Bot API.
+      responses:
+        "200": { description: Событие принято }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+webhooks:
+  alertEvent:
+    post:
+      summary: Событие алерта для подписчика (ТЗ 7.2; AGENTS 4, п. 28)
+      description: 'Подпись — `X-AlertHub-Signature: t=<unix>,v1=<hmac>` по `t + "." + body`.'
+      parameters:
+        - name: X-AlertHub-Signature
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "./webhook-events.schema.json" }
+      responses:
+        "200": { description: Получатель принял событие; любой другой код — повтор по FR-51 }
+
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-Api-Key
+      description: Ключ клиента API. В БД хранится только хэш (`ApiClient.key_hash`).
+    ConsoleOidc:
+      type: openIdConnect
+      openIdConnectUrl: http://localhost:8090/.well-known/openid-configuration
+      description: Пользователи консоли, вход через корпоративный SSO (OIDC, Authorization Code + PKCE). Локально — oidc-mock.
+
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: Ключ идемпотентности (7.2, NFR-2). Хранится 24 часа.
+      schema: { type: string, minLength: 8, maxLength: 128 }
+    Cursor:
+      name: cursor
+      in: query
+      description: Непрозрачный курсор из `next_cursor` предыдущей страницы
+      schema: { type: string }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+    AlertId:
+      name: alert_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ReactionToken:
+      name: token
+      in: path
+      required: true
+      description: Одноразовый токен ссылки (256 бит, base64url). В БД хранится только хэш.
+      schema: { type: string, minLength: 43, maxLength: 64, pattern: "^[A-Za-z0-9_-]+$" }
+    DlqMessageId:
+      name: dlq_message_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+  responses:
+    BadRequest:
+      description: Тело или параметры не прошли проверку
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Unauthorized:
+      description: Нет или неверные учётные данные
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Forbidden:
+      description: Нет нужного scope или доступа к этим данным
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotFound:
+      description: Не найдено
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Conflict:
+      description: Конфликт состояния (недопустимый переход, устаревшая ревизия, повторная обработка)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Gone:
+      description: Ссылка уже использована или истекла
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Unprocessable:
+      description: Запрос понятен, но не может быть выполнен (например, `idempotency_key_reused`)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    TooManyRequests:
+      description: Превышен лимит запросов клиента
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    ServiceUnavailable:
+      description: Зависимость недоступна (например, `documents_unavailable`)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+
+  schemas:
+    UtcDateTime:
+      type: string
+      format: date-time
+      pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z$"
+      description: Дата и время в UTC (NFR-6)
+    Error:
+      type: object
+      description: Единый формат ошибки (7.2)
+      required: [code, message]
+      properties:
+        code: { type: string, description: "Машиночитаемый код, например `invalid_reaction_transition`" }
+        message: { type: string, description: Человекочитаемое описание }
+        details: { type: object, description: Подробности (например, поля, не прошедшие проверку) }
+        trace_id: { type: string, description: Сквозной ID запроса для поиска в логах (AGENTS 9.5) }
+    HealthLive:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [ok] }
+    HealthCheckStatus:
+      type: string
+      enum: [ok, fail]
+    HealthReady:
+      type: object
+      required: [status, checks]
+      properties:
+        status: { $ref: "#/components/schemas/HealthCheckStatus" }
+        checks:
+          type: object
+          required: [database, broker, cache]
+          properties:
+            database: { $ref: "#/components/schemas/HealthCheckStatus" }
+            broker: { $ref: "#/components/schemas/HealthCheckStatus" }
+            cache: { $ref: "#/components/schemas/HealthCheckStatus" }
+            pft_heartbeat: { $ref: "#/components/schemas/HealthCheckStatus" }
+    Accepted:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [accepted] }
+    EventAccepted:
+      type: object
+      required: [event_id, duplicate]
+      properties:
+        event_id: { type: string }
+        duplicate: { type: boolean, description: "true — событие с таким (source, event_id) уже было принято" }
+
+    Severity:
+      type: string
+      enum: [low, medium, high, critical]
+    AlertStatus:
+      type: string
+      description: Вычисляется из реакций и политики закрытия, напрямую не выставляется (4.6)
+      enum: [created, notified, acknowledged, escalated, resolved, auto_resolved]
+    Resolution:
+      type: string
+      enum: [policy, auto, manual]
+    AssignmentStatus:
+      type: string
+      enum: [pending, timed_out, acknowledged, in_progress, resolved, reassigned, rejected]
+    ReactionKind:
+      type: string
+      description: Реакция сотрудника (FR-31, FR-43; AGENTS 4, п. 5)
+      enum: [acknowledged, in_progress, resolved, reassigned, rejected, help_requested]
+    IdentitySystem:
+      type: string
+      enum: [tms, truckoffice, telegram, viber, email]
+    Channel:
+      type: string
+      enum: [mail, viber, telegram, truckoffice, webhook]
+    EmployeeRef:
+      type: object
+      description: Ссылка на сотрудника по его ID во внешней системе (7.3)
+      required: [system, external_id]
+      properties:
+        system: { $ref: "#/components/schemas/IdentitySystem" }
+        external_id: { type: string, minLength: 1, maxLength: 128 }
+
+    AlertSummary:
+      type: object
+      required: [id, type_code, severity, status, late, triggered_at]
+      properties:
+        id: { type: string, format: uuid }
+        type_code: { type: string, examples: [FR-1] }
+        severity: { $ref: "#/components/schemas/Severity" }
+        status: { $ref: "#/components/schemas/AlertStatus" }
+        resolution:
+          oneOf:
+            - $ref: "#/components/schemas/Resolution"
+            - type: "null"
+        late: { type: boolean, description: Данные опоздали и нарушение уже в прошлом (FR-13) }
+        tms_trip_id: { type: [string, "null"], description: Номер рейса в TMS (TGREIS.KREIS) }
+        unit_id: { type: [string, "null"], description: "null для системных алертов (FR-7, TECH-*)" }
+        compartment: { type: [integer, "null"], minimum: 1, maximum: 3 }
+        sensor: { type: [string, "null"] }
+        triggered_at: { $ref: "#/components/schemas/UtcDateTime" }
+        resolved_at:
+          oneOf:
+            - $ref: "#/components/schemas/UtcDateTime"
+            - type: "null"
+    Assignment:
+      type: object
+      required: [id, employee_id, level, required, status, sla_deadline]
+      properties:
+        id: { type: string, format: uuid }
+        employee_id: { type: string, format: uuid }
+        employee_name: { type: [string, "null"], description: "Только для клиентов со scope alerts:read" }
+        level: { type: integer, minimum: 0 }
+        required: { type: boolean }
+        status: { $ref: "#/components/schemas/AssignmentStatus" }
+        sla_deadline: { $ref: "#/components/schemas/UtcDateTime" }
+        reacted_at:
+          oneOf:
+            - $ref: "#/components/schemas/UtcDateTime"
+            - type: "null"
+        reacted_via:
+          oneOf:
+            - $ref: "#/components/schemas/Channel"
+            - type: string
+              enum: [api, console, link]
+            - type: "null"
+        comment: { type: [string, "null"] }
+    AlertDetails:
+      allOf:
+        - $ref: "#/components/schemas/AlertSummary"
+        - type: object
+          required: [assignments, criteria_snapshot]
+          properties:
+            assignments:
+              type: array
+              items: { $ref: "#/components/schemas/Assignment" }
+            criteria_snapshot: { type: object, description: Критерии рейса на момент срабатывания }
+            directory_revision: { type: integer, description: Ревизия справочников, по которой создан алерт }
+    AlertPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/AlertSummary" }
+        next_cursor: { type: [string, "null"] }
+    TimelineEntry:
+      type: object
+      required: [id, event, recorded_at, payload]
+      properties:
+        id: { type: string, format: uuid }
+        event: { type: string, examples: [created, notified, reaction, escalated, closed_manually, auto_resolved] }
+        recorded_at: { $ref: "#/components/schemas/UtcDateTime" }
+        actor_type: { type: [string, "null"], enum: [system, api_client, user, null] }
+        actor_id: { type: [string, "null"] }
+        payload: { type: object }
+    TimelinePage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/TimelineEntry" }
+        next_cursor: { type: [string, "null"] }
+
+    ReactionRequest:
+      type: object
+      required: [employee_ref, reaction]
+      properties:
+        employee_ref: { $ref: "#/components/schemas/EmployeeRef" }
+        reaction: { $ref: "#/components/schemas/ReactionKind" }
+        comment: { type: [string, "null"], maxLength: 2000 }
+        reassign_to:
+          description: Обязателен для `reassigned` (FR-35)
+          oneOf:
+            - $ref: "#/components/schemas/EmployeeRef"
+            - type: "null"
+    ReactionLinkReactionRequest:
+      type: object
+      required: [reaction]
+      properties:
+        reaction: { $ref: "#/components/schemas/ReactionKind" }
+        comment: { type: [string, "null"], maxLength: 2000 }
+    ReactionResult:
+      type: object
+      required: [alert_id, assignment_id, assignment_status, alert_status]
+      properties:
+        alert_id: { type: string, format: uuid }
+        assignment_id: { type: string, format: uuid }
+        assignment_status: { $ref: "#/components/schemas/AssignmentStatus" }
+        alert_status: { $ref: "#/components/schemas/AlertStatus" }
+    ReactionLinkCard:
+      type: object
+      description: Минимум персональных данных — без телефонов и полных ФИО (AGENTS 4, п. 17)
+      required: [alert_type_code, alert_title, severity, triggered_at, allowed_reactions, expires_at]
+      properties:
+        alert_type_code: { type: string }
+        alert_title: { type: string }
+        severity: { $ref: "#/components/schemas/Severity" }
+        tms_trip_id: { type: [string, "null"] }
+        triggered_at: { $ref: "#/components/schemas/UtcDateTime" }
+        allowed_reactions:
+          type: array
+          items: { $ref: "#/components/schemas/ReactionKind" }
+        expires_at: { $ref: "#/components/schemas/UtcDateTime" }
+    ReasonRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 3, maxLength: 2000, description: Причина действия, пишется в журнал или AuditLog }
+
+    TripCheckRequest:
+      type: object
+      description: Кого и что проверить перед рейсом (FR-20). Идентификаторы — из TMS.
+      required: [driver_tms_employee_id, tractor_id, trailer_id]
+      properties:
+        tms_trip_id: { type: [string, "null"], description: Номер рейса, если он уже есть; ключ дедупликации алерта }
+        driver_tms_employee_id: { type: string, description: TSOTR.ID водителя }
+        tractor_id: { type: string, description: TPUTLIST.KAVTO }
+        trailer_id: { type: string, description: TPUTLIST.KPRIC }
+        planned_start:
+          oneOf:
+            - $ref: "#/components/schemas/UtcDateTime"
+            - type: "null"
+    DocumentProblem:
+      type: object
+      required: [subject_kind, subject_id, document_type, valid_until, problem]
+      properties:
+        subject_kind: { type: string, enum: [driver, tractor, trailer] }
+        subject_id: { type: string }
+        document_type: { type: string, description: Тип документа из TMS (TVADOK) или поле TSOTR }
+        valid_until: { type: string, format: date }
+        problem: { type: string, enum: [expired, expiring], description: "FR-5 — просрочен, FR-6 — истекает" }
+    TripCheckResult:
+      type: object
+      required: [ok, problems, alert_id]
+      properties:
+        ok: { type: boolean }
+        problems:
+          type: array
+          items: { $ref: "#/components/schemas/DocumentProblem" }
+        alert_id: { type: [string, "null"], format: uuid, description: "Созданный или найденный алерт (FR-21)" }
+
+    MaintenanceRequest:
+      type: object
+      required: [enabled, reason]
+      properties:
+        enabled: { type: boolean }
+        reason: { type: string, minLength: 3, maxLength: 2000 }
+        until:
+          description: Когда режим снимется сам; null — до ручного снятия
+          oneOf:
+            - $ref: "#/components/schemas/UtcDateTime"
+            - type: "null"
+    UnitMaintenance:
+      type: object
+      required: [unit_id, maintenance_mode]
+      properties:
+        unit_id: { type: string }
+        maintenance_mode: { type: boolean }
+        maintenance_until:
+          oneOf:
+            - $ref: "#/components/schemas/UtcDateTime"
+            - type: "null"
+
+    WebhookEventType:
+      type: string
+      enum: [alert.created, alert.reacted, alert.escalated, alert.resolved, alert.auto_resolved]
+    WebhookSubscriptionCreate:
+      type: object
+      required: [url, events]
+      properties:
+        url: { type: string, format: uri, pattern: "^https://" }
+        events:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/WebhookEventType" }
+    WebhookSubscription:
+      type: object
+      required: [id, url, events, active, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        url: { type: string, format: uri }
+        events:
+          type: array
+          items: { $ref: "#/components/schemas/WebhookEventType" }
+        active: { type: boolean }
+        created_at: { $ref: "#/components/schemas/UtcDateTime" }
+    WebhookSubscriptionCreated:
+      allOf:
+        - $ref: "#/components/schemas/WebhookSubscription"
+        - type: object
+          required: [secret]
+          properties:
+            secret: { type: string, description: Секрет подписи HMAC. Показывается один раз }
+    WebhookSubscriptionPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/WebhookSubscription" }
+        next_cursor: { type: [string, "null"] }
+
+    DirectoryName:
+      type: string
+      description: Справочники, которые меняются без деплоя (FR-11, 6.2)
+      enum:
+        - alert_types
+        - recipient_rules
+        - notification_templates
+        - liveness_thresholds
+        - role_assignments
+        - unit_mappings
+        - parameters
+        - retention_policies
+    DirectoryHead:
+      type: object
+      required: [name, revision, changed_at]
+      properties:
+        name: { $ref: "#/components/schemas/DirectoryName" }
+        revision: { type: integer, minimum: 0 }
+        changed_at:
+          oneOf:
+            - $ref: "#/components/schemas/UtcDateTime"
+            - type: "null"
+    Directory:
+      allOf:
+        - $ref: "#/components/schemas/DirectoryHead"
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              description: Записи справочника; формат каждой задаётся JSON Schema справочника (AGENTS 4, п. 22)
+              items: { type: object }
+    DirectoryReplace:
+      type: object
+      required: [reason, items]
+      properties:
+        reason: { type: string, minLength: 3, maxLength: 2000 }
+        items:
+          type: array
+          items: { type: object }
+    AlertTypeEntry:
+      type: object
+      description: Запись справочника alert_types (6.1 + AGENTS 4, пп. 1, 7, 16)
+      required: [code, default_severity, trigger_delay_sec, auto_resolve_window_sec, closing_policy, auto_resolvable, late_policy, dedup_template]
+      properties:
+        code: { type: string, examples: [FR-1, TECH-DLQ] }
+        title: { type: string }
+        default_severity: { $ref: "#/components/schemas/Severity" }
+        trigger_delay_sec: { type: integer, minimum: 0 }
+        auto_resolve_window_sec: { type: integer, minimum: 0 }
+        closing_policy: { type: string, enum: [all_required, any] }
+        auto_resolvable: { type: boolean }
+        late_policy: { type: string, enum: [escalate_normally, notify_without_escalation, auto_resolve_with_report] }
+        dedup_template: { type: string, examples: ["{type_code}:trip:{trip_id}:c{compartment}"] }
+        evidence_before_sec: { type: integer, minimum: 0 }
+    RecipientRuleEntry:
+      type: object
+      description: Запись матрицы «тип × роль × уровень» (FR-30, FR-41)
+      required: [alert_type_code, level, role, sla_sec, reaction_required, channels]
+      properties:
+        alert_type_code: { type: string }
+        level: { type: integer, minimum: 0 }
+        role: { type: string, enum: [driver, manager, dispatcher, security, tech, admin] }
+        sla_sec: { type: integer, minimum: 0 }
+        reaction_required: { type: boolean }
+        channels:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/Channel" }
+        fallback_channel:
+          oneOf:
+            - $ref: "#/components/schemas/Channel"
+            - type: "null"
+
+    ApiClientScope:
+      type: string
+      enum:
+        - events:write
+        - checks:write
+        - alerts:read
+        - alerts:read:all
+        - alerts:close
+        - reactions:write
+        - webhooks:manage
+        - directories:manage
+        - units:manage
+        - ops:manage
+        - api_clients:manage
+    ApiClientCreate:
+      type: object
+      required: [name, scopes]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 128 }
+        scopes:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/ApiClientScope" }
+        identity_system:
+          description: От имени сотрудников какой системы клиент может действовать (AGENTS 4, п. 21)
+          oneOf:
+            - $ref: "#/components/schemas/IdentitySystem"
+            - type: "null"
+    ApiClient:
+      type: object
+      required: [id, name, scopes, active, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        scopes:
+          type: array
+          items: { $ref: "#/components/schemas/ApiClientScope" }
+        identity_system:
+          oneOf:
+            - $ref: "#/components/schemas/IdentitySystem"
+            - type: "null"
+        active: { type: boolean }
+        created_at: { $ref: "#/components/schemas/UtcDateTime" }
+    ApiClientCreated:
+      allOf:
+        - $ref: "#/components/schemas/ApiClient"
+        - type: object
+          required: [api_key]
+          properties:
+            api_key: { type: string, description: Ключ показывается один раз, в БД хранится только хэш }
+    ApiClientPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/ApiClient" }
+        next_cursor: { type: [string, "null"] }
+
+    DlqStatus:
+      type: string
+      enum: [new, replayed, discarded]
+    DlqMessage:
+      type: object
+      required: [id, source, routing_key, error, received_at, status]
+      properties:
+        id: { type: string, format: uuid }
+        source: { type: string, examples: [pft, tms] }
+        routing_key: { type: string }
+        message_id: { type: [string, "null"] }
+        error: { type: string, description: Почему сообщение не прошло проверку или обработку }
+        payload_preview: { type: [string, "null"], description: Начало сырого тела, без персональных данных }
+        received_at: { $ref: "#/components/schemas/UtcDateTime" }
+        status: { $ref: "#/components/schemas/DlqStatus" }
+    DlqPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/DlqMessage" }
+        next_cursor: { type: [string, "null"] }

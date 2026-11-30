@@ -5,8 +5,17 @@ from contextlib import AbstractAsyncContextManager, asynccontextmanager
 
 from fastapi import FastAPI
 
+from alert_hub.api.errors import install_error_handlers
 from alert_hub.api.middleware.trace_id import trace_id_middleware
-from alert_hub.api.v1.routers import health
+from alert_hub.api.services import ApiServices
+from alert_hub.api.v1.routers import (
+    alerts,
+    health,
+    integrations_telegram,
+    integrations_viber,
+    reaction_links,
+    reactions,
+)
 from alert_hub.application.ports.health import HealthProbe
 from alert_hub.application.use_cases.check_readiness import CheckReadiness
 
@@ -14,9 +23,15 @@ ShutdownHook = Callable[[], Awaitable[None]]
 
 
 def create_app(
-    probes: Sequence[HealthProbe], health_timeout_sec: float, on_shutdown: Sequence[ShutdownHook] = ()
+    probes: Sequence[HealthProbe],
+    health_timeout_sec: float,
+    on_shutdown: Sequence[ShutdownHook] = (),
+    services: ApiServices | None = None,
 ) -> FastAPI:
-    """Создаёт приложение. on_shutdown закрывает соединения с БД и Redis при остановке (AGENTS 9.3)."""
+    """Создаёт приложение. on_shutdown закрывает соединения с БД и Redis при остановке (AGENTS 9.3).
+
+    services — сценарии /api/v1; без них поднимаются только /health (так тестируется каркас).
+    """
     app = FastAPI(
         title="Alert Hub API",
         version="1.0.0",
@@ -29,6 +44,13 @@ def create_app(
     app.state.check_readiness = CheckReadiness(probes=probes, timeout_sec=health_timeout_sec)
     app.middleware("http")(trace_id_middleware)
     app.include_router(health.router)
+    install_error_handlers(app)
+    if services is not None:
+        app.state.services = services
+        for router in (reactions.router, alerts.router, reaction_links.router):
+            app.include_router(router)
+        app.include_router(integrations_telegram.router)
+        app.include_router(integrations_viber.router)
     return app
 
 

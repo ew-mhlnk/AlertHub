@@ -49,6 +49,17 @@ class Reaction(StrEnum):
     HELP_REQUESTED = "help_requested"
 
 
+class ReactionSource(StrEnum):
+    """Откуда пришла реакция (FR-33): AlertAssignment.reacted_via."""
+
+    API = "api"
+    LINK = "link"
+    TELEGRAM = "telegram"
+    VIBER = "viber"
+    TRUCKOFFICE = "truckoffice"
+    CONSOLE = "console"
+
+
 class ClosingPolicy(StrEnum):
     """Политика закрытия по типу алерта (FR-32)."""
 

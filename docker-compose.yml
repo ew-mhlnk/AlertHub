@@ -9,6 +9,19 @@ x-backend-env: &backend-env
   ALERTHUB_REDIS_URL: redis://redis:6379/0
   ALERTHUB_LOG_LEVEL: ${ALERTHUB_LOG_LEVEL:-INFO}
   ALERTHUB_PFT_BASE_URL: http://pft-mock:8081
+  # Этап 3: ключ HMAC для хэшей токенов ссылок, ключей API и табельных номеров (NFR-9) и каналы-заглушки.
+  ALERTHUB_HASH_KEY: ${ALERTHUB_HASH_KEY:-alerthub-hash-key-local}
+  ALERTHUB_REACTION_URL_BASE: ${ALERTHUB_REACTION_URL_BASE:-http://localhost:8080/r/}
+  ALERTHUB_SMTP_HOST: channels-mock
+  ALERTHUB_SMTP_PORT: "2525"
+  ALERTHUB_SMTP_FROM: alerthub@localhost
+  ALERTHUB_TELEGRAM_API_BASE: http://channels-mock:8083/telegram
+  ALERTHUB_TELEGRAM_BOT_TOKEN: ${ALERTHUB_TELEGRAM_BOT_TOKEN:-telegram-token-local}
+  ALERTHUB_TELEGRAM_WEBHOOK_SECRET: ${ALERTHUB_TELEGRAM_WEBHOOK_SECRET:-telegram-secret-local}
+  ALERTHUB_VIBER_API_BASE: http://channels-mock:8083/viber
+  ALERTHUB_VIBER_BOT_TOKEN: ${ALERTHUB_VIBER_BOT_TOKEN:-viber-token-local}
+  ALERTHUB_TRUCKOFFICE_BASE_URL: http://channels-mock:8083/truckoffice
+  ALERTHUB_TRUCKOFFICE_API_KEY: ${ALERTHUB_TRUCKOFFICE_API_KEY:-truckoffice-key-local}
 
 x-backend-build: &backend-build
   context: ./backend
@@ -117,6 +130,8 @@ services:
         condition: service_healthy
       pft-mock:
         condition: service_started
+      channels-mock:
+        condition: service_started
 
   pft-mock:
     build: ./mocks
@@ -147,8 +162,11 @@ services:
     build: ./mocks
     image: alerthub-mocks:local
     command: ["uvicorn", "channels_mock.app:app", "--host", "0.0.0.0", "--port", "8083"]
+    environment:
+      CHANNELS_MOCK_SMTP_PORT: "2525"
     ports:
       - "8083:8083"
+      - "2525:2525"
 
   oidc-mock:
     build: ./mocks

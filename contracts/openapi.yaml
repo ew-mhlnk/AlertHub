@@ -373,7 +373,7 @@ paths:
           description: Реакция принята, токен использован
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/ReactionResult" }
+              schema: { $ref: "#/components/schemas/ReactionLinkResult" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
@@ -1075,6 +1075,17 @@ components:
         assignment_id: { type: string, format: uuid }
         assignment_status: { $ref: "#/components/schemas/AssignmentStatus" }
         alert_status: { $ref: "#/components/schemas/AlertStatus" }
+    ReactionLinkResult:
+      description: |
+        Итог реакции по ссылке. `next_token` — новый одноразовый токен для следующего шага того же получателя
+        (по диаграмме 4.7 «решено» возможно только после «принял»); `null`, если получатель или алерт
+        уже в конечном статусе. Выдаётся только тому, кто успешно потратил предыдущий токен (FR-34).
+      allOf:
+        - $ref: "#/components/schemas/ReactionResult"
+        - type: object
+          required: [next_token]
+          properties:
+            next_token: { type: [string, "null"] }
     ReactionLinkCard:
       type: object
       description: Минимум персональных данных — без телефонов и полных ФИО (AGENTS 4, п. 17)

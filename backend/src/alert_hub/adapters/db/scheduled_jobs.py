@@ -19,7 +19,8 @@ _SCHEDULE = text(
 # Просроченная аренда (locked_until в прошлом) значит, что воркер упал посреди задачи: её можно взять снова.
 _CLAIM_DUE = text(
     "WITH due AS ("
-    "  SELECT id FROM scheduled_jobs WHERE kind = ANY(:kinds) AND ("
+    "  SELECT id FROM scheduled_jobs WHERE kind = ANY(:kinds) "
+    "  AND (CAST(:partition AS jsonb) IS NULL OR arguments @> CAST(:partition AS jsonb)) AND ("
     "    (status = 'pending' AND run_at <= :now) OR (status = 'running' AND locked_until < :now))"
     "  ORDER BY run_at LIMIT :limit FOR UPDATE SKIP LOCKED) "
     "UPDATE scheduled_jobs AS job SET status = 'running', attempt = job.attempt + 1, locked_by = :worker, "
@@ -66,7 +67,9 @@ class SqlScheduledJobs:
         )
         return result.first() is not None
 
-    async def claim_due(self, kinds: Sequence[JobKind], limit: int) -> Sequence[ClaimedJob]:
+    async def claim_due(
+        self, kinds: Sequence[JobKind], limit: int, partition: Mapping[str, str] | None = None
+    ) -> Sequence[ClaimedJob]:
         """Берёт задачи под аренду; занятые другой репликой пропускаются (SKIP LOCKED)."""
         # Время берём у БД: у всех реплик одни часы, и аренда не зависит от расхождения часов серверов.
         now: datetime = (await self._connection.execute(text("SELECT now()"))).scalar_one()
@@ -74,6 +77,7 @@ class SqlScheduledJobs:
             _CLAIM_DUE,
             {
                 "kinds": [kind.value for kind in kinds],
+                "partition": None if partition is None else json.dumps(dict(partition)),
                 "now": now,
                 "limit": limit,
                 "worker": self._worker_id,

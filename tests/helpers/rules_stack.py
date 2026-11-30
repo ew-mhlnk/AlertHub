@@ -5,6 +5,7 @@ from alert_hub.adapters.pft.telemetry_parser import JsonSchemaTelemetryParser
 from alert_hub.adapters.tms.contract import TmsContract
 from alert_hub.adapters.tms.event_parser import JsonSchemaTripEventParser
 from alert_hub.application.use_cases.apply_rule_decision import ApplyRuleDecision
+from alert_hub.application.use_cases.assign_recipients import AssignRecipients
 from alert_hub.application.use_cases.evaluate_rules import EvaluateRules
 from alert_hub.application.use_cases.open_alert import OpenAlert
 from alert_hub.application.use_cases.process_telemetry import ProcessTelemetry, ProcessTelemetryDependencies
@@ -15,6 +16,7 @@ from alert_hub.domain.rules.catalog import default_rules
 from alert_hub.workers.rules_wiring import RulesServices, build_rules_services
 from helpers.contracts import CONTRACTS_DIR
 from helpers.ingestion_fakes import FixedClock, FixedParameters, InMemoryIngestion
+from helpers.notification_fakes import FakeTokenHasher
 from helpers.pft_fakes import FakeLastSeenCache
 from helpers.rules_fakes import FixedRulesParameters
 
@@ -24,7 +26,7 @@ TRIP_EVENT_PARSER = JsonSchemaTripEventParser(TmsContract(CONTRACTS_DIR))
 
 def rules_services(store: InMemoryIngestion) -> RulesServices:
     """Сценарии правил и алертов над хранилищем в памяти."""
-    return build_rules_services(store.unit_of_work, FixedRulesParameters(), FixedClock())
+    return build_rules_services(store.unit_of_work, FixedRulesParameters(), FixedClock(), FakeTokenHasher())
 
 
 def process_telemetry(store: InMemoryIngestion, cache: FakeLastSeenCache | None = None) -> ProcessTelemetry:
@@ -60,5 +62,6 @@ def process_trip_event(store: InMemoryIngestion) -> ProcessTripEvent:
 def reevaluate(store: InMemoryIngestion) -> ReevaluateTrip:
     """Повторный прогон правил рейса (AGENTS 4, п. 20) отдельно от событий TMS."""
     clock = FixedClock()
-    decision = ApplyRuleDecision(OpenAlert(clock), RecordAlertEvent(clock))
+    journal = RecordAlertEvent(clock)
+    decision = ApplyRuleDecision(OpenAlert(clock, AssignRecipients(clock), journal), journal)
     return ReevaluateTrip(EvaluateRules(default_rules(), decision, FixedRulesParameters()))

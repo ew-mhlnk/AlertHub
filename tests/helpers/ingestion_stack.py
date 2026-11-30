@@ -17,12 +17,13 @@ import uvicorn
 from redis.asyncio import Redis
 
 from alert_hub.adapters.broker.declare_topology import declare_topology
-from alert_hub.config import IngestionSettings, Settings
+from alert_hub.config import IngestionSettings, SecuritySettings, Settings
 from alert_hub.workers.ingestion import IngestionWorker, build_ingestion_worker
 from helpers.contracts import CONTRACTS_DIR
 from helpers.database import MigratedDatabase
 
 TEST_VHOST = "alerthub_test"
+TEST_SECURITY = SecuritySettings(hash_key="test-hash-key", reaction_url_base="http://console.test/r/")
 RABBITMQ_URL = os.environ.get("ALERTHUB_TEST_RABBITMQ_URL", "amqp://alerthub:alerthub-rabbit-local@localhost:55672/")
 RABBITMQ_MANAGEMENT_URL = os.environ.get("ALERTHUB_TEST_RABBITMQ_MANAGEMENT_URL", "http://localhost:15672")
 REDIS_URL = os.environ.get("ALERTHUB_TEST_REDIS_URL", "redis://localhost:56379/15")
@@ -101,7 +102,7 @@ def build_test_worker(database: MigratedDatabase, rabbitmq_url: str, pft_url: st
         last_seen_flush_interval_sec=1.0,
         parameters_cache_ttl_sec=0.0,
     )
-    return build_ingestion_worker(settings, ingestion)
+    return build_ingestion_worker(settings, ingestion, TEST_SECURITY)
 
 
 @asynccontextmanager

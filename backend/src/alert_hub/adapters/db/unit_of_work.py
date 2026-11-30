@@ -1,4 +1,7 @@
-"""PostgreSQL: транзакция приёма данных, правил и алертов и репозитории внутри неё (NFR-1; AGENTS 3, п. 3)."""
+"""PostgreSQL: транзакция приёма данных, правил, алертов и уведомлений и репозитории внутри неё.
+
+NFR-1; AGENTS 3, пп. 3, 10: алерт, его получатели и задачи отправки коммитятся одной транзакцией.
+"""
 
 from datetime import timedelta
 from types import TracebackType
@@ -9,9 +12,16 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncTransactio
 from alert_hub.adapters.db.alert_journal import SqlEvidence, SqlTimeline
 from alert_hub.adapters.db.alert_types import SqlAlertTypes
 from alert_hub.adapters.db.alerts import SqlAlerts
+from alert_hub.adapters.db.assignments import SqlAssignments
+from alert_hub.adapters.db.audit_log import SqlAuditLog
+from alert_hub.adapters.db.deliveries import SqlDeliveries
+from alert_hub.adapters.db.employees import SqlEmployees, SqlTripResponsibles
 from alert_hub.adapters.db.ingestion import SqlDeadLetters, SqlLastSeenStore, SqlProcessedMessages
+from alert_hub.adapters.db.reaction_links import SqlReactionLinks
 from alert_hub.adapters.db.readings import SqlReadings
+from alert_hub.adapters.db.recipients import SqlRecipients
 from alert_hub.adapters.db.scheduled_jobs import SqlScheduledJobs
+from alert_hub.adapters.db.templates import SqlTemplates
 from alert_hub.adapters.db.trips import SqlTrips
 from alert_hub.adapters.db.units import SqlUnits
 
@@ -24,7 +34,7 @@ class TransactionNotStartedError(Exception):
 
 
 class SqlIngestionUnitOfWork:
-    """Реализация IngestionUnitOfWork. Без commit() всё откатывается при выходе из блока."""
+    """Реализация IngestionUnitOfWork и NotificationUnitOfWork. Без commit() всё откатывается при выходе."""
 
     def __init__(self, engine: AsyncEngine, worker_id: str, job_lease: timedelta) -> None:
         self._engine = engine
@@ -118,6 +128,46 @@ class SqlIngestionUnitOfWork:
     def alert_types(self) -> SqlAlertTypes:
         """Справочник типов алертов."""
         return SqlAlertTypes(self._active())
+
+    @property
+    def assignments(self) -> SqlAssignments:
+        """Получатели алертов."""
+        return SqlAssignments(self._active())
+
+    @property
+    def recipients(self) -> SqlRecipients:
+        """Матрица получателей и роли."""
+        return SqlRecipients(self._active())
+
+    @property
+    def employees(self) -> SqlEmployees:
+        """Сотрудники."""
+        return SqlEmployees(self._active())
+
+    @property
+    def trip_responsibles(self) -> SqlTripResponsibles:
+        """Ответственные по рейсу."""
+        return SqlTripResponsibles(self._active())
+
+    @property
+    def deliveries(self) -> SqlDeliveries:
+        """Журнал доставки."""
+        return SqlDeliveries(self._active())
+
+    @property
+    def reaction_links(self) -> SqlReactionLinks:
+        """Ссылки реакции."""
+        return SqlReactionLinks(self._active())
+
+    @property
+    def templates(self) -> SqlTemplates:
+        """Шаблоны уведомлений."""
+        return SqlTemplates(self._active())
+
+    @property
+    def audit(self) -> SqlAuditLog:
+        """Журнал административных действий."""
+        return SqlAuditLog(self._active())
 
     def _active(self) -> AsyncConnection:
         if self._connection is None:

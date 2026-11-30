@@ -7,6 +7,7 @@ from alert_hub.application.ports.tms import TripEventStore
 from alert_hub.application.use_cases.bind_waiting_trips import TripUnitAlerts
 from alert_hub.application.use_cases.lock_trip_units import lock_trip_units
 from alert_hub.application.use_cases.reevaluate_trip import ReevaluateTrip
+from alert_hub.application.use_cases.sync_trip_employees import SyncTripEmployees
 from alert_hub.domain.binding.trip_snapshot import (
     SnapshotMissingError,
     TripSnapshotInput,
@@ -23,11 +24,13 @@ class ApplyTripSnapshot:
     """Сохраняет снимок рейса и при необходимости заново прогоняет правила по его показаниям."""
 
     def __init__(
-        self, parameters: RulesParametersSource, reevaluate_trip: ReevaluateTrip, trip_unit_alerts: TripUnitAlerts
-    ) -> None:
+        self, parameters: RulesParametersSource, reevaluate_trip: ReevaluateTrip, trip_unit_alerts: TripUnitAlerts,
+        sync_employees: SyncTripEmployees,
+    ) -> None:  # fmt: skip
         self._parameters = parameters
         self._reevaluate_trip = reevaluate_trip
         self._trip_unit_alerts = trip_unit_alerts
+        self._sync_employees = sync_employees
 
     async def execute(self, store: TripEventStore, event: TripEvent) -> None:
         """Событие старше сохранённого снимка игнорируется: порядок доставки не важен (AGENTS 4, п. 13)."""
@@ -48,6 +51,8 @@ class ApplyTripSnapshot:
         trip = build_trip(TripSnapshotInput(event, existing, unit_id, mode_codes))
         await store.trips.save_snapshot(trip)
         logger.info("trip_snapshot_saved", trip_event=event.kind.value, status=trip.status, unit_id=unit_id)
+        # Ответственные — до прогона правил: алерты, созданные прогоном, сразу назначаются водителю (FR-30).
+        await self._sync_employees.execute(store, trip, snapshot.employees)
         if unit_id is not None:
             await self._trip_unit_alerts.resolve(store, trip)
         if _needs_rerun(existing, trip, event):

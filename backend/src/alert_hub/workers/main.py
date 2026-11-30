@@ -1,7 +1,8 @@
 """Точка входа воркеров: python -m alert_hub.workers.
 
 Этап 1: consumer pft.telemetry, дозапрос пропусков, сверка с PFT и сброс LastSeen.
-Этап 2: consumer tms.events, правила FR-1…FR-4 и алерты. Уведомления и эскалации — следующие этапы.
+Этап 2: consumer tms.events, правила FR-1…FR-4 и алерты.
+Этап 3: очереди уведомлений по каналам (FR-50, FR-51). Эскалации — этап 4.
 """
 
 import asyncio
@@ -11,8 +12,10 @@ import structlog
 
 from alert_hub.adapters.broker.declare_topology import declare_topology
 from alert_hub.adapters.observability.logging import configure_logging
-from alert_hub.config import IngestionSettings, Settings
+from alert_hub.config import IngestionSettings, SecuritySettings, Settings
+from alert_hub.config_channels import ChannelSettings
 from alert_hub.workers.ingestion import build_ingestion_worker
+from alert_hub.workers.notifications import build_notification_worker
 
 logger = structlog.get_logger(__name__)
 
@@ -22,13 +25,16 @@ async def run() -> None:
     settings = Settings.from_environment()
     configure_logging(settings.log_level)
     await declare_topology(settings.rabbitmq_url)
-    worker = build_ingestion_worker(settings, IngestionSettings.from_environment())
+    ingestion = IngestionSettings.from_environment()
+    security = SecuritySettings.from_environment()
+    worker = build_ingestion_worker(settings, ingestion, security)
+    notifier = build_notification_worker(settings, ingestion, security, ChannelSettings.from_environment())
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for signal_number in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(signal_number, stop.set)
     logger.info("workers_started")
-    await worker.run(stop)
+    await asyncio.gather(worker.run(stop), notifier.run(stop))
     logger.info("workers_stopped")
 
 

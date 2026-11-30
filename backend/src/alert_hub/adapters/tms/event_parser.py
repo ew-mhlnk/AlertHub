@@ -9,6 +9,8 @@ from jsonschema.exceptions import best_match
 
 from alert_hub.adapters.tms.contract import TmsContract
 from alert_hub.application.ports.telemetry import InvalidTelemetryError
+from alert_hub.domain.identity.tms_employee import TmsEmployee
+from alert_hub.domain.models.enums import RecipientRole
 from alert_hub.domain.models.trip import TripCriteria
 from alert_hub.domain.models.trip_event import (
     LegSnapshot,
@@ -79,6 +81,19 @@ def _trip_snapshot(snapshot: dict[str, Any]) -> TripSnapshot:
         tms_trailer_id=trailer["tms_trailer_id"],
         trailer_plate=trailer.get("plate"),
         legs=tuple(_leg(leg) for leg in snapshot["legs"]),
+        employees=tuple(_employee(employee) for employee in snapshot.get("employees", ())),
+    )
+
+
+def _employee(employee: dict[str, Any]) -> TmsEmployee:
+    # Контакты — персональные данные: дальше они идут только в карточку сотрудника (AGENTS 4, п. 23).
+    return TmsEmployee(
+        role=RecipientRole(employee["role"]),
+        tms_employee_id=employee["tms_employee_id"],
+        tabn=employee["tabn"],
+        full_name=employee.get("full_name"),
+        email=employee.get("email"),
+        phone=employee.get("phone"),
     )
 
 

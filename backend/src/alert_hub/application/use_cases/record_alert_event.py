@@ -10,7 +10,7 @@ from alert_hub.application.ports.alerts import AlertJournalStore
 from alert_hub.application.ports.clock import Clock
 from alert_hub.domain.alerts.events import INFORMATIONAL_EVENTS, AlertEvent
 from alert_hub.domain.alerts.lifecycle import apply_event
-from alert_hub.domain.journal.timeline import TimelineEntry
+from alert_hub.domain.journal.timeline import SYSTEM_ACTOR, Actor, TimelineEntry
 from alert_hub.domain.models.alert import Alert
 
 logger = structlog.get_logger(__name__)
@@ -18,12 +18,16 @@ logger = structlog.get_logger(__name__)
 
 @dataclass(frozen=True, slots=True)
 class AlertChange:
-    """Событие для алерта. occurred_at — когда оно случилось по смыслу (для авто-закрытия — время устройства)."""
+    """Событие для алерта. occurred_at — когда оно случилось по смыслу (для авто-закрытия — время устройства).
+
+    actor — кто совершил действие: система, клиент API или пользователь консоли (AGENTS 4, п. 21).
+    """
 
     alert: Alert
     event: AlertEvent
     occurred_at: datetime
     details: tuple[tuple[str, str], ...] = ()
+    actor: Actor = SYSTEM_ACTOR
 
 
 class RecordAlertEvent:
@@ -43,6 +47,8 @@ class RecordAlertEvent:
             alert_id=alert.id,
             event=change.event.value,
             recorded_at=self._clock.now(),
+            actor_type=change.actor.type,
+            actor_id=change.actor.id,
             details=change.details,
         )
         await store.timeline.append(entry)

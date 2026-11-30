@@ -725,6 +725,14 @@ export interface components {
             assignment_status: components["schemas"]["AssignmentStatus"];
             alert_status: components["schemas"]["AlertStatus"];
         };
+        /**
+         * @description Итог реакции по ссылке. `next_token` — новый одноразовый токен для следующего шага того же получателя
+         *     (по диаграмме 4.7 «решено» возможно только после «принял»); `null`, если получатель или алерт
+         *     уже в конечном статусе. Выдаётся только тому, кто успешно потратил предыдущий токен (FR-34).
+         */
+        ReactionLinkResult: components["schemas"]["ReactionResult"] & {
+            next_token: string | null;
+        };
         /** @description Минимум персональных данных — без телефонов и полных ФИО (AGENTS 4, п. 17) */
         ReactionLinkCard: {
             alert_type_code: string;
@@ -1519,7 +1527,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ReactionResult"];
+                    "application/json": components["schemas"]["ReactionLinkResult"];
                 };
             };
             400: components["responses"]["BadRequest"];

@@ -17,10 +17,11 @@ from alert_hub.adapters.broker.topology import PFT_TELEMETRY_EXCHANGE, TMS_EVENT
 from alert_hub.adapters.db.engine import build_engine
 from alert_hub.adapters.db.rules_parameters import SqlRulesParameters
 from alert_hub.adapters.db.unit_of_work import SqlIngestionUnitOfWork
+from alert_hub.adapters.security.hmac_tokens import HmacTokenHasher
 from alert_hub.adapters.system_clock import SystemClock
 from alert_hub.workers.rules_wiring import build_rules_services
 from helpers.database import MigratedDatabase
-from helpers.ingestion_stack import IngestionStack, running_ingestion
+from helpers.ingestion_stack import TEST_SECURITY, IngestionStack, running_ingestion
 from pft_mock import messages
 from tms_mock import events
 
@@ -115,6 +116,7 @@ async def test_trip_opened_before_unit_is_known_gets_unit_later(
             lambda: SqlIngestionUnitOfWork(engine, "test", timedelta(minutes=1)),
             SqlRulesParameters(engine, 0.0),
             SystemClock(),
+            HmacTokenHasher(TEST_SECURITY.hash_key),
         )
         assert await services.waiting_trips.execute(raise_missing=True) >= 1
     finally:

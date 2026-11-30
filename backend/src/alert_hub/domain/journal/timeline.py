@@ -15,6 +15,17 @@ class ActorType(StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
+class Actor:
+    """Автор действия для журнала и AuditLog: тип и id (клиент API, пользователь консоли или система)."""
+
+    type: ActorType
+    id: str | None = None
+
+
+SYSTEM_ACTOR = Actor(ActorType.SYSTEM)
+
+
+@dataclass(frozen=True, slots=True)
 class TimelineEntry:
     """Неизменяемое событие алерта. details — короткие пары «ключ — значение» без персональных данных."""
 

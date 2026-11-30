@@ -5,7 +5,7 @@ from datetime import datetime
 from uuid import UUID
 
 from alert_hub.domain.alerts.statuses import AlertStatus, AssignmentStatus, Resolution
-from alert_hub.domain.models.enums import Severity
+from alert_hub.domain.models.enums import Channel, RecipientRole, Severity
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,7 +49,11 @@ class Alert:
 
 @dataclass(slots=True)
 class AlertAssignment:
-    """Получатель алерта со своей реакцией и своим SLA (FR-31, FR-40)."""
+    """Получатель алерта со своей реакцией и своим SLA (FR-31, FR-40).
+
+    role, sla_sec, channels, fallback_channel — снимок строки матрицы получателей на момент назначения:
+    правка справочника не меняет уже созданные назначения (AGENTS 4, п. 22).
+    """
 
     id: UUID
     alert_id: UUID
@@ -63,3 +67,7 @@ class AlertAssignment:
     comment: str | None = None
     reassigned_from_id: UUID | None = None
     version: int = 0
+    role: RecipientRole | None = None
+    sla_sec: int = 0
+    channels: tuple[Channel, ...] = ()
+    fallback_channel: Channel | None = None

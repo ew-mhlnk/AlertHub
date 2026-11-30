@@ -12,8 +12,7 @@ from typing import Protocol
 import structlog
 
 from alert_hub.application.ports.clock import Clock
-from alert_hub.application.ports.ingestion_unit_of_work import IngestionUnitOfWorkFactory
-from alert_hub.application.ports.scheduled_jobs import ClaimedJob, JobKind, NewJob
+from alert_hub.application.ports.scheduled_jobs import ClaimedJob, JobKind, JobsUnitOfWorkFactory, NewJob
 
 logger = structlog.get_logger(__name__)
 
@@ -42,12 +41,17 @@ def handler_key(kind: JobKind, scope: str | None = None) -> str:
 
 
 class RunDueJobs:
-    """Берёт пачку наступивших задач и выполняет их по очереди."""
+    """Берёт пачку наступивших задач и выполняет их по очереди.
+
+    partition — своя очередь, например уведомления одного канала (FR-50); None — все задачи своих видов.
+    """
 
     def __init__(
-        self, unit_of_work: IngestionUnitOfWorkFactory, handlers: Mapping[str, JobHandler], clock: Clock
-    ) -> None:
+        self, unit_of_work: JobsUnitOfWorkFactory, handlers: Mapping[str, JobHandler], clock: Clock,
+        partition: Mapping[str, str] | None = None,
+    ) -> None:  # fmt: skip
         self._unit_of_work = unit_of_work
+        self._partition = None if partition is None else dict(partition)
         self._handlers = dict(handlers)
         self._kinds = sorted({JobKind(key.split(":", 1)[0]) for key in self._handlers})
         self._clock = clock
@@ -55,7 +59,7 @@ class RunDueJobs:
     async def execute(self, limit: int) -> int:
         """Выполняет до limit задач и возвращает, сколько взято в работу (0 — можно подождать)."""
         async with self._unit_of_work() as unit_of_work:
-            claimed = await unit_of_work.jobs.claim_due(self._kinds, limit)
+            claimed = await unit_of_work.jobs.claim_due(self._kinds, limit, self._partition)
             await unit_of_work.commit()
         for job in claimed:
             await self._run_one(job)

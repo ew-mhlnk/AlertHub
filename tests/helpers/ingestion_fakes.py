@@ -1,6 +1,6 @@
 """Подделки портов приёма данных для модульных тестов: всё хранится в памяти одного InMemoryIngestion."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from types import TracebackType
@@ -11,6 +11,16 @@ from alert_hub.application.ports.parameters import IngestionParameters
 from alert_hub.application.ports.scheduled_jobs import ClaimedJob, JobKind, NewJob
 from alert_hub.application.ports.telemetry import DeadLetter
 from alert_hub.domain.models.unit import LastSeen, Unit, UnitSequence
+from helpers.notification_fakes import (
+    FakeAssignments,
+    FakeAudit,
+    FakeDeliveries,
+    FakeEmployees,
+    FakeReactionLinks,
+    FakeRecipients,
+    FakeTemplates,
+    InMemoryNotifications,
+)
 from helpers.rules_fakes import (
     FakeAlerts,
     FakeAlertTypes,
@@ -69,6 +79,7 @@ class InMemoryIngestion:
     last_seen: list[LastSeen] = field(default_factory=list)
     tms_processed: set[UUID] = field(default_factory=set)
     rules: InMemoryRules = field(default_factory=InMemoryRules)
+    notifications: InMemoryNotifications = field(default_factory=InMemoryNotifications)
     commits: int = 0
 
     def unit_of_work(self) -> "FakeUnitOfWork":
@@ -94,6 +105,38 @@ class FakeUnitOfWork:
 
     async def commit(self) -> None:
         self.store.commits += 1
+
+    @property
+    def assignments(self) -> FakeAssignments:
+        return FakeAssignments(self.store.notifications)
+
+    @property
+    def recipients(self) -> FakeRecipients:
+        return FakeRecipients(self.store.notifications)
+
+    @property
+    def employees(self) -> FakeEmployees:
+        return FakeEmployees(self.store.notifications)
+
+    @property
+    def trip_responsibles(self) -> FakeEmployees:
+        return FakeEmployees(self.store.notifications)
+
+    @property
+    def deliveries(self) -> FakeDeliveries:
+        return FakeDeliveries(self.store.notifications)
+
+    @property
+    def reaction_links(self) -> FakeReactionLinks:
+        return FakeReactionLinks(self.store.notifications)
+
+    @property
+    def templates(self) -> FakeTemplates:
+        return FakeTemplates(self.store.notifications)
+
+    @property
+    def audit(self) -> FakeAudit:
+        return FakeAudit(self.store.notifications)
 
     @property
     def processed_messages(self) -> Self:
@@ -213,8 +256,12 @@ class FakeJobs:
         self.store.jobs.append(StoredJob(uuid4(), job))
         return True
 
-    async def claim_due(self, kinds: Sequence[JobKind], limit: int) -> Sequence[ClaimedJob]:
-        due = [s for s in self.store.jobs if s.status == "pending" and s.job.kind in kinds and s.job.run_at <= NOW]
+    async def claim_due(
+        self, kinds: Sequence[JobKind], limit: int, partition: Mapping[str, str] | None = None
+    ) -> Sequence[ClaimedJob]:
+        wanted = dict(partition or {})
+        due = [s for s in self.store.jobs if s.status == "pending" and s.job.kind in kinds and s.job.run_at <= NOW
+               and wanted.items() <= dict(s.job.arguments).items()]  # fmt: skip
         claimed = []
         for stored in due[:limit]:
             stored.status, stored.attempt = "running", stored.attempt + 1

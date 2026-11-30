@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
+from alert_hub.application.ports.telemetry import RawTelemetry
+
 
 @dataclass(frozen=True, slots=True)
 class PftUnit:
@@ -24,19 +26,18 @@ class PftUnitState:
 
 
 @dataclass(frozen=True, slots=True)
-class RawTelemetry:
-    """Сообщение из хранилища PFT в том же виде, что пришло бы из брокера. Валидирует Ingestion."""
-
-    routing_key: str
-    body: bytes
-
-
-@dataclass(frozen=True, slots=True)
 class TelemetryPage:
-    """Страница дозапроса. next_from_seq = None — данные кончились."""
+    """Страница дозапроса. next_from_seq = None — данные кончились.
+
+    Элементы — сырые сообщения с origin = REST: Ingestion проверяет их так же, как сообщения из брокера.
+    """
 
     items: Sequence[RawTelemetry]
     next_from_seq: int | None
+
+
+class PftUnavailableError(Exception):
+    """PFT не ответил или ответил ошибкой: задача повторяется позже с паузой (AGENTS 9.3)."""
 
 
 class PftClient(Protocol):

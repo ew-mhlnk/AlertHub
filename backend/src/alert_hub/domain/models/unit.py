@@ -19,12 +19,15 @@ class Unit:
 class UnitSequence:
     """Последний seq трекера. seq сквозной по трекеру, поэтому хранится здесь, а не по датчику (AGENTS 4, п. 3).
 
+    last_seq — наибольший seq, который Alert Hub уже получил или поставил на дозапрос.
     epoch растёт при сбросе счётчика (замена или перепрошивка трекера, AGENTS 4, п. 19).
+    last_recorded_at — recorded_at самого нового сообщения: по нему отличают сброс от опоздавшего сообщения.
     """
 
     unit_id: str
     epoch: int
     last_seq: int
+    last_recorded_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)

@@ -13,18 +13,18 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Query
 
-from pft_mock import messages
-from pft_mock.simulator import SimulatedUnit, default_units
+from pft_mock import messages, scenario_api
+from pft_mock.registry import TELEMETRY_REQUESTS, UNITS, TelemetryRequest
 from shared.clock import utc_now
 from shared.publisher import ConfirmedPublisher
 
 logger = logging.getLogger("pft_mock")
-UNITS: dict[str, SimulatedUnit] = {unit.unit_id: unit for unit in default_units()}
 
 
 async def _publish_readings(publisher: ConfirmedPublisher, interval_sec: float) -> None:
     while True:
-        for unit in UNITS.values():
+        # Копия списка: сценарий приёмки может добавить трекер, пока идёт публикация.
+        for unit in [unit for unit in UNITS.values() if unit.auto_publish]:
             routing_key, body = unit.next_temperature(utc_now())
             await publisher.publish(routing_key, body)
         await asyncio.sleep(interval_sec)
@@ -37,10 +37,11 @@ async def _publish_heartbeat(publisher: ConfirmedPublisher, interval_sec: float)
 
 
 @asynccontextmanager
-async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     """Подключается к брокеру и запускает публикацию, пока работает HTTP-сервер."""
     publisher = ConfirmedPublisher(os.environ["PFT_MOCK_RABBITMQ_URL"], "pft.telemetry")
     await publisher.connect()
+    application.state.publisher = publisher
     tasks = [
         asyncio.create_task(_publish_readings(publisher, float(os.environ.get("PFT_MOCK_READING_INTERVAL_SEC", "60")))),
         asyncio.create_task(
@@ -57,6 +58,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="PFT mock", lifespan=lifespan)
+app.include_router(scenario_api.router)
 
 
 @app.get("/health")
@@ -94,6 +96,8 @@ async def unit_telemetry(
     selected = unit.messages_from(from_seq, limit + 1)
     page, rest = selected[:limit], selected[limit:]
     next_from_seq = rest[0][1]["seq"] if rest else None
+    returned = tuple(int(str(body["seq"])) for _key, body in page)
+    TELEMETRY_REQUESTS.append(TelemetryRequest(unit_id, from_seq, limit, returned))
     return {
         "items": [{"routing_key": routing_key, "message": body} for routing_key, body in page],
         "next_from_seq": next_from_seq,

@@ -15,8 +15,8 @@ down: ## Остановить (данные БД сохраняются в volum
 logs:
 	$(COMPOSE) logs -f alert-hub-api alert-hub-workers
 
-test-db: ## PostgreSQL для интеграционных тестов
-	$(COMPOSE) up -d --wait postgres
+test-db: ## PostgreSQL, RabbitMQ и Redis для интеграционных тестов
+	$(COMPOSE) up -d --wait postgres rabbitmq redis
 
 check: check-backend check-frontend
 

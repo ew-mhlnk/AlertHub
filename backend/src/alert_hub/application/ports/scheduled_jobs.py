@@ -19,6 +19,7 @@ class JobKind(StrEnum):
     DOCUMENTS_DAILY_CHECK = "documents_daily_check"
     MAINTENANCE_EXPIRY = "maintenance_expiry"
     RETENTION = "retention"
+    LAST_SEEN_FLUSH = "last_seen_flush"
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,14 +43,15 @@ class ClaimedJob:
     kind: JobKind
     run_at: datetime
     attempt: int
+    max_attempts: int
     arguments: Mapping[str, str]
 
 
 class ScheduledJobQueue(Protocol):
     """Очередь задач в БД. Две реплики воркера никогда не берут одну задачу (NFR-4)."""
 
-    async def schedule(self, job: NewJob) -> None:
-        """Ставит задачу в текущей транзакции."""
+    async def schedule(self, job: NewJob) -> bool:
+        """Ставит задачу в текущей транзакции. False — активная задача с тем же dedup_key уже есть."""
         ...
 
     async def claim_due(self, kinds: Sequence[JobKind], limit: int) -> Sequence[ClaimedJob]:
@@ -62,6 +64,10 @@ class ScheduledJobQueue(Protocol):
 
     async def retry_later(self, job_id: UUID, run_at: datetime, error: str) -> None:
         """Возвращает задачу в очередь на новое время после временного сбоя."""
+        ...
+
+    async def fail(self, job_id: UUID, error: str) -> None:
+        """Отмечает задачу проваленной после исчерпания попыток (её разбирают люди)."""
         ...
 
     async def cancel(self, dedup_key: str) -> None:

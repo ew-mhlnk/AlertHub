@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://alerthub.local/contracts/events.schema.json",
+  "title": "Единый формат POST /api/v1/events (ТЗ 7.1)",
+  "description": "Событие от любой внешней системы. Дедупликация по паре (source, event_id) (AGENTS 4, п. 13). Тело запроса POST /events в openapi.yaml ссылается на эту схему.",
+  "type": "object",
+  "required": ["event_id", "source", "type", "occurred_at", "subject", "payload"],
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "ID события в системе-источнике. Повтор с тем же (source, event_id) ничего не создаёт (NFR-2)."
+    },
+    "source": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_.-]{1,63}$",
+      "description": "Код системы-источника, например truckoffice."
+    },
+    "type": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$",
+      "description": "Тип события в виде domain.action, например unit.service_started."
+    },
+    "occurred_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z$",
+      "description": "Когда событие произошло, UTC (NFR-6)."
+    },
+    "subject": {
+      "type": "object",
+      "required": ["kind", "id"],
+      "properties": {
+        "kind": { "type": "string", "enum": ["trip", "unit", "employee"] },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Для trip — tms_trip_id, для unit — unit_id PFT, для employee — ID в системе source."
+        }
+      }
+    },
+    "payload": { "type": "object", "description": "Данные события; формат определяется полем type." }
+  }
+}

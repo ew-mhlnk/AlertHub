@@ -1,0 +1,60 @@
+// Главная страница каркаса: кто вошёл, с какими ролями, и состояние сервиса по /health/ready.
+// Страницы алертов, журнала и справочников появляются на следующих этапах (AGENTS 5).
+import { useEffect, useState } from "react";
+
+import type { HealthReady } from "../../api/client";
+import type { ConsoleSession, ConsoleUser } from "../../auth/session";
+import { StatusBadge } from "../../components/StatusBadge";
+
+interface HomePageProps {
+  session: ConsoleSession;
+  loadHealth: () => Promise<HealthReady>;
+}
+
+const DEPENDENCY_LABELS: Record<string, string> = {
+  database: "База данных",
+  broker: "Брокер сообщений",
+  cache: "Кэш",
+};
+
+export function HomePage({ session, loadHealth }: HomePageProps) {
+  const [user, setUser] = useState<ConsoleUser | null | undefined>(undefined);
+  const [health, setHealth] = useState<HealthReady | null>(null);
+  const [healthError, setHealthError] = useState(false);
+
+  useEffect(() => {
+    void session.currentUser().then(setUser);
+    loadHealth().then(setHealth, () => setHealthError(true));
+  }, [session, loadHealth]);
+
+  if (user === undefined) {
+    return <p>Загрузка…</p>;
+  }
+  if (user === null) {
+    return (
+      <main>
+        <h1>Alert Hub</h1>
+        <button onClick={() => void session.signIn()}>Войти</button>
+      </main>
+    );
+  }
+  return (
+    <main>
+      <h1>Alert Hub</h1>
+      <p>
+        Вы вошли как <strong data-testid="user-name">{user.name}</strong>, роли:{" "}
+        <span data-testid="user-roles">{user.roles.length > 0 ? user.roles.join(", ") : "нет"}</span>
+      </p>
+      <button onClick={() => void session.signOut()}>Выйти</button>
+      <h2>Состояние сервиса</h2>
+      {healthError && <p>Не удалось получить состояние сервиса</p>}
+      {health && (
+        <ul>
+          {Object.entries(health.checks).map(([name, status]) => (
+            <StatusBadge key={name} label={DEPENDENCY_LABELS[name] ?? name} healthy={status === "ok"} />
+          ))}
+        </ul>
+      )}
+    </main>
+  );
+}

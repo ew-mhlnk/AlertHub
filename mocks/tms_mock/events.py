@@ -1,0 +1,67 @@
+"""Построение событий trip.* / order.* по контракту contracts/tms-events.schema.json."""
+
+import uuid
+from datetime import datetime, timedelta
+
+from shared.clock import to_contract_time
+
+SCHEMA_VERSION = "1.0"
+MESSAGE_ID_NAMESPACE = uuid.UUID("6f1c2a52-6a39-4d56-9a6c-3b1d1f6c8e10")
+
+
+def deterministic_message_id(tms_trip_id: str, event: str, snapshot_version: str) -> str:
+    """uuid5(tms_trip_id + event + snapshot_version): две копии bridge дают один ID (AGENTS 4, п. 13)."""
+    return str(uuid.uuid5(MESSAGE_ID_NAMESPACE, f"{tms_trip_id}|{event}|{snapshot_version}"))
+
+
+def sample_trip_snapshot(planned_start: datetime) -> dict[str, object]:
+    """Рейс с одним рефзаданием на две камеры: +2…+6 °C и −20…−16 °C, режим REGIMHOU = 1."""
+    return {
+        "status": 1,
+        "planned_start": to_contract_time(planned_start),
+        "planned_end": to_contract_time(planned_start + timedelta(hours=8)),
+        "closed_at": None,
+        "tms_waybill_id": "77001",
+        "tractor_id": "3001",
+        "trailer": {"tms_trailer_id": "4001", "plate": "АА1234-7"},
+        "legs": [
+            _sample_leg(),
+        ],
+        "employees": [
+            {"role": "driver", "tms_employee_id": "1042", "tabn": "000123", "full_name": "Тестовый Водитель"},
+            {"role": "manager", "tms_employee_id": "2001", "tabn": "000456", "full_name": "Тестовый Менеджер"},
+        ],
+    }
+
+
+def _sample_leg() -> dict[str, object]:
+    point_loading = {"tms_point_id": "501", "lat": 53.9006, "lon": 27.5590, "radius_m": 300}
+    point_unloading = {"tms_point_id": "502", "lat": 52.4345, "lon": 30.9754, "radius_m": 300}
+    return {
+        "tms_leg_id": "880001",
+        "tms_order_id": "660001",
+        "sequence": 1,
+        "is_reefer": True,
+        "reefer_mode_code": 1,
+        "compartments": [
+            {"compartment": 1, "setpoint": 4, "temp_min": 2, "temp_max": 6},
+            {"compartment": 2, "setpoint": -18, "temp_min": -20, "temp_max": -16},
+        ],
+        "loading_point": point_loading,
+        "unloading_point": point_unloading,
+        "manager_oracle_user": "MANAGER1",
+    }
+
+
+def trip_event(event: str, tms_trip_id: str, snapshot: dict[str, object], changed_at: datetime) -> dict[str, object]:
+    """Событие рейса со снимком; snapshot_version — максимальный CHANGED_AT снимка."""
+    snapshot_version = to_contract_time(changed_at)
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "message_id": deterministic_message_id(tms_trip_id, event, snapshot_version),
+        "event": event,
+        "tms_trip_id": tms_trip_id,
+        "snapshot_version": snapshot_version,
+        "occurred_at": snapshot_version,
+        "snapshot": snapshot,
+    }

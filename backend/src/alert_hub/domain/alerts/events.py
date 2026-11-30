@@ -18,6 +18,9 @@ class AlertEvent(StrEnum):
     REACTION = "reaction"
     NO_RECIPIENTS = "no_recipients"
     DELIVERY_FAILED = "delivery_failed"
+    SLA_EXPIRED = "sla_expired"
+    LEVEL_ADDED = "level_added"
+    ESCALATION_EXHAUSTED = "escalation_exhausted"
 
 
 INFORMATIONAL_EVENTS: frozenset[AlertEvent] = frozenset(
@@ -27,10 +30,15 @@ INFORMATIONAL_EVENTS: frozenset[AlertEvent] = frozenset(
         AlertEvent.REACTION,
         AlertEvent.NO_RECIPIENTS,
         AlertEvent.DELIVERY_FAILED,
+        AlertEvent.SLA_EXPIRED,
+        AlertEvent.LEVEL_ADDED,
+        AlertEvent.ESCALATION_EXHAUSTED,
     }
 )
 """События, которые только пишутся в журнал и статус не меняют.
 
 Повторное срабатывание (FR-14), реакция получателя (FR-31: статус алерта меняют отдельные события
 acknowledged / resolved_by_policy), «некому сообщить» (AGENTS 4, п. 11), «все каналы исчерпаны» (п. 26).
+Эскалация (FR-40…FR-43): «у получателя истёк SLA», «подключён следующий уровень без смены статуса»
+и «эскалировать выше некуда».
 """

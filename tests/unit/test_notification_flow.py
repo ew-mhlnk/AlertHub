@@ -7,6 +7,7 @@ from dataclasses import replace
 from datetime import timedelta
 
 from alert_hub.application.ports.notification_channel import DeliveryResult
+from alert_hub.application.ports.scheduled_jobs import JobKind
 from alert_hub.domain.alerts.statuses import AlertStatus
 from alert_hub.domain.models.enums import Channel, RecipientRole
 from alert_hub.domain.notifications.delivery import DeliveryStatus
@@ -75,7 +76,8 @@ async def test_temporary_failure_is_retried_later_by_new_job() -> None:
     scene.channels[MAIL].results = [TEMPORARY]
     await scene.run_channel(MAIL)
     assert scene.alert(alert.id).status is AlertStatus.CREATED
-    [retry] = [item for item in scene.store.jobs if item.status == "pending"]
+    [retry] = scene.store.jobs_of(JobKind.SEND_NOTIFICATION)[1:]  # первая задача выполнена, вторая — повтор
+    assert retry.status == "pending"
     assert retry.job.run_at == NOW + timedelta(seconds=10)
     assert retry.job.arguments["attempt"] == "2"
     assert await scene.run_channel(MAIL) == 0  # пауза ещё не прошла

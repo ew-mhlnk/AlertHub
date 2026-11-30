@@ -1,12 +1,27 @@
 """Порт матрицы получателей и ролей: кого назначать на алерт (ТЗ 6.1 RecipientRule; FR-30; AGENTS 4, п. 11)."""
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
 from alert_hub.domain.models.enums import RecipientRole
+from alert_hub.domain.notifications.duty_schedule import DutySchedule
 from alert_hub.domain.notifications.recipient_rule import RecipientRule
+
+
+@dataclass(frozen=True, slots=True)
+class RoleMember:
+    """Сотрудник роли из role_assignments и его график дежурств (None — в роли всегда).
+
+    schedule_error — график в справочнике записан с ошибкой: такой сотрудник считается дежурным,
+    чтобы опечатка администратора не оставила алерт без людей, а ошибку видно в логах (AGENTS 4, п. 11).
+    """
+
+    employee_id: UUID
+    schedule: DutySchedule | None = None
+    schedule_error: str | None = None
 
 
 class RecipientDirectory(Protocol):
@@ -24,6 +39,13 @@ class RecipientDirectory(Protocol):
         """Сотрудники рейса в роли driver или manager."""
         ...
 
-    async def role_members(self, role: RecipientRole, at: datetime) -> Sequence[UUID]:
-        """Сотрудники роли из role_assignments, действующие в момент at."""
+    async def role_members(self, role: RecipientRole, at: datetime) -> Sequence[RoleMember]:
+        """Сотрудники роли из role_assignments, действующие в момент at (valid_from / valid_to).
+
+        График дежурств проверяет RoleResolver, а не адаптер: это бизнес-правило, а не запрос к БД.
+        """
+        ...
+
+    async def supervisor_of(self, employee_id: UUID) -> UUID | None:
+        """Активный руководитель сотрудника (Employee.supervisor_id) — запасной вариант эскалации."""
         ...

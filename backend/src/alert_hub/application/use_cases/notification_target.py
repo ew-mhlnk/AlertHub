@@ -17,6 +17,7 @@ from alert_hub.domain.identity.employee import Employee
 from alert_hub.domain.models.alert import Alert, AlertAssignment
 from alert_hub.domain.models.enums import Channel
 from alert_hub.domain.notifications.delivery import DeliveryStatus
+from alert_hub.domain.notifications.template import TemplatePurpose
 
 logger = structlog.get_logger(__name__)
 
@@ -40,9 +41,10 @@ class NotificationContext:
     alert_type: AlertType
     employee: Employee
 
-    def target(self, address_masked: str | None) -> DeliveryTarget:
-        """Получатель попытки для журнала доставки."""
-        return DeliveryTarget(self.alert.id, self.employee.id, address_masked, self.assignment.fallback_channel)
+    def target(self, address_masked: str | None, purpose: TemplatePurpose = TemplatePurpose.ALERT) -> DeliveryTarget:
+        """Получатель попытки для журнала доставки. У тихого письма резервного канала нет (FR-44: только email)."""
+        fallback = self.assignment.fallback_channel if purpose is TemplatePurpose.ALERT else None
+        return DeliveryTarget(self.alert.id, self.employee.id, address_masked, fallback)
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,14 +78,18 @@ def not_sendable(problem: str | None) -> Dispatch:
     return Dispatch(ready_result=DeliveryResult(DeliveryStatus.PERMANENT_FAILURE, problem or "not_prepared"))
 
 
-async def load_notification_context(store: NotificationStore, assignment_id: UUID) -> NotificationContext | None:
-    """None — уведомлять не нужно: алерт закрыт, получатель уже ответил или данные удалены."""
+async def load_notification_context(
+    store: NotificationStore, assignment_id: UUID, purpose: TemplatePurpose = TemplatePurpose.ALERT
+) -> NotificationContext | None:
+    """None — уведомлять не нужно: алерт закрыт, получатель уже ответил или данные удалены.
+
+    Тихое письмо об авто-закрытии (FR-44) как раз про закрытый алерт и уходит любому ответственному.
+    """
     assignment = await store.assignments.get_assignment(assignment_id)
-    if assignment is None or assignment.status in TERMINAL_STATUSES:
+    alert = None if assignment is None else await store.alerts.get(assignment.alert_id)
+    if assignment is None or alert is None:
         return None
-    alert = await store.alerts.get(assignment.alert_id)
-    if alert is None or alert.status in CLOSED_ALERT_STATUSES:
-        logger.info("notification_skipped_alert_closed", alert_id=str(assignment.alert_id))
+    if purpose is TemplatePurpose.ALERT and not _still_awaited(assignment, alert):
         return None
     alert_type = await store.alert_types.get(alert.type_code)
     employee = await store.employees.get(assignment.employee_id)
@@ -91,3 +97,12 @@ async def load_notification_context(store: NotificationStore, assignment_id: UUI
         logger.error("notification_context_incomplete", alert_id=str(alert.id))
         return None
     return NotificationContext(assignment, alert, alert_type, employee)
+
+
+def _still_awaited(assignment: AlertAssignment, alert: Alert) -> bool:
+    if assignment.status in TERMINAL_STATUSES:
+        return False
+    if alert.status in CLOSED_ALERT_STATUSES:
+        logger.info("notification_skipped_alert_closed", alert_id=str(alert.id))
+        return False
+    return True

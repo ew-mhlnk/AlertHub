@@ -12,7 +12,9 @@ import structlog
 
 from alert_hub.application.ports.clock import Clock
 from alert_hub.application.ports.notifications import NotificationStore
+from alert_hub.application.use_cases.escalate_assignment import EscalateAssignment
 from alert_hub.application.use_cases.notification_jobs import cancel_pending_sends
+from alert_hub.application.use_cases.reaction_escalation import escalate_after_reaction
 from alert_hub.application.use_cases.reassign_assignment import check_reassign_target, reassign
 from alert_hub.application.use_cases.record_alert_event import AlertChange, RecordAlertEvent
 from alert_hub.domain.alerts.assignment_lifecycle import apply_reaction
@@ -62,8 +64,9 @@ class ReactionOutcome:
 class RecordReaction:
     """Применяет реакцию в переданной транзакции; коммит — за вызывающим сценарием."""
 
-    def __init__(self, journal: RecordAlertEvent, clock: Clock) -> None:
+    def __init__(self, journal: RecordAlertEvent, escalate: EscalateAssignment, clock: Clock) -> None:
         self._journal = journal
+        self._escalate = escalate
         self._clock = clock
 
     async def execute(self, store: NotificationStore, command: ReactionCommand) -> ReactionOutcome:
@@ -81,6 +84,8 @@ class RecordReaction:
         new_assignment = None if target_id is None else await reassign(store, reacted, target_id, self._clock.now())
         alert = await self._update_alert(store, alert, status, command.actor)
         await _cancel_needless_sends(store, alert, reacted, command.reaction)
+        if alert.status not in CLOSED_ALERT_STATUSES:
+            await escalate_after_reaction(store, self._escalate, reacted, command.reaction)
         logger.info("reaction_recorded", alert_id=str(alert.id), reaction=command.reaction.value,
                     source=command.source.value, alert_status=alert.status.value)  # fmt: skip
         new_id = None if new_assignment is None else new_assignment.id
@@ -89,7 +94,7 @@ class RecordReaction:
     async def _save(
         self, store: NotificationStore, assignment: AlertAssignment, command: ReactionCommand, status: AssignmentStatus
     ) -> AlertAssignment:
-        # help_requested статус не меняет (FR-43): эскалацию запускает этап 4, здесь только журнал.
+        # help_requested статус не меняет (FR-43): следующий уровень подключает escalate_after_reaction.
         if command.reaction is Reaction.HELP_REQUESTED:
             return assignment
         changed = replace(

@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 from alert_hub.api.services import ApiPorts, ApiServices, MessengerSecrets, build_api_services
 from alert_hub.application.ports.api_clients import ApiClient
 from alert_hub.application.ports.notification_channel import DeliveryResult, Notification
+from alert_hub.application.ports.scheduled_jobs import JobKind
 from alert_hub.application.use_cases.assign_recipients import AssignRecipients
 from alert_hub.application.use_cases.open_alert import OpenAlert
 from alert_hub.application.use_cases.record_alert_event import RecordAlertEvent
@@ -127,7 +128,14 @@ class NotificationScene:
         return self.store.rules.events_of(self.alert(alert_id))
 
     def pending_jobs(self) -> list[dict[str, str]]:
-        return [dict(item.job.arguments) for item in self.store.jobs if item.status == "pending"]
+        """Ждущие задачи отправки (send_notification). Таймеры эскалации — pending_timers()."""
+        return [dict(item.job.arguments) for item in self.store.jobs
+                if item.status == "pending" and item.job.kind is JobKind.SEND_NOTIFICATION]  # fmt: skip
+
+    def pending_timers(self) -> list[dict[str, str]]:
+        """Ждущие таймеры SLA (scheduled_jobs.kind = escalation, FR-40)."""
+        return [dict(item.job.arguments) for item in self.store.jobs
+                if item.status == "pending" and item.job.kind is JobKind.ESCALATION]  # fmt: skip
 
     def make_due(self) -> None:
         """Время повторов и сводок пришло: все ждущие задачи становятся наступившими."""

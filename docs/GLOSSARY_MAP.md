@@ -24,9 +24,14 @@
 | Реакция | `Reaction` (Enum: `acknowledged`, `in_progress`, `resolved`, `reassigned`, `rejected`, `help_requested`) | `domain/alerts/` | FR-31, FR-43; AGENTS 4.5 |
 | Политика закрытия | `ClosingPolicy` (Enum: `all_required`, `any`) | `domain/alerts/` | FR-32 |
 | Авто-закрытие | `auto_resolve`, `AlertType.auto_resolve_window_sec` | `domain/alerts/` | 2, FR-1…FR-10 |
-| Эскалация | `EscalateAssignment` (use case), `EscalationScheduler` | `application/use_cases/`, `workers/` | 4.4, 7.4 |
+| Эскалация | `EscalateAssignment` (use case: следующий уровень по SLA, `help_requested`, общему `rejected`), `EscalationReason`, `next_level_rules`, `all_required_rejected`; отметка `AlertAssignment.escalated_at` не даёт добавить уровень дважды | `application/use_cases/escalate_assignment.py`, `escalation_targets.py`, `domain/alerts/escalation.py` | 4.4, 7.4; FR-40…FR-43; AGENTS 4, п. 5 |
+| EscalationScheduler | Таймер SLA — строка `scheduled_jobs` (`kind = escalation`, `dedup_key = escalation:{assignment_id}`); выполняет `RunEscalationJob` в отдельном цикле воркера уведомлений | `application/use_cases/escalation_jobs.py`, `run_escalation_job.py`, `workers/notifications.py` | 7.4; NFR-4, NFR-5 |
 | Таймер эскалации и отложенные задачи | `scheduled_jobs` (таблица, поле `kind`) | `adapters/db/` | NFR-5; AGENTS 3.5, 3.10 |
-| Кто назначается на роль | `AssignRecipients` (use case), `RecipientDirectory` (порт), справочник `role_assignments`; водитель и менеджер — из `trip_responsibles` | `application/use_cases/assign_recipients.py`, `adapters/db/recipients.py` | FR-30; AGENTS 4, п. 11 |
+| Кто назначается на роль | `AssignRecipients` (use case), `RoleResolver` (роль → сотрудники: `trip_responsibles` для водителя и менеджера, `role_assignments` с графиком дежурств для остальных, запасной вариант — `Employee.supervisor_id`), `RecipientDirectory` (порт) | `application/use_cases/assign_recipients.py`, `role_resolver.py`, `adapters/db/recipients.py` | FR-30; AGENTS 4, п. 11 |
+| График дежурств | `DutySchedule`, `DutyShift`, `parse_duty_schedule` (поле `role_assignments.duty_schedule`: `{"timezone": "Europe/Minsk", "shifts": [{"weekdays": [1, 2, 3, 4, 5], "from": "08:00", "to": "20:00"}]}`) | `domain/notifications/duty_schedule.py` | AGENTS 4, п. 11 |
+| Все уровни сразу (FR-3, FR-4) | `AlertType.notify_all_levels`, `starting_rules` | `domain/alerts/alert_type.py`, `domain/notifications/recipient_rule.py` | FR-42 |
+| Маршрут алерта по late_policy | `Routing` (`normal`, `without_escalation`, `silent`), `routing_for` | `domain/alerts/late_policy.py` | FR-13; AGENTS 4, п. 7 |
+| Тихое письмо при авто-закрытии | `follow_up_closed_alert` (отмена таймеров и отправок при любом закрытии), `TemplatePurpose.SILENT_RESOLVE`, `schedule_silent_resolve` | `application/use_cases/alert_close_follow_up.py`, `notification_jobs.py` | FR-44 |
 | Матрица получателей | `RecipientRule` (справочник `recipient_rules`), `plan_assignments` — одно назначение на сотрудника | `domain/notifications/` | FR-30, FR-41 |
 | SLA | `RecipientRule.sla_sec`, `AlertAssignment.sla_deadline` | `domain/models/` | 2, FR-41 |
 | Уровень эскалации | `level` | `RecipientRule`, `AlertAssignment` | FR-41 |

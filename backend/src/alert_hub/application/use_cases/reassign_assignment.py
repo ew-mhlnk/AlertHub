@@ -1,6 +1,6 @@
 """Переназначение: новый получатель вместо ответившего reassigned (FR-35; AGENTS 4, п. 5).
 
-Новое назначение — тот же уровень и флаг required, новый отсчёт SLA, свои задачи отправки.
+Новое назначение — тот же уровень и флаг required, новый отсчёт SLA, свои задачи отправки и свой таймер SLA.
 """
 
 from dataclasses import replace
@@ -8,9 +8,11 @@ from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 
 from alert_hub.application.ports.notifications import NotificationStore
+from alert_hub.application.use_cases.escalation_jobs import schedule_sla_timer
 from alert_hub.application.use_cases.notification_jobs import schedule_initial_sends
 from alert_hub.domain.alerts.assignment_lifecycle import TERMINAL_STATUSES
 from alert_hub.domain.alerts.errors import ReassignTargetError
+from alert_hub.domain.alerts.late_policy import Routing, routing_for
 from alert_hub.domain.alerts.statuses import AssignmentStatus
 from alert_hub.domain.models.alert import AlertAssignment
 
@@ -49,4 +51,15 @@ async def reassign(
     )
     await store.assignments.add_assignment(assignment)
     await schedule_initial_sends(store.jobs, assignment, now)
+    if await _sla_timers_enabled(store, source.alert_id):
+        await schedule_sla_timer(store.jobs, assignment)
     return assignment
+
+
+async def _sla_timers_enabled(store: NotificationStore, alert_id: UUID) -> bool:
+    # Новый получатель живёт по тому же маршруту, что и алерт: без таймера для late notify_without_escalation.
+    alert = await store.alerts.get(alert_id)
+    alert_type = None if alert is None else await store.alert_types.get(alert.type_code)
+    if alert is None or alert_type is None:
+        return True
+    return routing_for(alert_type, alert.late) is Routing.NORMAL

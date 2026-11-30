@@ -12,24 +12,33 @@ from uuid import UUID
 from alert_hub.application.ports.scheduled_jobs import ClaimedJob, JobKind, NewJob, ScheduledJobQueue
 from alert_hub.domain.models.alert import AlertAssignment
 from alert_hub.domain.models.enums import Channel
+from alert_hub.domain.notifications.template import TemplatePurpose
 
 DIGEST_SCOPE = "digest"
 """Значение аргумента scope у задачи сводки (AGENTS 4, п. 26): её выполняет отдельный обработчик."""
 
 
-def notification_dedup_key(assignment_id: UUID, channel: Channel) -> str:
-    """Ключ задачи отправки назначению по каналу."""
+def notification_dedup_key(
+    assignment_id: UUID, channel: Channel, purpose: TemplatePurpose = TemplatePurpose.ALERT
+) -> str:
+    """Ключ задачи отправки назначению по каналу. Тихое письмо (FR-44) — своя задача, не повтор уведомления."""
+    if purpose is TemplatePurpose.SILENT_RESOLVE:
+        return f"silent:{assignment_id}:{channel.value}"
     return f"notify:{assignment_id}:{channel.value}"
 
 
 @dataclass(frozen=True, slots=True)
 class SendTask:
-    """Одна попытка отправки: назначение, канал, номер попытки (с 1) и резервная ли она (FR-51)."""
+    """Одна попытка отправки: назначение, канал, номер попытки (с 1) и резервная ли она (FR-51).
+
+    purpose — что отправляем: уведомление об алерте или тихое письмо о его авто-закрытии (FR-44).
+    """
 
     assignment_id: UUID
     channel: Channel
     attempt: int = 1
     is_fallback: bool = False
+    purpose: TemplatePurpose = TemplatePurpose.ALERT
 
     def to_job(self, run_at: datetime) -> NewJob:
         """Задача scheduled_jobs для этой попытки."""
@@ -41,8 +50,9 @@ class SendTask:
                 "channel": self.channel.value,
                 "attempt": str(self.attempt),
                 "fallback": "1" if self.is_fallback else "0",
+                "purpose": self.purpose.value,
             },
-            dedup_key=notification_dedup_key(self.assignment_id, self.channel),
+            dedup_key=notification_dedup_key(self.assignment_id, self.channel, self.purpose),
         )
 
     @classmethod
@@ -54,6 +64,8 @@ class SendTask:
             channel=Channel(arguments["channel"]),
             attempt=int(arguments["attempt"]),
             is_fallback=arguments.get("fallback") == "1",
+            # Задачи, поставленные до этапа 4, без purpose — это уведомления об алерте.
+            purpose=TemplatePurpose(arguments.get("purpose", TemplatePurpose.ALERT.value)),
         )
 
 
@@ -109,3 +121,13 @@ async def cancel_pending_sends(jobs: ScheduledJobQueue, assignments: Sequence[Al
             channels.append(assignment.fallback_channel)
         for channel in channels:
             await jobs.cancel(notification_dedup_key(assignment.id, channel))
+
+
+SILENT_RESOLVE_CHANNEL = Channel.MAIL
+"""Тихое уведомление об авто-закрытии уходит на email (FR-44): без кнопок, без резервного канала, без сводки."""
+
+
+async def schedule_silent_resolve(jobs: ScheduledJobQueue, assignment: AlertAssignment, run_at: datetime) -> None:
+    """Ставит тихое письмо ответственному об авто-закрытии алерта (FR-44; AGENTS 4, п. 7)."""
+    task = SendTask(assignment.id, SILENT_RESOLVE_CHANNEL, purpose=TemplatePurpose.SILENT_RESOLVE)
+    await jobs.schedule(task.to_job(run_at))

@@ -109,7 +109,8 @@ async def test_help_request_keeps_status_and_is_journaled() -> None:
     helped = await scene.services().react_via_link.execute(LinkReaction(token, Reaction.HELP_REQUESTED, "нужна помощь"))
     assert helped.outcome.assignment_status is AssignmentStatus.PENDING
     assert helped.next_token is not None
-    assert scene.events(alert.id)[-1] == "reaction"
+    # С этапа 4 help_requested сразу эскалирует (FR-43); в матрице теста один уровень — выше некуда.
+    assert scene.events(alert.id)[-2:] == ["reaction", "escalation_exhausted"]
 
 
 async def test_messenger_button_accepted_only_from_recipient() -> None:

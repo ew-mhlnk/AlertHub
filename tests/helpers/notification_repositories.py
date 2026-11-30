@@ -8,10 +8,10 @@ from helpers.notification_fakes import (
     FakeDeliveries,
     FakeEmployees,
     FakeReactionLinks,
-    FakeRecipients,
     FakeTemplates,
     InMemoryNotifications,
 )
+from helpers.recipient_fakes import FakeRecipients
 
 
 class HasNotifications(Protocol):

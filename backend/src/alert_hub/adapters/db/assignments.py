@@ -1,4 +1,4 @@
-"""PostgreSQL: получатели алерта с оптимистичной блокировкой по version (FR-31, FR-35; AGENTS 9.2)."""
+"""PostgreSQL: получатели алерта с оптимистичной блокировкой по version (FR-31, FR-35, FR-40; AGENTS 9.2)."""
 
 from collections.abc import Sequence
 from typing import Any
@@ -14,19 +14,20 @@ from alert_hub.domain.models.enums import Channel, RecipientRole
 
 _COLUMNS = (
     "id, alert_id, employee_id, level, required, status, sla_deadline, reacted_at, reacted_via, comment, "
-    "reassigned_from_id, version, role, sla_sec, channels, fallback_channel"
+    "reassigned_from_id, version, role, sla_sec, channels, fallback_channel, escalated_at"
 )
 _GET = text(f"SELECT {_COLUMNS} FROM alert_assignments WHERE id = :id")
 _LIST = text(f"SELECT {_COLUMNS} FROM alert_assignments WHERE alert_id = :alert_id ORDER BY created_at, level, id")
 _INSERT = text(
     "INSERT INTO alert_assignments (id, alert_id, employee_id, level, required, status, sla_deadline, reacted_at, "
-    "reacted_via, comment, reassigned_from_id, version, role, sla_sec, channels, fallback_channel) VALUES (:id, "
-    ":alert_id, :employee_id, :level, :required, :status, :sla_deadline, :reacted_at, :reacted_via, :comment, "
-    ":reassigned_from_id, :version, :role, :sla_sec, :channels, :fallback_channel)"
+    "reacted_via, comment, reassigned_from_id, version, role, sla_sec, channels, fallback_channel, escalated_at) "
+    "VALUES (:id, :alert_id, :employee_id, :level, :required, :status, :sla_deadline, :reacted_at, :reacted_via, "
+    ":comment, :reassigned_from_id, :version, :role, :sla_sec, :channels, :fallback_channel, :escalated_at)"
 )
 _UPDATE = text(
     "UPDATE alert_assignments SET status = :status, reacted_at = :reacted_at, reacted_via = :reacted_via, "
-    "comment = :comment, version = version + 1 WHERE id = :id AND version = :version RETURNING version"
+    "comment = :comment, escalated_at = :escalated_at, version = version + 1 "
+    "WHERE id = :id AND version = :version RETURNING version"
 )
 
 
@@ -57,6 +58,7 @@ class SqlAssignments:
             "reacted_at": assignment.reacted_at,
             "reacted_via": assignment.reacted_via,
             "comment": assignment.comment,
+            "escalated_at": assignment.escalated_at,
             "version": assignment.version,
         }
         row = (await self._connection.execute(_UPDATE, parameters)).first()
@@ -84,6 +86,7 @@ def _parameters(assignment: AlertAssignment) -> dict[str, Any]:
         "sla_sec": assignment.sla_sec,
         "channels": [channel.value for channel in assignment.channels],
         "fallback_channel": None if assignment.fallback_channel is None else assignment.fallback_channel.value,
+        "escalated_at": assignment.escalated_at,
     }
 
 
@@ -105,4 +108,5 @@ def _assignment(row: Row[Any]) -> AlertAssignment:
         sla_sec=row.sla_sec,
         channels=tuple(Channel(channel) for channel in row.channels),
         fallback_channel=None if row.fallback_channel is None else Channel(row.fallback_channel),
+        escalated_at=row.escalated_at,
     )

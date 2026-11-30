@@ -15,7 +15,6 @@ from alert_hub.application.use_cases.record_alert_event import AlertChange, Reco
 from alert_hub.domain.alerts.dedup import DedupValues, render_dedup_key
 from alert_hub.domain.alerts.events import AlertEvent
 from alert_hub.domain.alerts.factory import NewAlert, create_alert
-from alert_hub.domain.alerts.late_policy import closes_on_creation
 from alert_hub.domain.alerts.technical_types import TECH_DELIVERY
 from alert_hub.domain.journal.timeline import TimelineEntry
 from alert_hub.domain.models.alert import Alert
@@ -45,12 +44,11 @@ class OpenAlert:
         await store.timeline.append(entry)
         logger.warning("alert_created", alert_id=str(alert.id), type_code=alert.type_code, unit_id=alert.unit_id,
                        dedup_key=alert.dedup_key, late=alert.late)  # fmt: skip
-        # Опоздавший алерт с политикой auto_resolve_with_report сразу закрывается: срочно поднимать людей
-        # незачем, а тихое письмо при закрытии (FR-44) отправляет этап 4.
-        if not closes_on_creation(new_alert.alert_type, new_alert.late):
-            assigned = await self._recipients.execute(store, alert, new_alert.alert_type)
-            if assigned == 0 and alert.type_code != TECH_DELIVERY:
-                await self._report_unassigned(store, alert)
+        # Ответственные назначаются всегда. Опоздавший алерт с auto_resolve_with_report назначается «тихо»
+        # (без срочных сообщений и таймеров SLA): его сразу закроют, и им уйдёт тихое письмо (FR-44; AGENTS 4, п. 7).
+        assigned = await self._recipients.execute(store, alert, new_alert.alert_type)
+        if assigned == 0 and alert.type_code != TECH_DELIVERY:
+            await self._report_unassigned(store, alert)
         return alert
 
     async def _report_unassigned(self, store: AlertsStore, alert: Alert) -> None:

@@ -21,6 +21,7 @@ from alert_hub.domain.models.alert import AlertAssignment
 from alert_hub.domain.models.enums import Channel, IdentitySystem, RecipientRole
 from alert_hub.domain.notifications.delivery import DeliveryStatus, RetrySchedule
 from alert_hub.domain.notifications.digest import DigestPolicy
+from alert_hub.domain.notifications.duty_schedule import DutySchedule
 from alert_hub.domain.notifications.recipient_rule import RecipientRule
 from alert_hub.domain.notifications.template import MessageTemplate, TemplatePurpose
 
@@ -74,6 +75,7 @@ class InMemoryNotifications:
     templates: dict[tuple[TemplatePurpose, Channel], MessageTemplate] = field(default_factory=dict)
     audit: list[AuditRecord] = field(default_factory=list)
     responsibles: dict[UUID, list[Responsible]] = field(default_factory=dict)
+    duty_schedules: dict[UUID, DutySchedule] = field(default_factory=dict)
 
     def add_employee(self, name: str, *identities: tuple[IdentitySystem, str], email: str | None = None) -> UUID:
         """Активный сотрудник с внешними ID."""
@@ -84,23 +86,6 @@ class InMemoryNotifications:
 
     def assignments_of(self, alert_id: UUID) -> list[AlertAssignment]:
         return [item for item in self.assignments if item.alert_id == alert_id]
-
-
-class FakeRecipients:
-    """RecipientDirectory: без матрицы типа — уровень 0, роль admin, канал mail."""
-
-    def __init__(self, store: InMemoryNotifications) -> None:
-        self.store = store
-
-    async def rules_for(self, alert_type_code: str) -> Sequence[RecipientRule]:
-        default = [RecipientRule(alert_type_code, 0, RecipientRole.ADMIN, 3600, True, (Channel.MAIL,))]
-        return self.store.rules.get(alert_type_code, default)
-
-    async def trip_members(self, trip_id: UUID, role: RecipientRole) -> Sequence[UUID]:
-        return self.store.trip_members.get((trip_id, role), [])
-
-    async def role_members(self, role: RecipientRole, at: datetime) -> Sequence[UUID]:
-        return self.store.role_members.get(role, [])
 
 
 class FakeAssignments:

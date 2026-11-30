@@ -14,6 +14,11 @@ import asyncpg
 import pytest
 
 from alert_hub.adapters.broker.topology import PFT_TELEMETRY_EXCHANGE, TMS_EVENTS_EXCHANGE
+from alert_hub.adapters.db.engine import build_engine
+from alert_hub.adapters.db.rules_parameters import SqlRulesParameters
+from alert_hub.adapters.db.unit_of_work import SqlIngestionUnitOfWork
+from alert_hub.adapters.system_clock import SystemClock
+from alert_hub.workers.rules_wiring import build_rules_services
 from helpers.database import MigratedDatabase
 from helpers.ingestion_stack import IngestionStack, running_ingestion
 from pft_mock import messages
@@ -83,3 +88,46 @@ async def test_twenty_minutes_out_of_range_gives_one_alert_that_closes_itself(
     assert [row["event"] for row in timeline] == ["created", "auto_resolved"]
     evidence = await app.fetch("SELECT numeric_value FROM alert_evidence WHERE alert_id = $1", alert["id"])
     assert any(float(row["numeric_value"]) == 9.0 for row in evidence)
+
+
+async def test_trip_opened_before_unit_is_known_gets_unit_later(
+    stack: IngestionStack, test_database: MigratedDatabase, app: asyncpg.Connection, owner: asyncpg.Connection
+) -> None:
+    """Гонка при старте: trip.opened раньше синхронизации реестра PFT — трекер привязывается, когда появился."""
+    trailer_id, plate = str(uuid4().int)[:8], f"P{uuid4().hex[:6]}"
+    start = datetime.now(UTC).replace(microsecond=0) - timedelta(hours=1)
+    connection = await aio_pika.connect(stack.rabbitmq_url)
+    async with connection:
+        channel = await connection.channel(publisher_confirms=True)
+        snapshot = events.sample_trip_snapshot(start)
+        snapshot["trailer"] = {"tms_trailer_id": trailer_id, "plate": plate}
+        tms_trip_id = str(uuid4().int)[:9]
+        body = events.trip_event("trip.opened", tms_trip_id, snapshot, start)
+        await _publish(channel, TMS_EVENTS_EXCHANGE, "trip.opened", body)
+    trip_id = await _wait_for_trip(app, tms_trip_id)
+    assert await app.fetchval("SELECT count(*) FROM trip_unit_periods WHERE trip_id = $1", trip_id) == 0
+
+    unit_id = f"W{uuid4().hex[:8]}"
+    await owner.execute("INSERT INTO units (unit_id, plate) VALUES ($1, $2)", unit_id, plate)  # как SyncUnitsRegistry
+    engine = build_engine(test_database.app_url.replace("postgresql://", "postgresql+asyncpg://"))
+    try:
+        services = build_rules_services(
+            lambda: SqlIngestionUnitOfWork(engine, "test", timedelta(minutes=1)),
+            SqlRulesParameters(engine, 0.0),
+            SystemClock(),
+        )
+        assert await services.waiting_trips.execute(raise_missing=True) >= 1
+    finally:
+        await engine.dispose()
+    period = await app.fetchrow("SELECT unit_id, valid_from FROM trip_unit_periods WHERE trip_id = $1", trip_id)
+    assert (period["unit_id"], period["valid_from"]) == (unit_id, start)
+
+
+async def _wait_for_trip(app: asyncpg.Connection, tms_trip_id: str) -> object:
+    deadline = time.monotonic() + TIMEOUT_SEC
+    while time.monotonic() < deadline:
+        trip_id = await app.fetchval("SELECT id FROM trips WHERE tms_trip_id = $1", tms_trip_id)
+        if trip_id is not None:
+            return trip_id
+        await asyncio.sleep(0.2)
+    pytest.fail(f"Рейс {tms_trip_id} не сохранён")

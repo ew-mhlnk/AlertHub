@@ -11,7 +11,7 @@
 | Статус алерта | `AlertStatus` (Enum: `created`, `notified`, `acknowledged`, `escalated`, `resolved`, `auto_resolved`) | `domain/alerts/` | 4.6 |
 | Способ закрытия | `Alert.resolution` (Enum: `policy`, `auto`, `manual`) | `domain/alerts/` | AGENTS 4, п. 10 |
 | Ручное закрытие | `CloseAlertManually` (use case), событие `closed_manually` | `application/use_cases/` | AGENTS 4, п. 10 |
-| Технический алерт | `AlertType` с кодом `TECH-*` (`TECH-DLQ`, `TECH-GAP`, `TECH-EMPLOYEE`, `TECH-DELIVERY`, `TECH-DOCS`); открывает `RaiseTechnicalAlert` | `adapters/db/directories.py`, `application/use_cases/raise_technical_alert.py` | 5.2, 5.9; AGENTS 4, п. 1 |
+| Технический алерт | `AlertType` с кодом `TECH-*` (`TECH-DLQ`, `TECH-GAP`, `TECH-TRIP-UNIT`, `TECH-EMPLOYEE`, `TECH-DELIVERY`, `TECH-DOCS`); открывает `RaiseTechnicalAlert` | `adapters/db/directories.py`, `application/use_cases/raise_technical_alert.py` | 5.2, 5.9; AGENTS 4, п. 1 |
 | Доказательства нарушения | `AlertEvidence` (только добавление) | `domain/models/`, `adapters/db/alert_journal.py` | AGENTS 4, п. 16 |
 | Тип алерта | `AlertType` (справочник), `type_code` | `domain/models/`, `adapters/db/directories.py` | 6.1 |
 | Критичность | `Severity` (Enum), `default_severity` | `domain/models/` | 4.1 |

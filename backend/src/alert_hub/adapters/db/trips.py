@@ -1,5 +1,6 @@
 """PostgreSQL: рейсы для Binding и событий TMS (ТЗ 5.6, 5.7; AGENTS 4, пп. 4, 8)."""
 
+from collections.abc import Sequence
 from datetime import datetime
 
 from sqlalchemy import text
@@ -10,7 +11,9 @@ from alert_hub.adapters.db.trip_snapshot_writer import write_trip
 from alert_hub.domain.binding.leg_progress import LegProgress
 from alert_hub.domain.models.trip import Trip
 
-_TRIP_COLUMNS = "id, tms_trip_id, status, planned_start, planned_end, closed_at, snapshot_version"
+_TRIP_COLUMNS = (
+    "id, tms_trip_id, status, planned_start, planned_end, closed_at, snapshot_version, tms_trailer_id, trailer_plate"
+)
 _BY_TMS_ID = text(f"SELECT {_TRIP_COLUMNS} FROM trips WHERE tms_trip_id = :tms_trip_id")
 # Binding: рейс, на котором стоял трекер в момент recorded_at (перецепки, AGENTS 4, п. 4).
 _FOR_UNIT_AT = text(
@@ -20,6 +23,12 @@ _FOR_UNIT_AT = text(
 )
 _RELEASED_AT = text(
     "SELECT max(valid_to) AS released_at FROM trip_unit_periods WHERE unit_id = :unit_id AND valid_to <= :before"
+)
+# Рейс ждёт трекер: прицеп известен, а открытого периода нет (трекер ещё не в реестре PFT или не сопоставлен).
+_WAITING_FOR_UNIT = text(
+    f"SELECT {_TRIP_COLUMNS} FROM trips WHERE status = 'open' AND tms_trailer_id IS NOT NULL AND NOT EXISTS "
+    "(SELECT 1 FROM trip_unit_periods WHERE trip_unit_periods.trip_id = trips.id AND valid_to IS NULL) "
+    "ORDER BY planned_start LIMIT :limit"
 )
 _SAVE_PROGRESS = text(
     "UPDATE trip_legs SET unloading_entered_at = :unloading_entered_at, completed_at = :completed_at, "
@@ -52,6 +61,11 @@ class SqlTrips:
     async def save_snapshot(self, trip: Trip) -> None:
         """Сохраняет рейс целиком."""
         await write_trip(self._connection, trip)
+
+    async def list_waiting_for_unit(self, limit: int) -> Sequence[Trip]:
+        """Открытые рейсы без трекера с известным прицепом."""
+        rows = (await self._connection.execute(_WAITING_FOR_UNIT, {"limit": limit})).all()
+        return [await load_trip(self._connection, row) for row in rows]
 
     async def save_leg_progress(self, progress: LegProgress) -> None:
         """Въезд в зону выгрузки или завершение задания."""

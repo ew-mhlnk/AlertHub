@@ -104,7 +104,10 @@ async def test_registry_sync_adds_new_units_and_plans_next_hour() -> None:
     store = InMemoryIngestion()
     await store.unit_of_work().units.register("U1", "OLD")
     pft = FakePft(units=[PftUnit("U1", "AA1234-7"), PftUnit("U2", None)])
-    sync = SyncUnitsRegistry(SyncUnitsRegistryDependencies(store.unit_of_work, pft, FixedParameters(), FixedClock()))
+    waiting_trips = rules_services(store).waiting_trips
+    sync = SyncUnitsRegistry(
+        SyncUnitsRegistryDependencies(store.unit_of_work, pft, FixedParameters(), FixedClock(), waiting_trips)
+    )
     follow_up = await sync.execute(_job(JobKind.RECONCILE, scope="units_registry"))
     assert set(store.units) == {"U1", "U2"}
     assert store.units["U1"].plate == "AA1234-7"

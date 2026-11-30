@@ -3,7 +3,7 @@
 from dataclasses import replace
 from datetime import datetime
 
-from alert_hub.domain.models.trip import TripUnitPeriod
+from alert_hub.domain.models.trip import TRIP_OPEN, Trip, TripUnitPeriod
 
 _ONE_MICROSECOND = datetime.resolution
 
@@ -31,6 +31,21 @@ def next_unit_periods(
 def close_unit_periods(periods: tuple[TripUnitPeriod, ...], closed_at: datetime) -> tuple[TripUnitPeriod, ...]:
     """Закрывает открытый период при закрытии рейса (trip.closed) или отмене всех заказов."""
     return tuple(_closed(period, closed_at) for period in periods)
+
+
+def is_waiting_for_unit(trip: Trip) -> bool:
+    """Открытый рейс, у прицепа которого сейчас нет трекера PFT: показания к нему не привязываются."""
+    return trip.status == TRIP_OPEN and trip.tms_trailer_id is not None and _open_period(trip.unit_periods) is None
+
+
+def attach_found_unit(trip: Trip, unit_id: str) -> Trip:
+    """Рейс с трекером, который нашёлся позже снимка (трекер появился в реестре PFT или в сопоставлении).
+
+    Период открывается с конца последнего закрытого периода, а если их не было — с планового начала рейса:
+    так к рейсу привяжутся и показания, пришедшие, пока трекер не был известен (AGENTS 4, п. 20).
+    """
+    starts_at = max((period.valid_to for period in trip.unit_periods if period.valid_to), default=trip.planned_start)
+    return replace(trip, unit_periods=(*trip.unit_periods, TripUnitPeriod(unit_id, starts_at, None)))
 
 
 def _open_period(periods: tuple[TripUnitPeriod, ...]) -> TripUnitPeriod | None:

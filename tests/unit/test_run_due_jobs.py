@@ -68,10 +68,13 @@ async def test_one_off_job_fails_after_max_attempts_but_periodic_never_does() ->
 async def test_periodic_jobs_are_ensured_once() -> None:
     store = InMemoryIngestion()
     ensure = EnsurePeriodicJobs(store.unit_of_work, FixedClock())
-    assert await ensure.execute() == 3
+    assert await ensure.execute() == 4
     assert await ensure.execute() == 0
     assert {stored.job.dedup_key for stored in store.jobs} == {
         "reconcile:units_state",
         "reconcile:units_registry",
+        "reconcile:waiting_trips",
         "last_seen_flush",
     }
+    waiting = next(stored for stored in store.jobs if stored.job.dedup_key == "reconcile:waiting_trips")
+    assert waiting.job.run_at == NOW + timedelta(minutes=5)  # после первой синхронизации реестра

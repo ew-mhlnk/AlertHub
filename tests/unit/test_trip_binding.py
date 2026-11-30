@@ -7,7 +7,7 @@ from uuid import uuid4
 from alert_hub.domain.binding.geo import circle_polygon, distance_m, is_inside
 from alert_hub.domain.binding.leg_progress import LegProgress, leg_progress
 from alert_hub.domain.binding.order_cancellation import cancel_order_legs
-from alert_hub.domain.binding.trip_binding import bind, period_at
+from alert_hub.domain.binding.trip_binding import LegWindow, bind, leg_windows, period_at
 from alert_hub.domain.binding.unit_periods import close_unit_periods, next_unit_periods
 from alert_hub.domain.models.enums import GeofenceKind
 from alert_hub.domain.models.trip import LEG_CANCELLED, TRIP_CANCELLED, GeoPoint, TripUnitPeriod
@@ -106,3 +106,21 @@ def test_cancelling_all_orders_cancels_trip_and_closes_periods() -> None:
     result = cancel_order_legs(trip(leg(tms_order_id="A")), OrderCancellation("A", at(0)))
     assert result.status == TRIP_CANCELLED
     assert result.unit_periods[0].valid_to == at(0)
+
+
+def test_leg_windows_split_period_by_completed_legs() -> None:
+    first = leg(sequence=1, completed_at=at(30))
+    second = leg(sequence=2, tms_leg_id="880002", completed_at=at(50))
+    cancelled = leg(sequence=3, tms_leg_id="880003", status=LEG_CANCELLED)
+    period = TripUnitPeriod(UNIT, TRIP_START, None)
+    assert leg_windows(trip(first, second, cancelled), period) == [
+        LegWindow(TRIP_START, at(30)),
+        LegWindow(at(30), at(50)),
+        LegWindow(at(50), None),  # все задания позади — остаток периода без задания
+    ]
+    assert leg_windows(trip(first, leg(sequence=2)), period) == [LegWindow(TRIP_START, at(30)), LegWindow(at(30), None)]
+
+
+def test_leg_windows_respect_closed_period() -> None:
+    period = TripUnitPeriod(UNIT, TRIP_START, at(10))
+    assert leg_windows(trip(leg(completed_at=at(30))), period) == [LegWindow(TRIP_START, at(10))]

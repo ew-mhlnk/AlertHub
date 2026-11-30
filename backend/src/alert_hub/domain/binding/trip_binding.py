@@ -62,3 +62,34 @@ def _earliest(first: datetime | None, second: datetime | None) -> datetime | Non
     if second is None:
         return first
     return min(first, second)
+
+
+@dataclass(frozen=True, slots=True)
+class LegWindow:
+    """Часть периода трекера, относящаяся к одному заданию: since включительно, until — нет (None — открыт)."""
+
+    since: datetime
+    until: datetime | None
+
+
+def leg_windows(trip: Trip, period: TripUnitPeriod) -> list[LegWindow]:
+    """Окна заданий внутри периода трекера в том же порядке и с теми же границами, что у bind.
+
+    Завершённые задания дают окно до выезда из своей выгрузки; первое незавершённое — до конца периода.
+    Если все задания завершены или отменены, остаток периода — отдельное окно «без задания».
+    """
+    windows: list[LegWindow] = []
+    since = period.valid_from
+    for leg in sorted(trip.legs, key=lambda item: item.sequence):
+        if leg.is_cancelled:
+            continue
+        if leg.completed_at is None:
+            windows.append(LegWindow(since, period.valid_to))
+            return windows
+        until = _earliest(period.valid_to, leg.completed_at)
+        if until is not None and until > since:
+            windows.append(LegWindow(since, until))
+        since = max(since, leg.completed_at)
+    if period.valid_to is None or period.valid_to > since:
+        windows.append(LegWindow(since, period.valid_to))
+    return windows

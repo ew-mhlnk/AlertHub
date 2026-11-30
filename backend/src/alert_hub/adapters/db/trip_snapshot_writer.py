@@ -10,11 +10,12 @@ from alert_hub.adapters.db.trip_rows import polygon_geojson
 from alert_hub.domain.models.trip import Trip, TripLeg
 
 _UPSERT_TRIP = text(
-    "INSERT INTO trips (id, tms_trip_id, status, planned_start, planned_end, closed_at, snapshot_version) "
-    "VALUES (:id, :tms_trip_id, :status, :planned_start, :planned_end, :closed_at, :snapshot_version) "
+    "INSERT INTO trips (id, tms_trip_id, status, planned_start, planned_end, closed_at, snapshot_version, "
+    "tms_trailer_id, trailer_plate) VALUES (:id, :tms_trip_id, :status, :planned_start, :planned_end, :closed_at, "
+    ":snapshot_version, :tms_trailer_id, :trailer_plate) "
     "ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status, planned_start = EXCLUDED.planned_start, "
-    "planned_end = EXCLUDED.planned_end, closed_at = EXCLUDED.closed_at, "
-    "snapshot_version = EXCLUDED.snapshot_version, updated_at = now()"
+    "planned_end = EXCLUDED.planned_end, closed_at = EXCLUDED.closed_at, snapshot_version = EXCLUDED.snapshot_version, "
+    "tms_trailer_id = EXCLUDED.tms_trailer_id, trailer_plate = EXCLUDED.trailer_plate, updated_at = now()"
 )
 _UPSERT_LEG = text(
     "INSERT INTO trip_legs (id, trip_id, tms_leg_id, tms_order_id, sequence, status, is_reefer, reefer_mode) "
@@ -53,6 +54,8 @@ async def write_trip(connection: AsyncConnection, trip: Trip) -> None:
             "planned_end": trip.planned_end,
             "closed_at": trip.closed_at,
             "snapshot_version": trip.snapshot_version,
+            "tms_trailer_id": trip.tms_trailer_id,
+            "trailer_plate": trip.trailer_plate,
         },
     )
     leg_ids = [leg.id for leg in trip.legs]

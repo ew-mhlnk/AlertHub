@@ -10,6 +10,7 @@ from alert_hub.application.ports.ingestion_unit_of_work import IngestionUnitOfWo
 from alert_hub.application.ports.parameters import IngestionParametersSource
 from alert_hub.application.ports.pft import PftClient
 from alert_hub.application.ports.scheduled_jobs import ClaimedJob, JobKind, NewJob
+from alert_hub.application.use_cases.bind_waiting_trips import BindWaitingTrips
 
 logger = structlog.get_logger(__name__)
 
@@ -24,6 +25,7 @@ class SyncUnitsRegistryDependencies:
     pft: PftClient
     parameters: IngestionParametersSource
     clock: Clock
+    waiting_trips: BindWaitingTrips
 
 
 class SyncUnitsRegistry:
@@ -47,6 +49,9 @@ class SyncUnitsRegistry:
                     added += 1
             await unit_of_work.commit()
         logger.info("units_registry_synced", total=len(units), added=added)
+        # Рейсы, пришедшие раньше своих трекеров (первая синхронизация после старта, новый прицеп),
+        # привязываются сразу, а не со следующей проверкой по расписанию.
+        await self._deps.waiting_trips.execute(raise_missing=False)
         parameters = await self._deps.parameters.load()
         return next_units_registry_job(self._deps.clock.now() + parameters.units_registry_interval)
 

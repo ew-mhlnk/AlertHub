@@ -42,7 +42,7 @@ docker compose up -d --build --wait
 | Очереди RabbitMQ (логин `alerthub`, пароль `alerthub-rabbit-local`) | http://localhost:15672 |
 | Заглушка PFT: трекеры и их последний `seq` | http://localhost:8081/units/state |
 | Заглушка TmsBridge: документы | http://localhost:8082/documents?driver=1&tractor=2&trailer=3 |
-| PostgreSQL (для DBeaver и т. п., пользователь `alerthub_owner`, пароль `alerthub-owner-local`) | `localhost:55432`, база `alerthub` |
+| PostgreSQL (для DBeaver и т. п., пользователь `alerthub_owner`, пароль `alerthub-owner-local`) | `localhost:25432`, база `alerthub` |
 
 Проверить приём данных вручную (сценарий приёмки этапа 1: 1000 сообщений, 20 пропусков, 10 дублей):
 

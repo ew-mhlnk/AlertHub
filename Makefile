@@ -1,7 +1,7 @@
 # Команды разработки. Главные: make up (поднять всё) и make check (все проверки перед коммитом, AGENTS 8.4).
 COMPOSE ?= docker compose
 POSTGRES_PASSWORD ?= postgres-local
-POSTGRES_HOST_PORT ?= 55432
+POSTGRES_HOST_PORT ?= 25432
 TEST_ADMIN_URL ?= postgresql://postgres:$(POSTGRES_PASSWORD)@localhost:$(POSTGRES_HOST_PORT)/postgres
 
 .PHONY: up down logs check check-backend check-frontend test-db e2e

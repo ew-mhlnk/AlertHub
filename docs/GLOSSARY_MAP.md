@@ -9,6 +9,10 @@
 | --- | --- | --- | --- |
 | Алерт (инцидент) | `Alert` | `domain/models/`, `domain/alerts/` | 2, 4.6, 6.1 |
 | Статус алерта | `AlertStatus` (Enum: `created`, `notified`, `acknowledged`, `escalated`, `resolved`, `auto_resolved`) | `domain/alerts/` | 4.6 |
+| Способ закрытия | `Alert.resolution` (Enum: `policy`, `auto`, `manual`) | `domain/alerts/` | AGENTS 4, п. 10 |
+| Ручное закрытие | `CloseAlertManually` (use case), событие `closed_manually` | `application/use_cases/` | AGENTS 4, п. 10 |
+| Технический алерт | `AlertType` с кодом `TECH-*` (`TECH-DLQ`, `TECH-GAP`, `TECH-EMPLOYEE`, `TECH-DELIVERY`, `TECH-DOCS`) | `adapters/db/directories.py` | 5.2, 5.9; AGENTS 4, п. 1 |
+| Доказательства нарушения | `AlertEvidence` (только добавление) | `domain/models/`, `adapters/db/alerts.py` | AGENTS 4, п. 16 |
 | Тип алерта | `AlertType` (справочник), `type_code` | `domain/models/`, `adapters/db/directories.py` | 6.1 |
 | Критичность | `Severity` (Enum), `default_severity` | `domain/models/` | 4.1 |
 | Ключ дедупликации алерта | `Alert.dedup_key`, шаблон `AlertType.dedup_template` | `domain/alerts/` | FR-14, FR-17; AGENTS 4.1 |
@@ -21,7 +25,8 @@
 | Политика закрытия | `ClosingPolicy` (Enum: `all_required`, `any`) | `domain/alerts/` | FR-32 |
 | Авто-закрытие | `auto_resolve`, `AlertType.auto_resolve_window_sec` | `domain/alerts/` | 2, FR-1…FR-10 |
 | Эскалация | `EscalateAssignment` (use case), `EscalationScheduler` | `application/use_cases/`, `workers/` | 4.4, 7.4 |
-| Таймер эскалации | `escalation_jobs` (таблица) | `adapters/db/` | NFR-5; AGENTS 3.5 |
+| Таймер эскалации и отложенные задачи | `scheduled_jobs` (таблица, поле `kind`) | `adapters/db/` | NFR-5; AGENTS 3.5, 3.10 |
+| Кто назначается на роль | `RoleResolver`, справочник `role_assignments` | `application/use_cases/`, `adapters/db/directories.py` | FR-30; AGENTS 4, п. 11 |
 | SLA | `RecipientRule.sla_sec`, `AlertAssignment.sla_deadline` | `domain/models/` | 2, FR-41 |
 | Уровень эскалации | `level` | `RecipientRule`, `AlertAssignment` | FR-41 |
 | Матрица получателей | `RecipientRule` | `domain/models/`, `adapters/db/directories.py` | FR-30 |
@@ -29,13 +34,17 @@
 | Правило контроля | `Rule` (Protocol), один класс на правило | `domain/rules/` | 3.2, 3.3, 4.1 |
 | Гистерезис | `hysteresis` (параметры правила из справочника) | `domain/rules/` | 2, FR-1 |
 | Справочник | `Directory`, эндпоинт `/directories/{name}` | `api/v1/routers/directories.py` | 6.2, 7.1, FR-11 |
+| История изменений справочника | `DirectoryRevision` (только добавление), `Alert.directory_revision` | `adapters/db/directories.py` | AGENTS 4, п. 22 |
+| Журнал действий администраторов | `AuditLog` (только добавление) | `adapters/db/audit.py` | AGENTS 4, п. 22 |
+| Сроки хранения | справочник `retention_policies` | `adapters/db/directories.py` | AGENTS 4, п. 23 |
 
 ## Рейс, трекер, данные PFT
 
 | Термин ТЗ | Имя в коде | Где | Ссылка на ТЗ |
 | --- | --- | --- | --- |
-| Рейс | `Trip` | `domain/models/` | 2, 5.6, 6.1 |
-| Критерии рейса (камера) | `TripCriteria` | `domain/models/` | 4.1.1, 6.1 |
+| Рейс | `Trip`, ключ TMS `Trip.tms_trip_id` (= `TGREIS.KREIS`) | `domain/models/` | 2, 5.6, 6.1; AGENTS 4, п. 8 |
+| Задание рейса (заказ в рейсе) | `TripLeg` (= `TIREIS`) | `domain/models/`, `adapters/db/trips.py` | 5.6; AGENTS 4, п. 8 |
+| Критерии задания (камера) | `TripCriteria` (привязаны к `TripLeg`) | `domain/models/` | 4.1.1, 6.1; AGENTS 4, п. 8 |
 | Камера | `compartment` (1–3) | везде | 4.1.1, 5.2 |
 | Режим установки | `ReeferMode` (Enum: `continuous`, `auto`) | `domain/models/` | FR-1b, 4.1.1 |
 | Геозона погрузки/выгрузки | `Geofence` (`kind`: `loading`, `unloading`; полигон `area` + исходные центр и радиус из TMS), проверка через `shapely` | `domain/models/`, `domain/rules/` | FR-2, 5.6, 6.1; AGENTS 1 |
@@ -43,8 +52,8 @@
 | Перецепка (прицеп — период) | `TripUnitPeriod`, таблица `trip_unit_periods` | `domain/models/`, `adapters/db/trips.py` | 5.7; AGENTS 4.4 |
 | Привязка показания к рейсу | `Binding` | `domain/binding/` | 3.2 |
 | Трекер (unit) | `Unit`, `unit_id` | `domain/models/` | 2, 6.1 |
-| Режим обслуживания | `Unit.maintenance_mode` | `domain/models/` | FR-16 |
-| seq | `seq`, `UnitSequence.last_seq` | `domain/models/` | 2, 5.1; AGENTS 4.3 |
+| Режим обслуживания | `Unit.maintenance_mode`, `maintenance_until`, `PUT /units/{id}/maintenance` | `domain/models/`, `api/v1/routers/units.py` | FR-16; AGENTS 4, п. 12 |
+| seq | `seq`, `UnitSequence.last_seq`, `UnitSequence.epoch` (сброс счётчика) | `domain/models/` | 2, 5.1; AGENTS 4, пп. 3, 19 |
 | Последние данные датчика | `LastSeen` | `domain/models/`, `adapters/cache/` | 6.1, 6.2 |
 | Контроль seq | `SequenceTracker` | `application/use_cases/` | 5.3 |
 | Дозапрос пропусков | `GapRecovery` | `application/use_cases/`, `adapters/pft/` | 5.3 |
@@ -55,7 +64,8 @@
 | Конверт сообщения PFT | `TelemetryEnvelope` | `contracts/pft-telemetry.schema.json` | 5.2 |
 | Время на устройстве / приёма | `recorded_at` / `received_at` | везде | FR-12, 5.2 |
 | Обработанное сообщение | `ProcessedMessage` | `adapters/db/ingestion.py` | 6.2, NFR-2 |
-| Dead letter queue | `DLQ` | `adapters/broker/` | 2, 5.2 |
+| Dead letter queue | `DLQ`, таблица `dlq_messages`, эндпоинты `/dlq/messages` | `adapters/broker/`, `api/v1/routers/dlq.py` | 2, 5.2; AGENTS 4, п. 29 |
+| События рейса (контракт) | `contracts/tms-events.schema.json`, `snapshot_version` | `contracts/` | 5.7; AGENTS 4, п. 13 |
 | TmsBridge | `tms_bridge` (отдельный сервис) | `tms_bridge/` | 5.10 |
 | События рейса | `trip.opened`, `trip.updated`, `trip.closed`, `order.cancelled` | `adapters/broker/` | 5.7 |
 
@@ -69,9 +79,10 @@
 | Попытка доставки | `Delivery` (каждая попытка — новая запись; отдельной outbox-таблицы нет) | `domain/models/`, `adapters/db/` | FR-52; AGENTS 3.10 |
 | Шаблон уведомления | `NotificationTemplate` (справочник) | `domain/models/` | FR-53 |
 | Резервный канал | `fallback_channel` | `application/use_cases/` | FR-51 |
-| Ссылка реакции | `ReactionLink` (хранится `token_hash`) | `domain/models/`, `adapters/db/` | FR-33, FR-34 |
-| Клиент API | `ApiClient` (хранится `key_hash`, `scopes`) | `domain/models/`, `api/` | 7.2 |
-| Webhook | `WebhookSubscription`, канал `webhook` | `adapters/channels/webhook.py` | 7.1, 7.2 |
+| Ссылка реакции | `ReactionLink` (хранится `token_hash`), страница `/r/{token}` в консоли | `domain/models/`, `adapters/db/`, `api/v1/routers/reaction_links.py`, `frontend/src/pages/reaction-link/` | FR-33, FR-34; AGENTS 4, п. 17 |
+| Клиент API | `ApiClient` (хранится `key_hash`, `scopes`, `identity_system`) | `domain/models/`, `api/` | 7.2; AGENTS 4, п. 21 |
+| Пользователь консоли | вход по OIDC, роли `viewer`, `operator`, `admin`, `auditor` | `api/`, `frontend/` | AGENTS 1, 4, п. 21 |
+| Webhook | `WebhookSubscription` (секрет — `secret_encrypted`), канал `webhook`, `event_id` | `adapters/channels/webhook.py` | 7.1, 7.2; AGENTS 3.8, 4, п. 28 |
 | Проверка рейса | `POST /checks/trip`, `CheckTripDocuments` (use case) | `api/v1/routers/checks.py`, `application/use_cases/` | FR-20 |
-| Хранилище документов | `DocumentsPort` | `adapters/documents/` | 5.8 |
-| Ключ идемпотентности | `Idempotency-Key` | `api/`, `adapters/cache/` | 7.2, NFR-2 |
+| Хранилище документов | `DocumentsPort` (в production — read-only эндпоинт TmsBridge) | `adapters/documents/` | 5.8; AGENTS 4, п. 9 |
+| Ключ идемпотентности | `Idempotency-Key`, таблица `idempotency_keys` (PostgreSQL) | `api/`, `adapters/db/` | 7.2, NFR-2; AGENTS 4, п. 25 |

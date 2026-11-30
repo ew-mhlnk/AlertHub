@@ -61,6 +61,8 @@ def build_trip(data: TripSnapshotInput) -> Trip:
         legs=tuple(_leg(leg, known_legs.get(leg.tms_leg_id), data.mode_codes) for leg in snapshot.legs),
         responsibles=existing.responsibles if existing else (),
         unit_periods=_unit_periods(data, snapshot),
+        tms_trailer_id=snapshot.tms_trailer_id,
+        trailer_plate=snapshot.trailer_plate,
     )
 
 

@@ -4,8 +4,14 @@ from alert_hub.adapters.pft.contract import PftContract
 from alert_hub.adapters.pft.telemetry_parser import JsonSchemaTelemetryParser
 from alert_hub.adapters.tms.contract import TmsContract
 from alert_hub.adapters.tms.event_parser import JsonSchemaTripEventParser
+from alert_hub.application.use_cases.apply_rule_decision import ApplyRuleDecision
+from alert_hub.application.use_cases.evaluate_rules import EvaluateRules
+from alert_hub.application.use_cases.open_alert import OpenAlert
 from alert_hub.application.use_cases.process_telemetry import ProcessTelemetry, ProcessTelemetryDependencies
 from alert_hub.application.use_cases.process_trip_event import ProcessTripEvent, ProcessTripEventDependencies
+from alert_hub.application.use_cases.record_alert_event import RecordAlertEvent
+from alert_hub.application.use_cases.reevaluate_trip import ReevaluateTrip
+from alert_hub.domain.rules.catalog import default_rules
 from alert_hub.workers.rules_wiring import RulesServices, build_rules_services
 from helpers.contracts import CONTRACTS_DIR
 from helpers.ingestion_fakes import FixedClock, FixedParameters, InMemoryIngestion
@@ -49,3 +55,10 @@ def process_trip_event(store: InMemoryIngestion) -> ProcessTripEvent:
             reject=services.reject,
         )
     )
+
+
+def reevaluate(store: InMemoryIngestion) -> ReevaluateTrip:
+    """Повторный прогон правил рейса (AGENTS 4, п. 20) отдельно от событий TMS."""
+    clock = FixedClock()
+    decision = ApplyRuleDecision(OpenAlert(clock), RecordAlertEvent(clock))
+    return ReevaluateTrip(EvaluateRules(default_rules(), decision, FixedRulesParameters()))

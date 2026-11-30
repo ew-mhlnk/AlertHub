@@ -1,5 +1,6 @@
 """Порты рейсов и трекеров (ТЗ 5.6, 5.7, 6.1; AGENTS 4, пп. 4, 8)."""
 
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Protocol
 
@@ -36,6 +37,10 @@ class TripRepository(Protocol):
 
     async def save_leg_progress(self, progress: LegProgress) -> None:
         """Сохраняет въезд в зону выгрузки или завершение задания (AGENTS 4, п. 8)."""
+        ...
+
+    async def list_waiting_for_unit(self, limit: int) -> Sequence[Trip]:
+        """Открытые рейсы с известным прицепом, у которых сейчас нет трекера PFT (старые по плану — первыми)."""
         ...
 
 

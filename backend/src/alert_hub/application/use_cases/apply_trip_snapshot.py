@@ -4,6 +4,7 @@ import structlog
 
 from alert_hub.application.ports.rules_store import RulesParametersSource
 from alert_hub.application.ports.tms import TripEventStore
+from alert_hub.application.use_cases.bind_waiting_trips import TripUnitAlerts
 from alert_hub.application.use_cases.lock_trip_units import lock_trip_units
 from alert_hub.application.use_cases.reevaluate_trip import ReevaluateTrip
 from alert_hub.domain.binding.trip_snapshot import (
@@ -21,9 +22,12 @@ logger = structlog.get_logger(__name__)
 class ApplyTripSnapshot:
     """Сохраняет снимок рейса и при необходимости заново прогоняет правила по его показаниям."""
 
-    def __init__(self, parameters: RulesParametersSource, reevaluate_trip: ReevaluateTrip) -> None:
+    def __init__(
+        self, parameters: RulesParametersSource, reevaluate_trip: ReevaluateTrip, trip_unit_alerts: TripUnitAlerts
+    ) -> None:
         self._parameters = parameters
         self._reevaluate_trip = reevaluate_trip
+        self._trip_unit_alerts = trip_unit_alerts
 
     async def execute(self, store: TripEventStore, event: TripEvent) -> None:
         """Событие старше сохранённого снимка игнорируется: порядок доставки не важен (AGENTS 4, п. 13)."""
@@ -37,12 +41,15 @@ class ApplyTripSnapshot:
             return
         unit_id = await store.units.find_by_trailer(snapshot.tms_trailer_id, snapshot.trailer_plate)
         if unit_id is None:
+            # Не ошибка: трекер найдёт BindWaitingTrips после синхронизации реестра или по расписанию.
             logger.warning("trip_trailer_without_unit", tms_trailer_id=snapshot.tms_trailer_id)
         await lock_trip_units(store.units, existing, unit_id)
         mode_codes = (await self._parameters.load()).reefer_mode_codes
         trip = build_trip(TripSnapshotInput(event, existing, unit_id, mode_codes))
         await store.trips.save_snapshot(trip)
         logger.info("trip_snapshot_saved", trip_event=event.kind.value, status=trip.status, unit_id=unit_id)
+        if unit_id is not None:
+            await self._trip_unit_alerts.resolve(store, trip)
         if _needs_rerun(existing, trip, event):
             await self._reevaluate_trip.execute(store, trip)
 

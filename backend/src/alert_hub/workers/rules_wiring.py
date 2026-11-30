@@ -7,6 +7,7 @@ from alert_hub.application.ports.ingestion_unit_of_work import IngestionUnitOfWo
 from alert_hub.application.ports.rules_store import RulesParametersSource
 from alert_hub.application.use_cases.apply_rule_decision import ApplyRuleDecision
 from alert_hub.application.use_cases.apply_trip_snapshot import ApplyTripSnapshot
+from alert_hub.application.use_cases.bind_waiting_trips import BindWaitingTrips, TripUnitAlerts
 from alert_hub.application.use_cases.cancel_order import CancelOrder
 from alert_hub.application.use_cases.evaluate_rules import EvaluateRules
 from alert_hub.application.use_cases.open_alert import OpenAlert
@@ -29,6 +30,7 @@ class RulesServices:
     report_gap: ReportUnrecoverableGap
     apply_snapshot: ApplyTripSnapshot
     cancel_order: CancelOrder
+    waiting_trips: BindWaitingTrips
 
 
 def build_rules_services(
@@ -39,10 +41,13 @@ def build_rules_services(
     journal = RecordAlertEvent(clock)
     evaluate_rules = EvaluateRules(default_rules(), ApplyRuleDecision(opener, journal), parameters)
     technical_alerts = RaiseTechnicalAlert(opener, journal, clock)
+    reevaluate_trip = ReevaluateTrip(evaluate_rules)
+    trip_unit_alerts = TripUnitAlerts(technical_alerts)
     return RulesServices(
         run_rules=RunRulesForMessage(evaluate_rules, TrackLegProgress()),
         reject=RejectMessage(unit_of_work, technical_alerts),
         report_gap=ReportUnrecoverableGap(unit_of_work, technical_alerts),
-        apply_snapshot=ApplyTripSnapshot(parameters, ReevaluateTrip(evaluate_rules)),
+        apply_snapshot=ApplyTripSnapshot(parameters, reevaluate_trip, trip_unit_alerts),
         cancel_order=CancelOrder(journal),
+        waiting_trips=BindWaitingTrips(unit_of_work, reevaluate_trip, trip_unit_alerts),
     )

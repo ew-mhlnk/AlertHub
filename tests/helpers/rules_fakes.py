@@ -11,6 +11,7 @@ from alert_hub.domain.alerts.alert_type import AlertType
 from alert_hub.domain.alerts.statuses import CLOSED_ALERT_STATUSES
 from alert_hub.domain.binding.leg_progress import LegProgress
 from alert_hub.domain.binding.trip_binding import period_at
+from alert_hub.domain.binding.unit_periods import is_waiting_for_unit
 from alert_hub.domain.journal.timeline import TimelineEntry
 from alert_hub.domain.models.alert import Alert
 from alert_hub.domain.models.enums import ReeferMode
@@ -108,6 +109,10 @@ class FakeTrips:
 
     async def save_snapshot(self, trip: Trip) -> None:
         self.store.trips[trip.tms_trip_id] = trip
+
+    async def list_waiting_for_unit(self, limit: int) -> Sequence[Trip]:
+        waiting = [trip for trip in self.store.trips.values() if is_waiting_for_unit(trip)]
+        return sorted(waiting, key=lambda trip: trip.planned_start)[:limit]
 
     async def save_leg_progress(self, progress: LegProgress) -> None:
         for tms_trip_id, trip in self.store.trips.items():

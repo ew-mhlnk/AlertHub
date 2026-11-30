@@ -103,3 +103,6 @@ class Trip:
     legs: tuple[TripLeg, ...]
     responsibles: tuple[TripResponsible, ...]
     unit_periods: tuple[TripUnitPeriod, ...]
+    tms_trailer_id: str | None = None
+    """Прицеп из снимка TMS (TPRICEP.KPRIC): по нему трекер ищется заново, если сразу не нашёлся."""
+    trailer_plate: str | None = None

@@ -28,6 +28,8 @@ check-backend: test-db
 	python3 scripts/check_code_size.py
 	cd backend && ALERTHUB_TEST_ADMIN_URL="$(TEST_ADMIN_URL)" uv run coverage run -m pytest -c pyproject.toml
 	cd backend && uv run coverage report --skip-empty
+	# NFR-10: ядро правил и алертов покрыто не меньше чем на 80 %, иначе проверка падает.
+	cd backend && uv run coverage report --skip-empty --fail-under=80 --include='src/alert_hub/domain/rules/*,src/alert_hub/domain/alerts/*'
 
 check-frontend:
 	cd frontend && npm ci && npm run check

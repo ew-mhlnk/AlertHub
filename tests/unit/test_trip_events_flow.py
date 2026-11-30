@@ -9,8 +9,8 @@ from alert_hub.domain.alerts.statuses import AlertStatus, LatePolicy
 from alert_hub.domain.models.enums import ReeferMode
 from alert_hub.domain.models.trip import LEG_CANCELLED, TRIP_CANCELLED
 from helpers.ingestion_fakes import InMemoryIngestion
-from helpers.rules_builders import TRIP_START, at
-from helpers.rules_stack import process_telemetry, process_trip_event
+from helpers.rules_builders import TRIP_START, at, leg, trip
+from helpers.rules_stack import process_telemetry, process_trip_event, reevaluate
 from helpers.telemetry_messages import envelope, temperature_values, with_field
 from helpers.trip_events import TRAILER, order_cancelled, trip_event
 
@@ -142,3 +142,20 @@ async def test_trip_closed_closes_unit_period() -> None:
     saved = store.rules.trips["T-100"]
     assert saved.status == "closed"
     assert saved.unit_periods[0].valid_to is not None
+
+
+async def test_rerun_checks_completed_leg_of_multi_leg_trip() -> None:
+    store = _store()
+    # 20 минут вне диапазона в первом задании, потом выезд из его выгрузки (at(30)) и норма во втором.
+    readings = [
+        temperature_values(envelope(seq, at(minute)), {1: 9.0 if minute < 24 else 4.0})
+        for seq, minute in enumerate(range(0, 62, 2), start=1)
+    ]
+    await _send(store, readings)
+    first = leg(sequence=1, completed_at=at(30))
+    second = leg(sequence=2, tms_leg_id="880002", tms_order_id="660002")
+    multi_leg = trip(first, second)
+    store.rules.trips[multi_leg.tms_trip_id] = multi_leg
+    await reevaluate(store).execute(store.unit_of_work(), multi_leg)
+    [alert] = store.rules.alerts
+    assert (alert.type_code, alert.criteria_snapshot.tms_leg_id) == ("FR-1", "880001")

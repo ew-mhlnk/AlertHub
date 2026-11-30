@@ -5,6 +5,7 @@
 """
 
 from dataclasses import dataclass
+from uuid import UUID
 
 import structlog
 
@@ -15,19 +16,27 @@ from alert_hub.application.use_cases.record_alert_event import AlertChange, Reco
 from alert_hub.domain.alerts.dedup import DedupValues, render_dedup_key
 from alert_hub.domain.alerts.events import AlertEvent
 from alert_hub.domain.alerts.factory import NewAlert
+from alert_hub.domain.alerts.lifecycle import can_apply
 
 logger = structlog.get_logger(__name__)
 
 TECH_DLQ = "TECH-DLQ"
 TECH_GAP = "TECH-GAP"
+TECH_TRIP_UNIT = "TECH-TRIP-UNIT"
 
 
 @dataclass(frozen=True, slots=True)
 class TechnicalIssue:
-    """Что случилось. values — значения для шаблона ключа; details — подробности для журнала."""
+    """Что случилось. values — значения для шаблона ключа; details — подробности для журнала.
+
+    trip_id — внутренний id рейса, если алерт о рейсе. record_repeat = False — проверка по расписанию:
+    пока причина та же, повторять её в журнале открытого алерта каждые несколько минут незачем.
+    """
 
     values: DedupValues
     details: tuple[tuple[str, str], ...] = ()
+    trip_id: UUID | None = None
+    record_repeat: bool = True
 
 
 class RaiseTechnicalAlert:
@@ -48,6 +57,8 @@ class RaiseTechnicalAlert:
         now = self._clock.now()
         open_alert = await store.alerts.find_open_by_dedup_key(dedup_key)
         if open_alert is not None:
+            if not issue.record_repeat:
+                return
             change = AlertChange(open_alert, AlertEvent.VIOLATION_REPEATED, now, issue.details)
             await self._journal.execute(store, change)
             return
@@ -56,6 +67,18 @@ class RaiseTechnicalAlert:
             dedup_key=dedup_key,
             triggered_at=now,
             directory_revision=await store.alert_types.revision(),
+            trip_id=issue.trip_id,
             unit_id=issue.values.unit_id,
         )
         await self._opener.execute(store, new_alert, issue.details)
+
+    async def resolve(self, store: TechnicalAlertStore, values: DedupValues, reason: str) -> None:
+        """Закрывает открытый технический алерт, когда его причина ушла (например, нашёлся трекер рейса)."""
+        alert_type = (await store.alert_types.load_active()).get(values.type_code)
+        if alert_type is None:
+            return
+        open_alert = await store.alerts.find_open_by_dedup_key(render_dedup_key(alert_type.dedup_template, values))
+        if open_alert is None or not can_apply(open_alert.status, AlertEvent.AUTO_RESOLVED):
+            return
+        change = AlertChange(open_alert, AlertEvent.AUTO_RESOLVED, self._clock.now(), (("reason", reason),))
+        await self._journal.execute(store, change)

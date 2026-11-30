@@ -3,7 +3,7 @@
 from dataclasses import dataclass, field, replace
 from uuid import UUID, uuid4
 
-from alert_hub.api.services import ApiPorts, ApiServices, MessengerSecrets, build_api_services
+from alert_hub.api.services import ApiGuards, ApiPorts, ApiServices, MessengerSecrets, build_api_services
 from alert_hub.application.ports.api_clients import ApiClient
 from alert_hub.application.ports.notification_channel import DeliveryResult, Notification
 from alert_hub.application.ports.scheduled_jobs import JobKind
@@ -19,6 +19,7 @@ from alert_hub.domain.notifications.delivery import DeliveryStatus
 from alert_hub.domain.notifications.recipient_rule import RecipientRule
 from alert_hub.domain.notifications.template import MessageTemplate, TemplatePurpose
 from alert_hub.workers.notification_wiring import NotificationParts, build_notification_handlers
+from helpers.api_guards import memory_guards
 from helpers.ingestion_fakes import NOW, FixedClock, InMemoryIngestion
 from helpers.notification_fakes import FakeTokenHasher, FixedNotificationParameters, InMemoryNotifications
 from helpers.rules_builders import alert_type as build_alert_type
@@ -71,6 +72,7 @@ class NotificationScene:
     parameters: FixedNotificationParameters = field(default_factory=FixedNotificationParameters)
     tokens: FakeTokenHasher = field(default_factory=FakeTokenHasher)
     api_clients: dict[str, ApiClient] = field(default_factory=dict)
+    guards: ApiGuards = field(default_factory=memory_guards)
     notifications: InMemoryNotifications = field(init=False)
 
     def __post_init__(self) -> None:
@@ -91,7 +93,7 @@ class NotificationScene:
         """Сценарии API; telegram и viber — секреты вебхуков (None — интеграция выключена)."""
         ports = ApiPorts(self.store.unit_of_work, ApiClientsInMemory(self.api_clients), self.tokens, FixedClock(),
                          self.store.unit_of_work)  # fmt: skip
-        return build_api_services(ports, MessengerSecrets(telegram, viber))
+        return build_api_services(ports, MessengerSecrets(telegram, viber), self.guards)
 
     def recipients(self, role: RecipientRole, *names: str, **identities: str) -> list[UUID]:
         """Сотрудники роли (каждому email name@example.test и, если задан, ID мессенджера с суффиксом имени)."""

@@ -33,6 +33,7 @@ from alert_hub.domain.models.enums import Channel
 from alert_hub.workers.notification_wiring import NotificationParts, build_notification_handlers
 from channels_mock.inbox import INBOX
 from channels_mock.smtp_server import start_smtp_server
+from helpers.api_guards import sql_guards
 from helpers.database import MigratedDatabase
 from helpers.ingestion_stack import TEST_SECURITY
 
@@ -108,7 +109,11 @@ async def _send_mail(engine: AsyncEngine, smtp_port: int, tokens: HmacTokenHashe
 def _api(engine: AsyncEngine, tokens: HmacTokenHasher) -> httpx.AsyncClient:
     unit_of_work = lambda: SqlIngestionUnitOfWork(engine, "test-api", timedelta(minutes=1))  # noqa: E731
     ports = ApiPorts(unit_of_work, SqlApiClients(engine), tokens, SystemClock(), unit_of_work)
-    app = create_app(probes=(), health_timeout_sec=1, services=build_api_services(ports, MessengerSecrets(None, None)))
+    app = create_app(
+        probes=(),
+        health_timeout_sec=1,
+        services=build_api_services(ports, MessengerSecrets(None, None), sql_guards(engine)),
+    )
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
 
 

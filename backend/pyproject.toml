@@ -5,6 +5,7 @@ description = "Alert Hub — контроль событий рейса (см. d
 requires-python = ">=3.12"
 # Только библиотеки из AGENTS.md, раздел 1, и то, что нужно на текущем этапе.
 # httpx — с этапа 1 (REST-клиент PFT); shapely, aiosmtplib, prometheus-client — на тех этапах, где появляется код на них.
+# pyjwt и cryptography — этап 7: проверка токенов OIDC консоли и AES-GCM для секретов webhooks (согласовано, AGENTS 8.1).
 dependencies = [
     "fastapi==0.115.12",
     "uvicorn[standard]==0.34.2",
@@ -18,6 +19,8 @@ dependencies = [
     "jsonschema==4.23.0",
     "httpx==0.28.1",
     "aiosmtplib==4.0.1",
+    "pyjwt==2.10.1",
+    "cryptography==44.0.3",
 ]
 
 [dependency-groups]

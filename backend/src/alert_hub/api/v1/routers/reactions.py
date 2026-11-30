@@ -5,10 +5,10 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
 
-from alert_hub.api.auth import require_scope
+from alert_hub.api.auth import require_access
 from alert_hub.api.schemas.reactions import EmployeeRefBody, ReactionRequestBody, ReactionResultBody
 from alert_hub.api.services import ApiServices
-from alert_hub.application.ports.api_clients import ApiClient
+from alert_hub.application.ports.callers import Caller
 from alert_hub.application.use_cases.react_via_api import ApiReaction, EmployeeRef
 from alert_hub.application.use_cases.record_reaction import ReactionOutcome
 from alert_hub.domain.alerts.statuses import Reaction
@@ -22,7 +22,7 @@ async def post_alert_reaction(
     alert_id: UUID,
     body: ReactionRequestBody,
     request: Request,
-    client: Annotated[ApiClient, Depends(require_scope("reactions:write"))],
+    caller: Annotated[Caller, Depends(require_access("postAlertReaction"))],
 ) -> ReactionResultBody:
     """Сотрудник должен быть получателем алерта, а его система — системой клиента (AGENTS 4, п. 21)."""
     services: ApiServices = request.app.state.services
@@ -30,7 +30,7 @@ async def post_alert_reaction(
         alert_id=alert_id,
         employee=_ref(body.employee_ref),
         reaction=Reaction(body.reaction),
-        client=client,
+        caller=caller,
         comment=body.comment,
         reassign_to=None if body.reassign_to is None else _ref(body.reassign_to),
     )

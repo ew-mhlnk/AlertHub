@@ -15,6 +15,7 @@
 * **Кэш и блокировки (`LastSeen`, `Idempotency-Key`, rate limit):** `Redis 7` + `redis.asyncio` (использовать встроенный `redis.asyncio`, не `aioredis`).
 * **HTTP-клиент (GapRecovery, Reconciler, Webhooks, Telegram/Viber/TruckOffice):** `httpx` (async).
 * **Email:** `aiosmtplib`.
+* **Вход консоли в API и секреты webhooks (этап 7):** `PyJWT` (проверка `access_token` OIDC по ключам JWKS, только RS256) + `cryptography` (RSA для подписи токенов, AES-GCM для `WebhookSubscription.secret_encrypted`). JWKS читается асинхронно через `httpx`, встроенный синхронный `PyJWKClient` не используется (раздел 3, п. 1).
 * **Логи и метрики (`NFR-7`, `NFR-8`):** `structlog` (JSON-логи с полями `alert_id`, `unit_id`, `message_id`, `trace_id`) + `prometheus-client`.
 * **Тесты (`NFR-10`, `NFR-11`):** `pytest`, `pytest-asyncio`, `httpx`, `coverage`.
 

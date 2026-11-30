@@ -24,6 +24,11 @@ x-backend-env: &backend-env
   ALERTHUB_VIBER_BOT_TOKEN: ${ALERTHUB_VIBER_BOT_TOKEN:-viber-token-local}
   ALERTHUB_TRUCKOFFICE_BASE_URL: http://channels-mock:8083/truckoffice
   ALERTHUB_TRUCKOFFICE_API_KEY: ${ALERTHUB_TRUCKOFFICE_API_KEY:-truckoffice-key-local}
+  # Этап 7: вход консоли по OIDC в API (AGENTS 1). issuer — как в токенах (адрес для браузера),
+  # ключи подписи API читает по внутреннему адресу заглушки.
+  ALERTHUB_OIDC_ISSUER: ${ALERTHUB_OIDC_ISSUER:-http://localhost:8090}
+  ALERTHUB_OIDC_AUDIENCE: ${ALERTHUB_OIDC_AUDIENCE:-alerthub-console}
+  ALERTHUB_OIDC_JWKS_URL: ${ALERTHUB_OIDC_JWKS_URL:-http://oidc-mock:8090/jwks}
 
 x-backend-build: &backend-build
   context: ./backend

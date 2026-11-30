@@ -23,6 +23,7 @@ from alert_hub.adapters.system_clock import SystemClock
 from alert_hub.api.app import create_app
 from alert_hub.api.services import ApiPorts, MessengerSecrets, build_api_services
 from alert_hub.application.use_cases.documents_assembly import DocumentsParts, build_documents_services
+from helpers.api_guards import sql_guards
 from helpers.contracts import CONTRACTS_DIR
 from helpers.database import MigratedDatabase
 from helpers.documents_bridge import Document, DocumentsBridge, running_documents_bridge
@@ -52,7 +53,7 @@ async def documents_api(test_database: MigratedDatabase, owner: asyncpg.Connecti
                            SqlDocumentsParameters(engine, 0.0), SystemClock())
         )  # fmt: skip
         ports = ApiPorts(unit_of_work, SqlApiClients(engine), TOKENS, SystemClock(), unit_of_work, documents.check)
-        services = build_api_services(ports, MessengerSecrets(None, None))
+        services = build_api_services(ports, MessengerSecrets(None, None), sql_guards(engine))
         app = create_app(probes=(), health_timeout_sec=1, services=services)
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
             yield DocumentsApi(client, {"X-Api-Key": await _client_key(owner, "checks:write")}, bridge)

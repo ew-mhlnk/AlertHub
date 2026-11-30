@@ -1,35 +1,43 @@
 """Точка входа API: uvicorn alert_hub.api.main:app. Здесь собираются реальные адаптеры."""
 
-from collections.abc import Awaitable, Callable
 from datetime import timedelta
 
+import httpx
 from fastapi import FastAPI
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from alert_hub.adapters.broker.health import BrokerProbe
 from alert_hub.adapters.cache.client import build_redis
 from alert_hub.adapters.cache.health import RedisProbe
+from alert_hub.adapters.cache.rate_limiter import RedisRequestCounter
 from alert_hub.adapters.db.api_clients import SqlApiClients
+from alert_hub.adapters.db.api_parameters import SqlApiParameters
 from alert_hub.adapters.db.documents_parameters import SqlDocumentsParameters
 from alert_hub.adapters.db.engine import build_engine
 from alert_hub.adapters.db.health import DatabaseProbe
+from alert_hub.adapters.db.idempotency_keys import SqlIdempotencyStore
 from alert_hub.adapters.db.pft_heartbeat_health import PftHeartbeatProbe
 from alert_hub.adapters.db.unit_of_work import SqlIngestionUnitOfWork
 from alert_hub.adapters.documents.tms_bridge import TmsBridgeDocuments, build_documents_client, load_documents_validator
 from alert_hub.adapters.observability.logging import configure_logging
 from alert_hub.adapters.security.hmac_tokens import HmacTokenHasher
+from alert_hub.adapters.security.jwks_cache import JwksCache
+from alert_hub.adapters.security.oidc_verifier import OidcExpectations, OidcTokenVerifier
 from alert_hub.adapters.system_clock import SystemClock
-from alert_hub.api.app import create_app
-from alert_hub.api.services import ApiPorts, ApiServices, MessengerSecrets, build_api_services
+from alert_hub.api.app import ShutdownHook, create_app
+from alert_hub.api.services import ApiGuards, ApiPorts, ApiServices, MessengerSecrets, build_api_services
 from alert_hub.application.use_cases.check_readiness import InformationalProbe
 from alert_hub.application.use_cases.check_trip_documents import CheckTripDocuments
 from alert_hub.application.use_cases.documents_assembly import DocumentsParts, build_documents_services
 from alert_hub.config import DocumentsSettings, SecuritySettings, Settings
+from alert_hub.config_api import OidcSettings
 from alert_hub.config_channels import ChannelSettings
 
 API_WORKER_ID = "api"
 API_JOB_LEASE = timedelta(minutes=10)
 """API задачи не берёт, только ставит (переназначение): аренда не используется, но порт её требует."""
+PARAMETERS_CACHE_TTL_SEC = 30.0
 
 
 def build_app() -> FastAPI:
@@ -45,17 +53,32 @@ def build_app() -> FastAPI:
         InformationalProbe(PftHeartbeatProbe(engine)),
     )
     check_trip, close_documents = _check_trip(engine, DocumentsSettings.from_environment())
+    guards, close_oidc = _guards(engine, redis, OidcSettings.from_environment())
     return create_app(
         probes=probes,
         health_timeout_sec=settings.health_timeout_sec,
-        on_shutdown=(close_documents, engine.dispose, redis.aclose),
-        services=_services(engine, check_trip),
+        on_shutdown=(close_documents, close_oidc, engine.dispose, redis.aclose),
+        services=_services(engine, check_trip, guards),
     )
 
 
-def _check_trip(
-    engine: AsyncEngine, settings: DocumentsSettings
-) -> tuple[CheckTripDocuments, Callable[[], Awaitable[None]]]:
+def _guards(engine: AsyncEngine, redis: Redis, oidc: OidcSettings | None) -> tuple[ApiGuards, ShutdownHook]:
+    # Ключи идемпотентности — в PostgreSQL, счётчики лимита — в Redis (AGENTS 4, п. 25).
+    http = httpx.AsyncClient(timeout=httpx.Timeout(3.0 if oidc is None else oidc.timeout_sec))
+    verifier = None
+    if oidc is not None:
+        expectations = OidcExpectations(oidc.issuer, oidc.audience, oidc.roles_claim)
+        verifier = OidcTokenVerifier(JwksCache(http, oidc.jwks_url), expectations)
+    guards = ApiGuards(
+        idempotency=SqlIdempotencyStore(engine),
+        request_counter=RedisRequestCounter(redis),
+        parameters=SqlApiParameters(engine, PARAMETERS_CACHE_TTL_SEC),
+        console_tokens=verifier,
+    )
+    return guards, http.aclose
+
+
+def _check_trip(engine: AsyncEngine, settings: DocumentsSettings) -> tuple[CheckTripDocuments, ShutdownHook]:
     # Синхронная проверка перед рейсом (FR-20): TmsBridge с таймаутом 3 с (AGENTS 4, п. 9).
     http = build_documents_client(settings.tms_bridge_url, settings.timeout_sec)
     parts = DocumentsParts(
@@ -67,7 +90,7 @@ def _check_trip(
     return build_documents_services(parts).check, http.aclose
 
 
-def _services(engine: AsyncEngine, check_trip: CheckTripDocuments) -> ApiServices:
+def _services(engine: AsyncEngine, check_trip: CheckTripDocuments, guards: ApiGuards) -> ApiServices:
     security = SecuritySettings.from_environment()
     channels = ChannelSettings.from_environment()
     ports = ApiPorts(
@@ -82,7 +105,7 @@ def _services(engine: AsyncEngine, check_trip: CheckTripDocuments) -> ApiService
         telegram_secret_token=None if channels.telegram is None else channels.telegram.webhook_secret,
         viber_auth_token=None if channels.viber is None else channels.viber.token,
     )
-    return build_api_services(ports, messengers)
+    return build_api_services(ports, messengers, guards)
 
 
 app = build_app()

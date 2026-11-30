@@ -1,21 +1,21 @@
 """POST /api/v1/checks/trip — синхронная проверка документов перед рейсом (FR-20, FR-21; ТЗ 7.1; AGENTS 4, п. 9).
 
 Источник документов недоступен — 503 documents_unavailable (перевод ошибки в api/errors.py) и TECH-DOCS.
-Idempotency-Key для всех POST подключается на этапе 7; повторный вызов и так не создаёт второй алерт (FR-14).
+Повтор с тем же Idempotency-Key возвращает первый ответ (api/idempotency.py); повтор без ключа тоже не создаёт
+второй алерт (FR-14).
 """
 
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
 
-from alert_hub.api.auth import require_scope
+from alert_hub.api.auth import require_access
 from alert_hub.api.schemas.checks import DocumentProblemBody, TripCheckRequestBody, TripCheckResultBody
 from alert_hub.api.services import ApiServices
-from alert_hub.application.ports.api_clients import ApiClient
+from alert_hub.application.ports.callers import Caller
 from alert_hub.application.ports.documents import DocumentsQuery
 from alert_hub.application.use_cases.check_trip_documents import DocumentCheckOutcome, DocumentCheckRequest
 from alert_hub.application.use_cases.record_document_findings import CheckTrigger
-from alert_hub.domain.journal.timeline import Actor, ActorType
 
 router = APIRouter(prefix="/api/v1", tags=["checks"])
 
@@ -24,7 +24,7 @@ router = APIRouter(prefix="/api/v1", tags=["checks"])
 async def check_trip(
     body: TripCheckRequestBody,
     request: Request,
-    client: Annotated[ApiClient, Depends(require_scope("checks:write"))],
+    caller: Annotated[Caller, Depends(require_access("checkTrip"))],
 ) -> TripCheckResultBody:
     """Возвращает список проблем; при проблемах одновременно создаётся алерт (FR-21)."""
     services: ApiServices = request.app.state.services
@@ -35,7 +35,7 @@ async def check_trip(
         trigger=CheckTrigger.API,
         tms_trip_id=body.tms_trip_id,
         planned_start=body.planned_start,
-        actor=Actor(ActorType.API_CLIENT, str(client.id)),
+        actor=caller.actor,
     )
     return _result(await services.check_trip.execute(check))
 

@@ -4,32 +4,34 @@
 на стороне приложения (строка ищется индексом, а не перебором с ранним выходом).
 """
 
-from alert_hub.application.ports.api_clients import ApiClient, ApiClientDirectory
+from alert_hub.application.ports.api_clients import ApiClientDirectory
+from alert_hub.application.ports.callers import Caller
 from alert_hub.application.ports.tokens import TokenHasher
+from alert_hub.domain.journal.timeline import Actor, ActorType
 
 
 class UnauthenticatedError(Exception):
-    """Нет ключа, ключ неизвестен или клиент выключен: ответ 401."""
+    """Нет учётных данных, они неверны или клиент выключен: ответ 401."""
 
 
 class ScopeMissingError(Exception):
-    """У клиента нет нужного scope: ответ 403."""
+    """У клиента нет нужного scope (у пользователя консоли — нужной роли): ответ 403."""
 
 
 class AuthenticateApiClient:
-    """Возвращает клиента, если ключ верный и scope есть."""
+    """Возвращает автора запроса, если ключ верный и scope есть."""
 
     def __init__(self, directory: ApiClientDirectory, tokens: TokenHasher) -> None:
         self._directory = directory
         self._tokens = tokens
 
-    async def execute(self, api_key: str | None, scope: str) -> ApiClient:
+    async def execute(self, api_key: str | None, scope: str) -> Caller:
         """Ошибки: UnauthenticatedError (401), ScopeMissingError (403)."""
         if not api_key:
-            raise UnauthenticatedError("Нужен заголовок X-Api-Key")
+            raise UnauthenticatedError("Нужен заголовок X-Api-Key или Authorization: Bearer")
         client = await self._directory.find_active_by_key_hash(self._tokens.hash(api_key))
         if client is None:
             raise UnauthenticatedError("Ключ API не принят")
         if scope not in client.scopes:
             raise ScopeMissingError(f"Нужен scope {scope}")
-        return client
+        return Caller(Actor(ActorType.API_CLIENT, str(client.id)), client.identity_system)

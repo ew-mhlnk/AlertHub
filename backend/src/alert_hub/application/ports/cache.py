@@ -20,6 +20,10 @@ class LastSeenCache(Protocol):
         """Возвращает все записи — для периодического сброса в PostgreSQL."""
         ...
 
+    async def seen(self, unit_id: str, sensor: str) -> LastSeen | None:
+        """Одна запись: свежая проверка перед открытием алерта молчания (FR-8, FR-9)."""
+        ...
+
 
 class RateLimiter(Protocol):
     """Ограничение частоты запросов клиента API (7.2)."""

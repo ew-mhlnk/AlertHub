@@ -20,7 +20,7 @@ from alert_hub.domain.models.trip import Trip
 from helpers.rules_builders import default_alert_types
 
 RULES_PARAMETERS = RulesParameters(
-    lookback=timedelta(hours=6), reefer_mode_codes={0: ReeferMode.AUTO, 1: ReeferMode.CONTINUOUS}
+    lookback=timedelta(hours=6), reefer_mode_codes={2: ReeferMode.AUTO, 3: ReeferMode.CONTINUOUS}
 )
 
 

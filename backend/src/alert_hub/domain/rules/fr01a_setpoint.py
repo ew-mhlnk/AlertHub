@@ -27,8 +27,8 @@ class SetpointRule:
             if reading.signal is not Signal.SETPOINT or reading.compartment is None or reading.numeric_value is None:
                 continue
             criteria = leg.criteria_for(reading.compartment)
-            if criteria is None or criteria.setpoint is None:
-                continue
+            if criteria is None or criteria.setpoint is None or not criteria.setpoint_set:
+                continue  # setpoint не выставлен в заказе (D-9): сравнивать не с чем
             tolerance = criteria.setpoint_tolerance
             if tolerance is None:
                 tolerance = context.settings.setpoint_tolerance

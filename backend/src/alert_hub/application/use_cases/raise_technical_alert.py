@@ -17,6 +17,7 @@ from alert_hub.domain.alerts.dedup import DedupValues, render_dedup_key
 from alert_hub.domain.alerts.events import AlertEvent
 from alert_hub.domain.alerts.factory import NewAlert
 from alert_hub.domain.alerts.lifecycle import can_apply
+from alert_hub.domain.models.alert import CriteriaSnapshot
 
 logger = structlog.get_logger(__name__)
 
@@ -69,6 +70,8 @@ class RaiseTechnicalAlert:
             directory_revision=await store.alert_types.revision(),
             trip_id=issue.trip_id,
             unit_id=issue.values.unit_id,
+            # Номер рейса TMS — в текст уведомления ({tms_trip_id}): менеджеру нужно знать, какой заказ править.
+            criteria_snapshot=CriteriaSnapshot(tms_trip_id=issue.values.trip_id),
         )
         await self._opener.execute(store, new_alert, issue.details)
 

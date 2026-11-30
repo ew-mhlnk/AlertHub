@@ -23,7 +23,7 @@ from alert_hub.application.use_cases.record_alert_event import RecordAlertEvent
 from alert_hub.application.use_cases.record_delivery import DeliveryRecorders, RecordDelivery
 from alert_hub.application.use_cases.run_due_jobs import JobHandler, handler_key
 from alert_hub.application.use_cases.run_escalation_job import RunEscalationJob
-from alert_hub.application.use_cases.send_digest import RetryDigest, SendDigest
+from alert_hub.application.use_cases.send_digest import FinishDigest, RetryDigest, SendDigest
 from alert_hub.application.use_cases.send_notification import SendNotification
 from alert_hub.domain.models.enums import Channel
 
@@ -52,10 +52,11 @@ def build_notification_handlers(parts: NotificationParts) -> Mapping[str, JobHan
     links = ReactionLinkIssuer(parts.tokens, parts.clock, parts.reaction_url_base)
     dependencies = PreparationDependencies(parts.unit_of_work, parts.channels, parts.parameters, links, parts.clock)
     retry_digest = RetryDigest(parts.unit_of_work, parts.parameters, parts.clock)
+    finish_digest = FinishDigest(parts.unit_of_work, parts.parameters, record, parts.clock)
     return {
         handler_key(JobKind.SEND_NOTIFICATION): SendNotification(PrepareNotification(dependencies), record),
         handler_key(JobKind.SEND_NOTIFICATION, DIGEST_SCOPE): SendDigest(
-            PrepareDigest(dependencies), record, retry_digest
+            PrepareDigest(dependencies), retry_digest, finish_digest
         ),
     }
 

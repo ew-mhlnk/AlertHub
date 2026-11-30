@@ -59,7 +59,7 @@ def build_liveness_services(parts: LivenessParts) -> LivenessServices:
     journal = RecordAlertEvent(clock)
     opener = OpenAlert(clock, AssignRecipients(clock), journal)
     link_alert = PftLinkAlert(RaiseTechnicalAlert(opener, journal, clock), journal)
-    actions = SilenceActions(OpenSilenceAlert(opener, clock), RaiseSilenceLevel(clock), journal)
+    actions = SilenceActions(OpenSilenceAlert(opener, clock, parts.last_seen_cache), RaiseSilenceLevel(clock), journal)
     heartbeat = RecordPftHeartbeatDependencies(
         parts.unit_of_work, parts.heartbeat_parser, parts.parameters, clock, link_alert, parts.reject
     )

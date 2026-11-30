@@ -10,7 +10,7 @@
 * **Язык:** Python 3.12+ (строгая типизация, `mypy` / `pyright`, `ruff`).
 * **API-слой:** `FastAPI` + `Pydantic v2` + `jsonschema` (строгая валидация контракта PFT по `5.2` и OpenAPI по `7.1`).
 * **База данных:** `PostgreSQL 16` + `SQLAlchemy 2.0 (async)` + `asyncpg` + `Alembic` (миграции).
-* **Геометрия / геозоны (`FR-2`):** `shapely` (или `PostGIS` в PostgreSQL).
+* **Геометрия / геозоны (`FR-2`):** `shapely` в Python, без `PostGIS` в БД. Геозона в TMS — точка с радиусом (`TPOINTS`: `LAT`, `LON`, `RADIUS`, раздел 5.6); адаптер TMS переводит её в полигон (`Geofence.area`, раздел 6.1) и сохраняет исходные центр и радиус. Домен проверяет попадание точки в геозону одним геодезическим методом (с учётом проекции координат, а не по «плоским» градусам).
 * **Брокер сообщений:** `RabbitMQ` + `aio-pika` (`publisher confirms`, persistent messages, ручной `ack/nack`, DLQ).
 * **Кэш и блокировки (`LastSeen`, `Idempotency-Key`, rate limit):** `Redis 7` + `redis.asyncio` (использовать встроенный `redis.asyncio`, не `aioredis`).
 * **HTTP-клиент (GapRecovery, Reconciler, Webhooks, Telegram/Viber/TruckOffice):** `httpx` (async).
@@ -23,12 +23,8 @@
 * **Заглушки для локальной разработки и CI:** лёгкие Python-сервисы `pft-mock`, `tms-mock`, `channels-mock` в Docker Compose (без поднятия Oracle 19 в локальном Compose).
 * **Инфраструктура (Docker Compose):** `postgres`, `rabbitmq` (с management UI), `redis`, `alert-hub-api`, `alert-hub-workers`, заглушки.
 
-### Frontend (`frontend/`, опционально поверх API)
-* **Стек:** `React` + `TypeScript` + `Vite`.
-* **Назначение:**
-  1. Веб-страница обработки подписанных одноразовых ссылок реакций из Email/Viber (`FR-33`, `FR-34`).
-  2. Консоль администрирования справочников (`GET/PUT /directories/{name}`), просмотра алертов, `AlertTimeline` и подписок webhooks.
-* **Жёсткое ограничение:** React-приложение является строго внешним клиентом к `/api/v1/*`. Запрещено создавать закрытые эндпоинты под фронт или обращаться к БД/брокеру напрямую.
+### Пользовательский интерфейс
+* Собственного фронтенда у Alert Hub нет (ТЗ, 10.1): только API. Пользовательский интерфейс — в TMS и TruckOffice.
 
 ---
 
@@ -53,10 +49,12 @@ alert-hub/
 ¦       ¦   +-- rules/               # Интерфейс Rule + реализации FR-1..FR-10
 ¦       ¦   +-- binding/             # Связывание показания с рейсом по unit_id и recorded_at
 ¦       ¦   +-- alerts/              # Машины состояний Alert и AlertAssignment, политики закрытия
-¦       ¦   L-- liveness/            # Логика контроля молчания
+¦       ¦   +-- liveness/            # Логика контроля молчания
+¦       ¦   +-- identity/            # Карточка сотрудника, ExternalIdentity, поиск по employee_ref (5.9)
+¦       ¦   L-- journal/             # Append-only журнал событий алерта (AlertTimeline, 6.2)
 ¦       +-- application/             # Use cases, оркестрация и порты (Protocol / ABC)
 ¦       ¦   +-- ports/               # Интерфейсы репозиториев, брокера, каналов, кэша, планировщика
-¦       ¦   L-- services/            # Ingestion, GapRecovery, Reconciler, Escalation, Notifications
+¦       ¦   L-- use_cases/           # 1 сценарий = 1 файл: Ingestion, GapRecovery, Reconciler, Escalation, Notifications
 ¦       +-- adapters/                # Реализации портов
 ¦       ¦   +-- db/                  # SQLAlchemy ORM, репозитории, DB-таймеры эскалаций
 ¦       ¦   +-- broker/              # RabbitMQ consumers/publishers, DLQ
@@ -68,11 +66,27 @@ alert-hub/
 ¦       L-- workers/                 # Точки входа воркеров (consumers, reconciler, scheduler, notifier)
 +-- tms_bridge/                      # Отдельный сервис-адаптер для Oracle 19 (5.10)
 +-- mocks/                           # pft-mock, tms-mock, channels-mock для Docker Compose и тестов
-+-- frontend/                        # React + TS + Vite (клиент к /api/v1)
 L-- tests/
     +-- unit/                        # Тесты domain/rules и domain/alerts (покрытие >= 80%, NFR-10)
     L-- integration/                 # Сквозные тесты с Compose/заглушками (NFR-11)
 ```
+
+### Модули ТЗ (`3.2`) в коде
+Все 9 модулей из раздела 3.2 представлены в структуре явно:
+
+| Модуль ТЗ | Где в коде |
+| --- | --- |
+| Api v1 | `api/` |
+| Ingestion | `application/use_cases/` (приём, SequenceTracker, GapRecovery, Reconciler) + `adapters/broker/`, `adapters/pft/` |
+| Binding | `domain/binding/` |
+| Rules | `domain/rules/` |
+| Liveness | `domain/liveness/` |
+| Alerts | `domain/alerts/` + `application/use_cases/` (эскалация) |
+| Identity | `domain/identity/` |
+| Journal | `domain/journal/` |
+| Notifications | `application/use_cases/` (получатели, повторы, резервный канал) + `adapters/channels/` |
+
+Подробная карта терминов — `docs/GLOSSARY_MAP.md`.
 
 ### Принцип расширения (`3.3`)
 Новое правило (`Rule`), новый канал доставки (`NotificationChannel`) или новый источник добавляются **одним новым классом**, реализующим соответствующий `Protocol`/`ABC`, и записью в справочнике — без изменения существующих модулей.
@@ -90,7 +104,7 @@ L-- tests/
 7. **Не менять `Alert.status` напрямую (`4.6`, `10.3`).** Статус алерта всегда вычисляется из статусов `AlertAssignment`, `closing_policy` (`all_required | any`) и условий авто-закрытия.
 8. **Не хранить секреты и токены в открытом виде (`6.2`, `10.3`, `NFR-9`).** `ApiClient.key_hash`, `WebhookSubscription.secret_hash`, `ReactionLink.token_hash` хранятся только в виде хэшей (SHA-256 / HMAC). Все секреты — только через переменные окружения.
 9. **Все даты строго в UTC (`NFR-6`).** Перевод в локальное время выполняется только при рендеринге текста уведомления.
-10. **Никакого dual-write без гарантии доставки внутри Alert Hub.** При создании алерта в БД намерение отправить уведомление/вебхук фиксируется в той же транзакции БД (или гарантированно подхватывается воркером), чтобы сбой брокера после коммита не приводил к потере уведомления.
+10. **Без отдельной outbox-таблицы (ТЗ: глоссарий, 5.1).** Надёжность строится так, как требует ТЗ: на входе — publisher confirms + `seq` + `GapRecovery`/`Reconciler`; входящее сообщение подтверждается (`ack`) только после коммита в БД (`NFR-1`); каждая попытка отправки уведомления и вебхука фиксируется в существующей таблице `Delivery` (`6.1`, `FR-52`).
 
 ---
 
@@ -98,8 +112,20 @@ L-- tests/
 
 Чтобы избежать расхождений между разделами ТЗ, в коде и миграциях действуют следующие уточнения:
 
-1. **Дедупликация алертов по камерам (`FR-14`, `FR-17`):**
-   * В модель `Alert` добавляются поля `compartment: int | None` и `dedup_key: str` (например, `"{type_code}:{trip_id}:{compartment or '-'}"`).
+1. **Дедупликация алертов (`FR-14`, `FR-17`):**
+   * В модель `Alert` добавляются поля `compartment: int | None`, `sensor: str | None` и `dedup_key: str`.
+   * Шаблон ключа задаётся по типу алерта в справочнике `AlertType` (поле `dedup_template`), а не в коде (`FR-11`). Значения по умолчанию:
+
+     | Типы | Шаблон `dedup_key` |
+     | --- | --- |
+     | `FR-1`, `FR-1a`, `FR-1b`, `FR-1c` | `{type_code}:trip:{trip_id}:c{compartment}` (для `FR-1b` — `c-`, режим один на установку) |
+     | `FR-2`, `FR-3`, `FR-4` | `{type_code}:trip:{trip_id}`; вне рейса — `{type_code}:unit:{unit_id}` |
+     | `FR-5`, `FR-6` | `{type_code}:trip:{trip_id}` (список проблемных документов — в `AlertTimeline`) |
+     | `FR-7` | `FR-7:pft` (один алерт на интеграцию) |
+     | `FR-8`, `FR-10` | `{type_code}:unit:{unit_id}` |
+     | `FR-9` | `FR-9:unit:{unit_id}:s:{sensor}` |
+     | технический алерт по сотруднику (`5.9`) | `{type_code}:employee:{employee_ref}` |
+
    * В БД создаётся частичный уникальный индекс `UNIQUE (dedup_key) WHERE status NOT IN ('resolved', 'auto_resolved')`.
 2. **Nullable `Alert.unit_id`:**
    * `Alert.unit_id` (как и `Alert.trip_id`) является `nullable`, так как для системных алертов (`FR-7` — нет связи с PFT, `5.9` — дубль/отсутствие `TABN` сотрудника) конкретного трекера нет.
@@ -115,7 +141,14 @@ L-- tests/
    * `reassigned` переводит текущее назначение в `reassigned` (терминальный статус) и создаёт новое `AlertAssignment` для указанного сотрудника с новым отсчётом SLA (`FR-35`) и тем же флагом `required`.
 6. **Порядок данных при `GapRecovery` и опоздавших данных (`FR-12`, `FR-13`, `5.3`):**
    * Правила с длительностью и гистерезисом (`FR-1`, `FR-1a`) оценивают состояние по упорядоченному по `recorded_at` окну недавних показаний, чтобы дозагруженные через REST сообщения `seq 103–104` корректно учитывались даже после прихода `seq 105`.
-   * При срабатывании правила на исторических данных, когда нарушение уже в прошлом (`FR-13`), создаётся алерт с `late = True` без запуска активной эскалации по просроченному инциденту (либо по отдельной политике уведомления из справочника).
+   * При срабатывании правила на исторических данных, когда нарушение уже в прошлом (`FR-13`), создаётся алерт с `late = True`; дальнейшее поведение определяет `AlertType.late_policy` (пункт 7). Если данные опоздали, но нарушение продолжается, это обычный активный алерт.
+7. **Политика для опоздавших алертов (`FR-13`, `FR-11`):**
+   * В справочник `AlertType` добавляется поле `late_policy` с тремя значениями:
+     * `escalate_normally` — обычный маршрут по `RecipientRule`, SLA и эскалация.
+     * `notify_without_escalation` — алерт с `late = True`, уведомление ответственным без пошаговой SLA-эскалации; закрывается вручную после разбора.
+     * `auto_resolve_with_report` — алерт сразу `auto_resolved` с `late = True`, запись в `AlertTimeline` и тихое уведомление на email, как в `FR-44`.
+   * По умолчанию для всех типов — `escalate_normally`, чтобы не выдумывать поведение поверх ТЗ. Переключение — правкой справочника через `PUT /directories/alert_types`, без изменения кода. Рекомендации по типам вынесены в открытые вопросы ТЗ (`docs/spec.md`, 10.2).
+   * В коде запрещены ветки вида `if type_code == "FR-2"`: поведение берётся только из `late_policy`.
 
 ---
 
@@ -125,12 +158,12 @@ L-- tests/
 
 * **Этап 0. Каркас и контракты:** структура модулей, интерфейсы портов, `contracts/pft-telemetry.schema.json`, `contracts/openapi.yaml`, миграции Alembic, `docker-compose.yml` + `GET /health`.
 * **Этап 1. Приём данных PFT:** consumer `pft.telemetry`, валидация, DLQ, дедупликация по `message_id`, `SequenceTracker`, `GapRecovery`, `Reconciler`, обновление `LastSeen`. *Приёмка: 1000 сообщений с 20 пропусками и 10 дублями — все 1000 обработаны ровно 1 раз.*
-* **Этап 2. Правила и алерты:** `Binding`, правила `FR-1..FR-4` (вкл. `FR-1a..1c`), гистерезис, `FR-12..FR-17`, машины состояний, `AlertTimeline`, авто-закрытие. *Приёмка: покрытие `domain/rules` и `domain/alerts` >= 80% (`NFR-10`).*
+* **Этап 2. Правила и алерты:** `Binding`, правила `FR-1..FR-4` (вкл. `FR-1a..1c`), гистерезис, `FR-12`, `FR-13`, `FR-14`, `FR-17`, машины состояний, `AlertTimeline`, авто-закрытие. *Приёмка: покрытие `domain/rules` и `domain/alerts` >= 80% (`NFR-10`).*
 * **Этап 3. Уведомления и реакции:** матрица получателей (`FR-30`), каналы Mail/Telegram/Viber/TruckOffice, повторы и резервный канал (`FR-51`), `Delivery`, подписанные одноразовые ссылки (`FR-33`, `FR-34`), `all_required / any`.
 * **Этап 4. Эскалация:** `EscalationScheduler` в Postgres (`NFR-4`, `NFR-5`), `help_requested`, отмена эскалаций при авто-закрытии (`FR-44`). *Приёмка: рестарт сервиса на 14-й минуте не ломает эскалацию на 15-й.*
 * **Этап 5. Контроль молчания:** `pft.heartbeat` (`FR-7`), подавление каскада (`FR-15`), `FR-8..FR-10`, пороги в рейсе / вне рейса, `maintenance_mode` (`FR-16`).
 * **Этап 6. Документы рейса:** адаптер документов, `POST /api/v1/checks/trip`, асинхронная проверка `trip.closed` (`FR-20..FR-22`), `FR-5`, `FR-6`.
-* **Этап 7. Публичный API, Webhooks и UI:** все эндпоинты `7.1`, `ApiClient` + scopes, `Idempotency-Key`, rate limit, HMAC webhooks с повторами, метрики Prometheus, (опционально) React-консоль поверх `/api/v1`.
+* **Этап 7. Публичный API и Webhooks:** все эндпоинты `7.1`, `ApiClient` + scopes, `Idempotency-Key`, rate limit, HMAC webhooks с повторами, метрики Prometheus.
 
 ---
 
@@ -184,7 +217,7 @@ L-- tests/
   2. Какие интерфейсы, схемы БД или контракты затронуты.
   3. Какие крайние случаи (edge cases) будут покрыты тестами.
 * Агент **ждёт подтверждения** от владельца проекта и только потом пишет код.
-* Запрещено добавлять новые сторонние библиотеки в `pyproject.toml` или `package.json` без предварительного согласования и краткого объяснения «зачем это нужно и какие есть альтернативы».
+* Запрещено добавлять новые сторонние библиотеки в `pyproject.toml` без предварительного согласования и краткого объяснения «зачем это нужно и какие есть альтернативы».
 
 ### 8.2. Запрет на фейки, подгонку тестов и «тихие» обходы
 * **Никаких заглушек в рабочем коде:** запрещены `# TODO`, `pass`, `NotImplementedError`, захардкоженные `return True` внутри `domain/`, `application/`, `adapters/`, `api/`. Заглушки допустимы **только** в `mocks/` и `tests/`.

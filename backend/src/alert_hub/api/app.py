@@ -6,6 +6,7 @@ from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from fastapi import FastAPI
 
 from alert_hub.api.errors import install_error_handlers
+from alert_hub.api.middleware.idempotency import idempotency_middleware
 from alert_hub.api.middleware.trace_id import trace_id_middleware
 from alert_hub.api.services import ApiServices
 from alert_hub.api.v1.routers import (
@@ -44,6 +45,7 @@ def create_app(
         redoc_url=None,
     )
     app.state.check_readiness = CheckReadiness(probes=probes, timeout_sec=health_timeout_sec)
+    app.middleware("http")(idempotency_middleware)
     app.middleware("http")(trace_id_middleware)
     app.include_router(health.router)
     install_error_handlers(app)

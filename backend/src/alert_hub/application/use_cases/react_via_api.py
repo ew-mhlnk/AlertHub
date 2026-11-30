@@ -7,12 +7,11 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-from alert_hub.application.ports.api_clients import ApiClient
+from alert_hub.application.ports.callers import Caller
 from alert_hub.application.ports.notifications import NotificationStore, NotificationUnitOfWorkFactory
 from alert_hub.application.use_cases.record_reaction import ReactionCommand, ReactionOutcome, RecordReaction
 from alert_hub.domain.alerts.errors import IdentitySystemMismatchError, NotRecipientError, ReassignTargetError
 from alert_hub.domain.alerts.statuses import Reaction, ReactionSource
-from alert_hub.domain.journal.timeline import Actor, ActorType
 from alert_hub.domain.models.enums import IdentitySystem
 
 
@@ -26,12 +25,12 @@ class EmployeeRef:
 
 @dataclass(frozen=True, slots=True)
 class ApiReaction:
-    """Тело запроса реакции и клиент, который её прислал."""
+    """Тело запроса реакции и автор запроса (клиент API или оператор консоли)."""
 
     alert_id: UUID
     employee: EmployeeRef
     reaction: Reaction
-    client: ApiClient
+    caller: Caller
     comment: str | None = None
     reassign_to: EmployeeRef | None = None
 
@@ -55,7 +54,7 @@ class ReactViaApi:
                 reassign_to = await _resolve(store, request.reassign_to)
                 if reassign_to is None:
                     raise ReassignTargetError("Новый получатель не найден")
-            actor = Actor(ActorType.API_CLIENT, str(request.client.id))
+            actor = request.caller.actor
             command = ReactionCommand(request.alert_id, employee_id, request.reaction, ReactionSource.API, actor,
                                       request.comment, reassign_to)  # fmt: skip
             outcome = await self._record.execute(store, command)
@@ -64,10 +63,9 @@ class ReactViaApi:
 
 
 def _check_identity_system(request: ApiReaction) -> None:
-    allowed = request.client.identity_system
     refs = [request.employee] if request.reassign_to is None else [request.employee, request.reassign_to]
     for ref in refs:
-        if allowed is None or ref.system is not allowed:
+        if not request.caller.may_act_for(ref.system):
             raise IdentitySystemMismatchError("Клиент не может действовать от имени сотрудников этой системы")
 
 

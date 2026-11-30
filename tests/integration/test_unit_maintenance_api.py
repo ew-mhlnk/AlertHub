@@ -20,6 +20,7 @@ from alert_hub.adapters.security.hmac_tokens import HmacTokenHasher
 from alert_hub.adapters.system_clock import SystemClock
 from alert_hub.api.app import create_app
 from alert_hub.api.services import ApiPorts, MessengerSecrets, build_api_services
+from helpers.api_guards import sql_guards
 from helpers.database import MigratedDatabase
 from helpers.ingestion_stack import TEST_SECURITY
 
@@ -31,7 +32,11 @@ async def api(test_database: MigratedDatabase) -> AsyncIterator[httpx.AsyncClien
     engine: AsyncEngine = build_engine(test_database.app_url.replace("postgresql://", "postgresql+asyncpg://"))
     unit_of_work = lambda: SqlIngestionUnitOfWork(engine, "test-api", timedelta(minutes=1))  # noqa: E731
     ports = ApiPorts(unit_of_work, SqlApiClients(engine), TOKENS, SystemClock(), unit_of_work)
-    app = create_app(probes=(), health_timeout_sec=1, services=build_api_services(ports, MessengerSecrets(None, None)))
+    app = create_app(
+        probes=(),
+        health_timeout_sec=1,
+        services=build_api_services(ports, MessengerSecrets(None, None), sql_guards(engine)),
+    )
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
         yield client
     await engine.dispose()

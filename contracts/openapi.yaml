@@ -9,7 +9,11 @@ info:
     Общие правила:
     - Все даты в UTC, формат RFC 3339 с суффиксом Z (NFR-6).
     - Каждый `POST` принимает `Idempotency-Key`: повтор с тем же ключом и тем же телом возвращает первый ответ,
-      с другим телом — `422 idempotency_key_reused` (AGENTS 4, п. 25).
+      с другим телом — `422 idempotency_key_reused`, пока первый запрос ещё выполняется — `409 request_in_progress`
+      (AGENTS 4, п. 25). Ключ привязан к клиенту (или пользователю консоли) и хранится 24 часа.
+    - Лимит частоты на клиента и на пользователя консоли (справочник `parameters`, `api_rate_limit_per_minute`):
+      сверх лимита — `429 rate_limited` с заголовком `Retry-After`.
+    - Консоль передаёт `Authorization: Bearer <access_token>` корпоративного SSO; права — по ролям `x-console-roles`.
     - Ошибки в едином формате `Error` (`code`, `message`, `details`).
     - Списки — пагинация курсором (`cursor`, `limit`, ответ `next_cursor`).
     - Нужный scope клиента указан в `x-scope` операции; роли консоли — в `x-console-roles` (AGENTS 4, п. 21).
@@ -114,6 +118,7 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/Unprocessable" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
 
@@ -142,6 +147,7 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/Unprocessable" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
@@ -213,6 +219,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
 
   /api/v1/alerts/{alert_id}/timeline:
     parameters:
@@ -235,6 +242,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
 
   /api/v1/alerts/{alert_id}/reactions:
     parameters:
@@ -302,6 +310,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
 
   /api/v1/alerts/{alert_id}/assignments/{assignment_id}/resend:
     parameters:
@@ -333,6 +342,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
 
   /api/v1/reaction-links/{token}:
     parameters:
@@ -419,6 +429,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
 
   /api/v1/units/{unit_id}/maintenance:
     put:
@@ -448,6 +459,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
 
   /api/v1/webhooks/subscriptions:
     get:
@@ -467,6 +479,7 @@ paths:
               schema: { $ref: "#/components/schemas/WebhookSubscriptionPage" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
     post:
       tags: [webhooks]
       operationId: createWebhookSubscription
@@ -492,7 +505,9 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
   /api/v1/webhooks/subscriptions/{subscription_id}:
     delete:
       tags: [webhooks]
@@ -510,6 +525,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
 
   /api/v1/directories:
     get:
@@ -532,6 +548,7 @@ paths:
                     items: { $ref: "#/components/schemas/DirectoryHead" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
   /api/v1/directories/{name}:
     parameters:
       - name: name
@@ -557,6 +574,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
     put:
       tags: [directories]
       operationId: replaceDirectory
@@ -596,6 +614,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
 
   /api/v1/api-clients:
     get:
@@ -615,6 +634,7 @@ paths:
               schema: { $ref: "#/components/schemas/ApiClientPage" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
     post:
       tags: [api-clients]
       operationId: createApiClient
@@ -637,7 +657,9 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
   /api/v1/api-clients/{client_id}:
     delete:
       tags: [api-clients]
@@ -655,6 +677,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
 
   /api/v1/dlq/messages:
     get:
@@ -677,6 +700,7 @@ paths:
               schema: { $ref: "#/components/schemas/DlqPage" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
   /api/v1/dlq/messages/{dlq_message_id}/replay:
     parameters:
       - $ref: "#/components/parameters/DlqMessageId"
@@ -703,6 +727,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
   /api/v1/dlq/messages/{dlq_message_id}/discard:
     parameters:
       - $ref: "#/components/parameters/DlqMessageId"
@@ -729,6 +754,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
 
   /api/v1/integrations/telegram/updates:
     post:

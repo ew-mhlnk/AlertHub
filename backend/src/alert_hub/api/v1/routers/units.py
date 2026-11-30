@@ -4,12 +4,11 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Request
 
-from alert_hub.api.auth import require_scope
+from alert_hub.api.auth import require_access
 from alert_hub.api.schemas.units import MaintenanceRequestBody, UnitMaintenanceBody
 from alert_hub.api.services import ApiServices
-from alert_hub.application.ports.api_clients import ApiClient
+from alert_hub.application.ports.callers import Caller
 from alert_hub.application.use_cases.set_unit_maintenance import MaintenanceChange
-from alert_hub.domain.journal.timeline import Actor, ActorType
 from alert_hub.domain.liveness.maintenance import MaintenanceRequest
 
 router = APIRouter(prefix="/api/v1", tags=["units"])
@@ -22,12 +21,10 @@ async def set_unit_maintenance(
     unit_id: UnitIdPath,
     body: MaintenanceRequestBody,
     request: Request,
-    client: Annotated[ApiClient, Depends(require_scope("units:manage"))],
+    caller: Annotated[Caller, Depends(require_access("setUnitMaintenance"))],
 ) -> UnitMaintenanceBody:
     """В режиме обслуживания трекер не контролируется по FR-8, FR-9. Каждое изменение — в AuditLog."""
     services: ApiServices = request.app.state.services
     maintenance = MaintenanceRequest(unit_id, body.enabled, body.reason, body.until)
-    state = await services.set_maintenance.execute(
-        MaintenanceChange(maintenance, Actor(ActorType.API_CLIENT, str(client.id)))
-    )
+    state = await services.set_maintenance.execute(MaintenanceChange(maintenance, caller.actor))
     return UnitMaintenanceBody(unit_id=state.unit_id, maintenance_mode=state.enabled, maintenance_until=state.until)

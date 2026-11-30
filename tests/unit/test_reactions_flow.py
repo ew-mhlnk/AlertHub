@@ -8,6 +8,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from alert_hub.application.ports.callers import Caller
 from alert_hub.application.use_cases.close_alert_manually import ManualClose
 from alert_hub.application.use_cases.react_via_api import ApiReaction, EmployeeRef
 from alert_hub.application.use_cases.react_via_link import LinkReaction
@@ -131,11 +132,10 @@ async def test_messenger_button_accepted_only_from_recipient() -> None:
 
 
 def _api_reaction(scene: NotificationScene, alert_id: UUID, external_id: str, **changes: object) -> ApiReaction:
-    scene.api_client("bot", "reactions:write", system=IdentitySystem.TELEGRAM)
-    [client] = scene.api_clients.values()
+    caller = Caller(Actor(ActorType.API_CLIENT, "bot"), IdentitySystem.TELEGRAM)
     reaction = changes.pop("reaction", Reaction.ACKNOWLEDGED)
     ref = EmployeeRef(IdentitySystem.TELEGRAM, external_id)
-    return ApiReaction(alert_id, ref, reaction, client, **changes)  # type: ignore[arg-type]
+    return ApiReaction(alert_id, ref, reaction, caller, **changes)  # type: ignore[arg-type]
 
 
 async def test_api_reaction_and_its_checks() -> None:
@@ -147,7 +147,7 @@ async def test_api_reaction_and_its_checks() -> None:
     foreign = _api_reaction(scene, alert.id, "tg-anna")
     with pytest.raises(IdentitySystemMismatchError):
         await react.execute(ApiReaction(alert.id, EmployeeRef(IdentitySystem.VIBER, "v"), Reaction.ACKNOWLEDGED,
-                                        foreign.client))  # fmt: skip
+                                        foreign.caller))  # fmt: skip
     with pytest.raises(AlertNotFoundError):
         await react.execute(_api_reaction(scene, uuid4(), "tg-anna"))
     outcome = await react.execute(foreign)

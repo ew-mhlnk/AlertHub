@@ -4,13 +4,20 @@ from dataclasses import dataclass
 
 from alert_hub.application.ports.api_clients import ApiClientDirectory
 from alert_hub.application.ports.clock import Clock
+from alert_hub.application.ports.console_tokens import ConsoleTokenVerifier
+from alert_hub.application.ports.idempotency import IdempotencyStore
 from alert_hub.application.ports.liveness import MaintenanceUnitOfWorkFactory
 from alert_hub.application.ports.notifications import NotificationUnitOfWorkFactory
+from alert_hub.application.ports.rate_limit import ApiParametersSource, RequestCounter
 from alert_hub.application.ports.tokens import TokenHasher
 from alert_hub.application.use_cases.authenticate_api_client import AuthenticateApiClient
+from alert_hub.application.use_cases.authenticate_console_user import AuthenticateConsoleUser
+from alert_hub.application.use_cases.begin_idempotent_request import BeginIdempotentRequest
 from alert_hub.application.use_cases.check_trip_documents import CheckTripDocuments
 from alert_hub.application.use_cases.close_alert_manually import CloseAlertManually
+from alert_hub.application.use_cases.enforce_rate_limit import EnforceRateLimit
 from alert_hub.application.use_cases.escalation_assembly import build_escalate_assignment
+from alert_hub.application.use_cases.finish_idempotent_request import FinishIdempotentRequest
 from alert_hub.application.use_cases.react_via_api import ReactViaApi
 from alert_hub.application.use_cases.react_via_link import ReactViaLink
 from alert_hub.application.use_cases.react_via_messenger import ReactViaMessenger
@@ -42,10 +49,27 @@ class ApiPorts:
 
 
 @dataclass(frozen=True, slots=True)
+class ApiGuards:
+    """Порты общих механизмов API (этап 7): идемпотентность, лимит частоты, вход консоли.
+
+    console_tokens = None — вход консоли по OIDC не настроен, работают только ключи API.
+    """
+
+    idempotency: IdempotencyStore
+    request_counter: RequestCounter
+    parameters: ApiParametersSource
+    console_tokens: ConsoleTokenVerifier | None
+
+
+@dataclass(frozen=True, slots=True)
 class ApiServices:
     """Готовые сценарии для роутеров."""
 
     authenticate: AuthenticateApiClient
+    authenticate_console: AuthenticateConsoleUser
+    rate_limit: EnforceRateLimit
+    begin_idempotent: BeginIdempotentRequest
+    finish_idempotent: FinishIdempotentRequest
     react_via_api: ReactViaApi
     show_link: ShowReactionLink
     react_via_link: ReactViaLink
@@ -56,12 +80,16 @@ class ApiServices:
     check_trip: CheckTripDocuments | None = None
 
 
-def build_api_services(ports: ApiPorts, messengers: MessengerSecrets) -> ApiServices:
+def build_api_services(ports: ApiPorts, messengers: MessengerSecrets, guards: ApiGuards) -> ApiServices:
     """Реакция из любого источника применяется одним общим сценарием RecordReaction (FR-31…FR-35)."""
     journal = RecordAlertEvent(ports.clock)
     record = RecordReaction(journal, build_escalate_assignment(journal, ports.clock), ports.clock)
     return ApiServices(
         authenticate=AuthenticateApiClient(ports.api_clients, ports.tokens),
+        authenticate_console=AuthenticateConsoleUser(guards.console_tokens),
+        rate_limit=EnforceRateLimit(guards.request_counter, guards.parameters),
+        begin_idempotent=BeginIdempotentRequest(guards.idempotency, ports.clock),
+        finish_idempotent=FinishIdempotentRequest(guards.idempotency),
         react_via_api=ReactViaApi(ports.unit_of_work, record),
         show_link=ShowReactionLink(ports.unit_of_work, ports.tokens, ports.clock),
         react_via_link=ReactViaLink(ports.unit_of_work, ports.tokens, record, ports.clock),

@@ -7,12 +7,19 @@ from collections.abc import Awaitable, Callable
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 from alert_hub.adapters.observability.trace import current_trace_id
+from alert_hub.api.idempotency import InvalidIdempotencyKeyError
 from alert_hub.application.ports.alerts import AlertConcurrencyError
 from alert_hub.application.ports.documents import DocumentsUnavailableError
 from alert_hub.application.use_cases.authenticate_api_client import ScopeMissingError, UnauthenticatedError
+from alert_hub.application.use_cases.begin_idempotent_request import (
+    IdempotencyKeyReusedError,
+    IdempotentReplay,
+    RequestInProgressError,
+)
+from alert_hub.application.use_cases.enforce_rate_limit import RateLimitedError
 from alert_hub.domain.alerts.errors import (
     AlertAlreadyClosedError,
     AlertNotFoundError,
@@ -32,12 +39,15 @@ ERRORS: dict[type[Exception], tuple[int, str]] = {
     AlertNotFoundError: (404, "not_found"),
     UnknownUnitError: (404, "not_found"),
     InvalidMaintenanceError: (400, "invalid_request"),
+    InvalidIdempotencyKeyError: (400, "invalid_request"),
     AlertAlreadyClosedError: (409, "alert_closed"),
     InvalidReactionTransitionError: (409, "invalid_reaction_transition"),
     AlertConcurrencyError: (409, "concurrent_update"),
+    RequestInProgressError: (409, "request_in_progress"),
     ReactionLinkGoneError: (410, "link_gone"),
     DocumentsUnavailableError: (503, "documents_unavailable"),
     ReassignTargetError: (422, "reassign_target_invalid"),
+    IdempotencyKeyReusedError: (422, "idempotency_key_reused"),
 }
 """Исключение → HTTP-код и машиночитаемый code."""
 
@@ -47,7 +57,7 @@ def error_response(status_code: int, code: str, message: str, details: object | 
     body: dict[str, object] = {"code": code, "message": message, "trace_id": current_trace_id()}
     if details is not None:
         body["details"] = details
-    headers = {"WWW-Authenticate": "ApiKey"} if status_code == 401 else None
+    headers = {"WWW-Authenticate": "ApiKey, Bearer"} if status_code == 401 else None
     return JSONResponse(status_code=status_code, content=body, headers=headers)
 
 
@@ -56,6 +66,8 @@ def install_error_handlers(app: FastAPI) -> None:
     for error_type, (status_code, code) in ERRORS.items():
         app.add_exception_handler(error_type, _handler(status_code, code))
     app.add_exception_handler(RequestValidationError, _validation_error)
+    app.add_exception_handler(RateLimitedError, _rate_limited)
+    app.add_exception_handler(IdempotentReplay, _replay)
 
 
 def _handler(status_code: int, code: str) -> Callable[[Request, Exception], Awaitable[JSONResponse]]:
@@ -70,3 +82,22 @@ async def _validation_error(_request: Request, error: Exception) -> JSONResponse
     problems = error.errors() if isinstance(error, RequestValidationError) else []
     details = {"fields": [{"loc": list(item.get("loc", ())), "msg": item.get("msg", "")} for item in problems]}
     return error_response(400, "invalid_request", "Запрос не прошёл проверку", details)
+
+
+async def _rate_limited(_request: Request, error: Exception) -> JSONResponse:
+    # Retry-After подсказывает клиенту, когда откроется новое окно лимита (контракт TooManyRequests).
+    retry_after = error.retry_after_sec if isinstance(error, RateLimitedError) else 1
+    response = error_response(429, "rate_limited", str(error))
+    response.headers["Retry-After"] = str(retry_after)
+    return response
+
+
+async def _replay(_request: Request, error: Exception) -> Response:
+    # Повтор с тем же Idempotency-Key: первый ответ как есть, ничего не выполняется заново (NFR-2).
+    if not isinstance(error, IdempotentReplay):
+        return error_response(500, "internal_error", "Неожиданная ошибка")
+    stored = error.response
+    headers = {"Idempotent-Replayed": "true"}
+    if stored.body is None:
+        return Response(status_code=stored.status_code, headers=headers)
+    return JSONResponse(status_code=stored.status_code, content=stored.body, headers=headers)

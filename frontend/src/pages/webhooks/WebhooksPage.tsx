@@ -1,6 +1,6 @@
 // Подписки webhooks: куда Alert Hub отправляет события алертов (ТЗ 7.2; AGENTS 4, п. 28).
 // Адрес — только https; секрет подписи HMAC показывается один раз, сразу после создания подписки.
-import { WebhookIcon } from "lucide-react";
+import { HistoryIcon, WebhookIcon } from "lucide-react";
 import { useCallback, useState } from "react";
 
 import type { AdminApi, WebhookCreated, WebhookSubscription } from "../../api/admin";
@@ -10,15 +10,18 @@ import { EmptyState, LoadMore } from "../../components/ListState";
 import { PageHeader } from "../../components/PageHeader";
 import { SecretOnce } from "../../components/SecretOnce";
 import { Badge } from "../../components/ui/badge";
+import { Button } from "../../components/ui/button";
 import { Card } from "../../components/ui/card";
 import { toast } from "../../components/ui/sonner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
 import { usePagedList } from "../../components/usePagedList";
+import { DeliveriesDialog } from "./DeliveriesDialog";
 import { NewWebhookDialog, WEBHOOK_EVENTS } from "./NewWebhookDialog";
 
 export function WebhooksPage({ api }: { api: AdminApi }) {
   const [version, setVersion] = useState(0);
   const [created, setCreated] = useState<WebhookCreated | null>(null);
+  const [opened, setOpened] = useState<WebhookSubscription | null>(null);
   const load = useCallback((cursor: string | null) => api.listWebhooks(cursor), [api, version]); // eslint-disable-line react-hooks/exhaustive-deps
   const list = usePagedList<WebhookSubscription>(load);
 
@@ -61,7 +64,7 @@ export function WebhooksPage({ api }: { api: AdminApi }) {
             {list.error}
           </p>
         )}
-        <WebhooksTable items={list.items} onRemove={(subscription) => void remove(subscription)} />
+        <WebhooksTable items={list.items} onOpen={setOpened} onRemove={(subscription) => void remove(subscription)} />
         {!list.loading && list.error === null && list.items.length === 0 && (
           <EmptyState icon={WebhookIcon} title="Подписок нет">
             Добавьте адрес, и внешняя система будет узнавать о новых алертах сразу.
@@ -69,12 +72,18 @@ export function WebhooksPage({ api }: { api: AdminApi }) {
         )}
         <LoadMore loading={list.loading} hasMore={list.hasMore} onMore={list.loadMore} />
       </Card>
+      {opened !== null && <DeliveriesDialog api={api} subscription={opened} onClose={() => setOpened(null)} />}
     </>
   );
 }
 
-function WebhooksTable(props: { items: WebhookSubscription[]; onRemove: (subscription: WebhookSubscription) => void }) {
-  const { items, onRemove } = props;
+interface TableProps {
+  items: WebhookSubscription[];
+  onOpen: (subscription: WebhookSubscription) => void;
+  onRemove: (subscription: WebhookSubscription) => void;
+}
+
+function WebhooksTable({ items, onOpen, onRemove }: TableProps) {
   if (items.length === 0) {
     return null;
   }
@@ -109,7 +118,10 @@ function WebhooksTable(props: { items: WebhookSubscription[]; onRemove: (subscri
                 {subscription.active ? "активна" : "удалена"}
               </Badge>
             </TableCell>
-            <TableCell className="text-right">
+            <TableCell className="text-right whitespace-nowrap">
+              <Button variant="ghost" size="sm" onClick={() => onOpen(subscription)}>
+                <HistoryIcon /> Отправки
+              </Button>
               {subscription.active && (
                 <ConfirmButton
                   label="Удалить"

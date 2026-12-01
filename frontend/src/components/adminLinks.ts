@@ -3,9 +3,19 @@
 import {
   BellRingIcon,
   BookOpenIcon,
+  CalendarClockIcon,
+  FileCode2Icon,
   InboxIcon,
   KeyRoundIcon,
   LayoutDashboardIcon,
+  ListChecksIcon,
+  MessageSquareTextIcon,
+  RadioTowerIcon,
+  SendIcon,
+  ShieldCheckIcon,
+  SlidersHorizontalIcon,
+  TagsIcon,
+  UsersIcon,
   WebhookIcon,
   type LucideIcon,
 } from "lucide-react";
@@ -21,33 +31,43 @@ export interface AdminLink {
   group?: string;
 }
 
-export const NAV_GROUPS = ["Для разработчиков"] as const;
+export const NAV_GROUPS = ["Уведомления", "Люди и доступ", "Система", "Для разработчиков"] as const;
+
+const SETTINGS_READERS: ConsoleRole[] = ["admin", "auditor"];
+const STAFF: ConsoleRole[] = ["admin", "auditor", "operator"];
+const link = (path: string, label: string, roles: readonly ConsoleRole[], icon: LucideIcon): AdminLink => ({
+  path,
+  label,
+  roles,
+  icon,
+});
+const inGroup = (group: (typeof NAV_GROUPS)[number], links: AdminLink[]) => links.map((item) => ({ ...item, group }));
 
 export const ADMIN_LINKS: AdminLink[] = [
-  { path: "/", label: "Обзор", roles: CONSOLE_ROLES, icon: LayoutDashboardIcon },
-  { path: "/alerts", label: "Алерты", roles: CONSOLE_ROLES, icon: BellRingIcon },
-  {
-    path: "/admin/api-clients",
-    label: "Клиенты API",
-    roles: ["admin", "auditor"],
-    icon: KeyRoundIcon,
-    group: "Для разработчиков",
-  },
-  { path: "/admin/webhooks", label: "Webhooks", roles: ["admin"], icon: WebhookIcon, group: "Для разработчиков" },
-  {
-    path: "/admin/dlq",
-    label: "Очередь ошибок",
-    roles: ["operator", "auditor"],
-    icon: InboxIcon,
-    group: "Для разработчиков",
-  },
-  {
-    path: "/admin/directories",
-    label: "Справочники (JSON)",
-    roles: ["admin", "auditor"],
-    icon: BookOpenIcon,
-    group: "Для разработчиков",
-  },
+  link("/", "Обзор", CONSOLE_ROLES, LayoutDashboardIcon),
+  link("/alerts", "Алерты", CONSOLE_ROLES, BellRingIcon),
+  ...inGroup("Уведомления", [
+    link("/settings/recipients", "Кто получает", SETTINGS_READERS, ListChecksIcon),
+    link("/settings/duty", "Дежурные", SETTINGS_READERS, CalendarClockIcon),
+    link("/settings/templates", "Шаблоны сообщений", SETTINGS_READERS, MessageSquareTextIcon),
+    link("/settings/alert-types", "Типы алертов", SETTINGS_READERS, TagsIcon),
+    link("/settings/thresholds", "Молчание трекеров", SETTINGS_READERS, RadioTowerIcon),
+  ]),
+  ...inGroup("Люди и доступ", [
+    link("/people/employees", "Сотрудники", STAFF, UsersIcon),
+    link("/people/access", "Доступ к консоли", SETTINGS_READERS, ShieldCheckIcon),
+  ]),
+  ...inGroup("Система", [
+    link("/system/channels", "Каналы", STAFF, SendIcon),
+    link("/system/service", "Настройки сервиса", SETTINGS_READERS, SlidersHorizontalIcon),
+  ]),
+  ...inGroup("Для разработчиков", [
+    link("/dev/api", "Справочник API", CONSOLE_ROLES, FileCode2Icon),
+    link("/admin/api-clients", "Клиенты API", SETTINGS_READERS, KeyRoundIcon),
+    link("/admin/webhooks", "Webhooks", ["admin"], WebhookIcon),
+    link("/admin/dlq", "Очередь ошибок", ["operator", "auditor"], InboxIcon),
+    link("/admin/directories", "Справочники (JSON)", SETTINGS_READERS, BookOpenIcon),
+  ]),
 ];
 
 /** Разделы, доступные хотя бы одной из ролей пользователя. */

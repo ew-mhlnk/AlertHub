@@ -20,6 +20,7 @@ x-backend-env: &backend-env
   ALERTHUB_TELEGRAM_API_BASE: http://channels-mock:8083/telegram
   ALERTHUB_TELEGRAM_BOT_TOKEN: ${ALERTHUB_TELEGRAM_BOT_TOKEN:-telegram-token-local}
   ALERTHUB_TELEGRAM_WEBHOOK_SECRET: ${ALERTHUB_TELEGRAM_WEBHOOK_SECRET:-telegram-secret-local}
+  ALERTHUB_TELEGRAM_BOT_USERNAME: ${ALERTHUB_TELEGRAM_BOT_USERNAME:-alerthub_local_bot}
   ALERTHUB_VIBER_API_BASE: http://channels-mock:8083/viber
   ALERTHUB_VIBER_BOT_TOKEN: ${ALERTHUB_VIBER_BOT_TOKEN:-viber-token-local}
   ALERTHUB_TRUCKOFFICE_BASE_URL: http://channels-mock:8083/truckoffice

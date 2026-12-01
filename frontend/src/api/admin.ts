@@ -2,6 +2,7 @@
 import type { components } from "./schema";
 
 import type { ApiResult } from "./alerts";
+import { createConsoleApi, type ConsoleApi } from "./console";
 import { apiRequest, asPage, query, type AccessToken, type ApiResponse } from "./http";
 
 type Schemas = components["schemas"];
@@ -23,7 +24,7 @@ export type WebhookCreated = Schemas["WebhookSubscriptionCreated"];
 export type WebhookEventType = Schemas["WebhookEventType"];
 
 /** То, что нужно страницам администрирования. Интерфейс позволяет подменять API в тестах. */
-export interface AdminApi {
+export interface AdminApi extends ConsoleApi {
   listDirectories(): Promise<ApiResponse<{ items: DirectoryHead[] }>>;
   getDirectory(name: DirectoryName): Promise<ApiResponse<Directory>>;
   replaceDirectory(name: DirectoryName, etag: string, reason: string, items: object[]): Promise<ApiResponse<Directory>>;
@@ -42,6 +43,7 @@ const PAGE_SIZE = "50";
 export function createAdminApi(accessToken: AccessToken): AdminApi {
   const id = encodeURIComponent;
   return {
+    ...createConsoleApi(accessToken),
     listDirectories: () => apiRequest(accessToken, "/api/v1/directories"),
     getDirectory: (name) => apiRequest(accessToken, `/api/v1/directories/${id(name)}`),
     replaceDirectory: (name, etag, reason, items) =>

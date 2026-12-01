@@ -1,11 +1,14 @@
 // Корень консоли: публичные страницы (ссылка реакции, возврат из SSO), вход и каркас с разделами.
 // Переходы — через history API, без библиотеки роутера.
+import { ShieldOffIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { fetchReactionLink, postLinkReaction } from "./api/client";
 import { createOidcSession, type ConsoleUser } from "./auth/session";
+import { useEffectiveUser } from "./auth/useEffectiveUser";
+import { Button } from "./components/ui/button";
 import { AppShell } from "./components/layout/AppShell";
-import { Loading } from "./components/ListState";
+import { EmptyState, Loading } from "./components/ListState";
 import { ConsolePage } from "./ConsolePage";
 import { LoginCallbackPage } from "./pages/login-callback/LoginCallbackPage";
 import { LoginScreen } from "./pages/login/LoginScreen";
@@ -19,7 +22,8 @@ const reactionLinkApi: ReactionLinkApi = {
 
 export function App() {
   const session = useMemo(() => createOidcSession(), []);
-  const [user, setUser] = useState<ConsoleUser | null | undefined>(undefined);
+  const [tokenUser, setUser] = useState<ConsoleUser | null | undefined>(undefined);
+  const user = useEffectiveUser(session, tokenUser);
   const [path, setPath] = useState(window.location.pathname);
   const navigate = useCallback((target: string) => {
     window.history.pushState(null, "", target);
@@ -51,6 +55,16 @@ export function App() {
   }
   if (user === null) {
     return <LoginScreen session={session} />;
+  }
+  if (user.roles.length === 0) {
+    return (
+      <EmptyState icon={ShieldOffIcon} title="Нет доступа к консоли">
+        <p>Вход выполнен, но роли ещё не выданы. Попросите администратора открыть доступ в разделе «Доступ к консоли».</p>
+        <Button variant="outline" className="mt-4" onClick={() => void session.signOut()}>
+          Выйти
+        </Button>
+      </EmptyState>
+    );
   }
   return (
     <AppShell path={path} user={user} session={session} onNavigate={navigate}>

@@ -22,6 +22,7 @@ from alert_hub.adapters.db.health import DatabaseProbe
 from alert_hub.adapters.db.idempotency_keys import SqlIdempotencyStore
 from alert_hub.adapters.db.pft_heartbeat_health import PftHeartbeatProbe
 from alert_hub.adapters.db.unit_of_work import SqlIngestionUnitOfWork
+from alert_hub.adapters.directories.json_schemas import JsonSchemaDirectories
 from alert_hub.adapters.documents.tms_bridge import TmsBridgeDocuments, build_documents_client, load_documents_validator
 from alert_hub.adapters.observability.logging import configure_logging
 from alert_hub.adapters.security.hmac_tokens import HmacTokenHasher
@@ -98,11 +99,13 @@ def _check_trip(engine: AsyncEngine, settings: DocumentsSettings) -> tuple[Check
 
 def _admin_ports(engine: AsyncEngine, replayer: RabbitDlqReplayer) -> AdminPorts:
     # Без ключей шифрования (ALERTHUB_WEBHOOK_KEYS) подписки webhooks выключены, остальное админ-API работает.
+    schemas = JsonSchemaDirectories(DocumentsSettings.from_environment().contracts_dir)
     webhook = WebhookSettings.from_environment()
     if webhook is None:
-        return AdminPorts(lambda: SqlAdminUnitOfWork(engine), replayer)
+        return AdminPorts(lambda: SqlAdminUnitOfWork(engine), replayer, directory_schemas=schemas)
     guard = DnsWebhookUrlGuard(webhook.allow_private_networks)
-    return AdminPorts(lambda: SqlAdminUnitOfWork(engine), replayer, AesGcmSecretCipher(webhook.keys), guard)
+    cipher = AesGcmSecretCipher(webhook.keys)
+    return AdminPorts(lambda: SqlAdminUnitOfWork(engine), replayer, cipher, guard, schemas)
 
 
 def _services(

@@ -7,6 +7,7 @@ from alert_hub.application.ports.alert_queries import AlertQueries
 from alert_hub.application.ports.api_clients import ApiClientDirectory
 from alert_hub.application.ports.clock import Clock
 from alert_hub.application.ports.console_tokens import ConsoleTokenVerifier
+from alert_hub.application.ports.directories import DirectorySchemas
 from alert_hub.application.ports.external_events import ExternalEventUnitOfWorkFactory
 from alert_hub.application.ports.idempotency import IdempotencyStore
 from alert_hub.application.ports.liveness import MaintenanceUnitOfWorkFactory
@@ -32,8 +33,10 @@ from alert_hub.application.use_cases.event_unit_maintenance import (
     UnitMaintenanceEvent,
 )
 from alert_hub.application.use_cases.finish_idempotent_request import FinishIdempotentRequest
+from alert_hub.application.use_cases.get_directory import GetDirectory
 from alert_hub.application.use_cases.list_alerts import ListAlerts
 from alert_hub.application.use_cases.list_api_clients import ListApiClients
+from alert_hub.application.use_cases.list_directories import ListDirectories
 from alert_hub.application.use_cases.list_dlq_messages import ListDlqMessages
 from alert_hub.application.use_cases.list_employee_alerts import ListEmployeeAlerts
 from alert_hub.application.use_cases.list_webhook_subscriptions import ListWebhookSubscriptions
@@ -42,6 +45,7 @@ from alert_hub.application.use_cases.react_via_link import ReactViaLink
 from alert_hub.application.use_cases.react_via_messenger import ReactViaMessenger
 from alert_hub.application.use_cases.record_alert_event import RecordAlertEvent
 from alert_hub.application.use_cases.record_reaction import RecordReaction
+from alert_hub.application.use_cases.replace_directory import ReplaceDirectory
 from alert_hub.application.use_cases.resend_notification import ResendNotification
 from alert_hub.application.use_cases.resolve_dlq_message import ResolveDlqMessage
 from alert_hub.application.use_cases.set_unit_maintenance import SetUnitMaintenance
@@ -84,6 +88,8 @@ class AdminPorts:
     cipher: SecretCipher | None = None
     """Шифрование секретов webhooks. None — ключи не заданы: роутер подписок не подключается."""
     url_guard: WebhookUrlGuard | None = None
+    directory_schemas: DirectorySchemas | None = None
+    """JSON Schema справочников. None — роутер /directories не подключается."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,6 +102,15 @@ class WebhookServices:
 
 
 @dataclass(frozen=True, slots=True)
+class DirectoryServices:
+    """Сценарии справочников (AGENTS 4, п. 22)."""
+
+    list_directories: ListDirectories
+    get_directory: GetDirectory
+    replace_directory: ReplaceDirectory
+
+
+@dataclass(frozen=True, slots=True)
 class AdminServices:
     """Сценарии админ-API (AGENTS 4, пп. 21, 29)."""
 
@@ -105,6 +120,7 @@ class AdminServices:
     list_dlq_messages: ListDlqMessages
     resolve_dlq_message: ResolveDlqMessage
     webhooks: WebhookServices | None = None
+    directories: DirectoryServices | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -199,7 +215,16 @@ def _admin(ports: AdminPorts, tokens: TokenHasher) -> AdminServices:
         list_dlq_messages=ListDlqMessages(ports.unit_of_work),
         resolve_dlq_message=ResolveDlqMessage(ports.unit_of_work, ports.replayer),
         webhooks=_webhooks(ports),
+        directories=_directories(ports),
     )
+
+
+def _directories(ports: AdminPorts) -> DirectoryServices | None:
+    if ports.directory_schemas is None:
+        return None
+    unit_of_work = ports.unit_of_work
+    return DirectoryServices(ListDirectories(unit_of_work), GetDirectory(unit_of_work),
+                             ReplaceDirectory(unit_of_work, ports.directory_schemas))  # fmt: skip
 
 
 def _webhooks(ports: AdminPorts) -> WebhookServices | None:

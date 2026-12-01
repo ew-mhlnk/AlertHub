@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse, Response
 from alert_hub.adapters.observability.trace import current_trace_id
 from alert_hub.api.idempotency import InvalidIdempotencyKeyError
 from alert_hub.api.pagination import InvalidCursorError
+from alert_hub.api.schemas.directories import IfMatchInvalidError, IfMatchMissingError
 from alert_hub.application.ports.admin import (
     ApiClientNotFoundError,
     DlqMessageNotFoundError,
@@ -19,6 +20,12 @@ from alert_hub.application.ports.admin import (
     DlqReplayUnsupportedError,
 )
 from alert_hub.application.ports.alerts import AlertConcurrencyError
+from alert_hub.application.ports.directories import (
+    DirectoryInUseError,
+    DirectoryRevisionConflictError,
+    InvalidDirectoryError,
+    UnknownDirectoryError,
+)
 from alert_hub.application.ports.documents import DocumentsUnavailableError
 from alert_hub.application.ports.external_events import InvalidEventError
 from alert_hub.application.ports.webhooks import UnsafeWebhookUrlError, WebhookSubscriptionNotFoundError
@@ -58,6 +65,11 @@ ERRORS: dict[type[Exception], tuple[int, str]] = {
     InvalidMaintenanceError: (400, "invalid_request"),
     InvalidIdempotencyKeyError: (400, "invalid_request"),
     InvalidCursorError: (400, "invalid_request"),
+    IfMatchInvalidError: (400, "invalid_request"),
+    UnknownDirectoryError: (404, "not_found"),
+    DirectoryRevisionConflictError: (409, "revision_conflict"),
+    DirectoryInUseError: (409, "directory_in_use"),
+    IfMatchMissingError: (428, "precondition_required"),
     AlertAlreadyClosedError: (409, "alert_closed"),
     InvalidReactionTransitionError: (409, "invalid_reaction_transition"),
     AlertConcurrencyError: (409, "concurrent_update"),
@@ -86,6 +98,7 @@ def install_error_handlers(app: FastAPI) -> None:
         app.add_exception_handler(error_type, _handler(status_code, code))
     app.add_exception_handler(RequestValidationError, _validation_error)
     app.add_exception_handler(RateLimitedError, _rate_limited)
+    app.add_exception_handler(InvalidDirectoryError, _invalid_directory)
     app.add_exception_handler(IdempotentReplay, _replay)
 
 
@@ -101,6 +114,12 @@ async def _validation_error(_request: Request, error: Exception) -> JSONResponse
     problems = error.errors() if isinstance(error, RequestValidationError) else []
     details = {"fields": [{"loc": list(item.get("loc", ())), "msg": item.get("msg", "")} for item in problems]}
     return error_response(400, "invalid_request", "Запрос не прошёл проверку", details)
+
+
+async def _invalid_directory(_request: Request, error: Exception) -> JSONResponse:
+    # Список проблем по записям: администратор видит, какую запись и какое поле поправить.
+    problems = error.problems if isinstance(error, InvalidDirectoryError) else []
+    return error_response(422, "invalid_directory", str(error), {"problems": problems})
 
 
 async def _rate_limited(_request: Request, error: Exception) -> JSONResponse:

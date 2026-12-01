@@ -387,7 +387,9 @@ export interface paths {
         /**
          * Заменить содержимое справочника (FR-11; AGENTS 4, п. 22)
          * @description Требует `If-Match` с текущей ревизией (иначе `409 revision_conflict`) и причину. Содержимое проверяется
-         *     JSON Schema справочника до сохранения. Изменение пишет `DirectoryRevision` и применяется только к новым алертам.
+         *     JSON Schema справочника до сохранения (`contracts/directories.schema.json`; ошибка — `422 invalid_directory`,
+         *     список проблем в `details.problems`). Удаление записи, которая нужна алертам или другому справочнику, —
+         *     `409 directory_in_use`. Изменение пишет `DirectoryRevision` и применяется только к новым алертам.
          */
         put: operations["replaceDirectory"];
         post?: never;

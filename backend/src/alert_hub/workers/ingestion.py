@@ -25,6 +25,7 @@ from alert_hub.adapters.db.engine import build_engine
 from alert_hub.adapters.db.health import DatabaseProbe
 from alert_hub.adapters.db.liveness_parameters import SqlLivenessParameters
 from alert_hub.adapters.db.parameters import SqlIngestionParameters
+from alert_hub.adapters.db.retention import SqlRetention
 from alert_hub.adapters.db.rules_parameters import SqlRulesParameters
 from alert_hub.adapters.db.unit_of_work import SqlIngestionUnitOfWork
 from alert_hub.adapters.pft.contract import PftContract
@@ -35,9 +36,11 @@ from alert_hub.adapters.security.hmac_tokens import HmacTokenHasher
 from alert_hub.adapters.system_clock import SystemClock
 from alert_hub.adapters.tms.contract import TmsContract
 from alert_hub.adapters.tms.event_parser import JsonSchemaTripEventParser
+from alert_hub.application.ports.clock import Clock
 from alert_hub.application.ports.scheduled_jobs import JobKind
 from alert_hub.application.use_cases.ensure_periodic_jobs import EnsurePeriodicJobs
 from alert_hub.application.use_cases.run_due_jobs import JobHandler, RunDueJobs, handler_key
+from alert_hub.application.use_cases.run_retention import RunRetention
 from alert_hub.config import DocumentsSettings, IngestionSettings, SecuritySettings, Settings
 from alert_hub.workers.documents_wiring import build_documents_handlers
 from alert_hub.workers.ingestion_handlers import (
@@ -109,7 +112,7 @@ def build_ingestion_worker(
     handlers = _with_liveness(build_handlers(parts, process_telemetry, services, ingestion), liveness)
     documents_parts = build_documents_handlers(engine, _sql_unit_of_work(engine, ingestion), documents, parts.clock)
     webhooks = build_webhook_handlers(_sql_unit_of_work(engine, ingestion), parts.clock)
-    handlers.update({**documents_parts.handlers, **webhooks.handlers})
+    handlers.update({**documents_parts.handlers, **webhooks.handlers, **_retention(engine, parts.clock)})
     targets = (
         telemetry_target(PFT_TELEMETRY_QUEUE, process_telemetry.execute),
         telemetry_target(TMS_EVENTS_QUEUE, process_trip_event.execute),
@@ -132,6 +135,11 @@ def _consumers(
     # Проверка БД общая: при её сбое все consumers ставят выборку на паузу, а не тратят попытки (AGENTS 11.3).
     database = DatabaseProbe(engine)
     return tuple(QueueConsumer(rabbitmq_url, target, prefetch, database) for target in targets)
+
+
+def _retention(engine: AsyncEngine, clock: Clock) -> dict[str, JobHandler]:
+    # Сроки хранения (AGENTS 4, п. 23): партиции журналов и ключи идемпотентности, раз в сутки.
+    return {handler_key(JobKind.RETENTION): RunRetention(SqlRetention(engine), clock)}
 
 
 def _with_liveness(handlers: Mapping[str, JobHandler], liveness: LivenessServices) -> dict[str, JobHandler]:

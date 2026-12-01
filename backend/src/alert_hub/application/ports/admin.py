@@ -1,4 +1,4 @@
-"""Порты админ-API (этап 7): клиенты API и разбор DLQ (ТЗ 7.2; AGENTS 4, пп. 21, 29).
+"""Порты админ-API (этап 7): клиенты API, разбор DLQ и справочники (ТЗ 7.2; AGENTS 4, пп. 21, 22, 29).
 
 Каждое действие администратора пишется в AuditLog в той же транзакции, что и само изменение.
 """
@@ -11,6 +11,7 @@ from typing import Protocol
 from uuid import UUID
 
 from alert_hub.application.ports.audit import AuditLogWriter
+from alert_hub.application.ports.directories import DirectoryStore
 from alert_hub.application.ports.pages import Page, PageRequest
 from alert_hub.application.ports.unit_of_work import UnitOfWork
 from alert_hub.application.ports.webhooks import WebhookSubscriptions
@@ -108,6 +109,11 @@ class AdminUnitOfWork(UnitOfWork, Protocol):
     @property
     def webhooks(self) -> WebhookSubscriptions:
         """Подписки webhooks."""
+        ...
+
+    @property
+    def directories(self) -> DirectoryStore:
+        """Справочники и их история."""
         ...
 
     @property

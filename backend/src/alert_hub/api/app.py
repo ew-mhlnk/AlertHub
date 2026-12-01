@@ -13,6 +13,7 @@ from alert_hub.api.v1.routers import (
     alerts,
     api_clients,
     checks,
+    directories,
     dlq,
     employees,
     events,
@@ -71,6 +72,8 @@ def _include_v1(app: FastAPI, services: ApiServices) -> None:
         app.include_router(dlq.router)
         if services.admin.webhooks is not None:
             app.include_router(webhooks.router)
+        if services.admin.directories is not None:
+            app.include_router(directories.router)
 
 
 def _lifespan(

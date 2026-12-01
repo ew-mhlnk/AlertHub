@@ -1,5 +1,7 @@
 """PostgreSQL: трекеры PFT и их счётчики seq (ТЗ 5.1, 5.4, 6.1; AGENTS 4, пп. 3, 19)."""
 
+from collections.abc import Mapping
+
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
@@ -11,6 +13,7 @@ _GET_UNIT = text(
 _ENSURE_UNIT = text("INSERT INTO units (unit_id) VALUES (:unit_id) ON CONFLICT (unit_id) DO NOTHING")
 _LOCK_UNIT = text("SELECT unit_id FROM units WHERE unit_id = :unit_id FOR UPDATE")
 _GET_SEQUENCE = text("SELECT epoch, last_seq, last_recorded_at FROM unit_sequences WHERE unit_id = :unit_id")
+_LAST_SEQS = text("SELECT unit_id, last_seq FROM unit_sequences")
 _SAVE_SEQUENCE = text(
     "INSERT INTO unit_sequences (unit_id, epoch, last_seq, last_recorded_at) "
     "VALUES (:unit_id, :epoch, :last_seq, :last_recorded_at) "
@@ -61,6 +64,11 @@ class SqlUnits:
         if row is None:
             return None
         return UnitSequence(unit_id, epoch=row.epoch, last_seq=row.last_seq, last_recorded_at=row.last_recorded_at)
+
+    async def known_last_seqs(self) -> Mapping[str, int]:
+        """last_seq всех трекеров одним запросом (сверка на 5 000 трекеров, NFR-3)."""
+        rows = (await self._connection.execute(_LAST_SEQS)).all()
+        return {row.unit_id: row.last_seq for row in rows}
 
     async def save_sequence(self, sequence: UnitSequence) -> None:
         """Сохраняет счётчик (вставка или обновление)."""

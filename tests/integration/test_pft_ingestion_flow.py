@@ -67,14 +67,18 @@ async def test_invalid_message_goes_to_dlq_and_is_recorded(stack: IngestionStack
         return count == 1
 
     await _eventually(recorded)
+    # Consumer alerthub.dlq забирает сообщение из очереди, но второй раз его не записывает: причина в x-death —
+    # rejected, запись уже сделал RejectMessage (AGENTS 11.3).
     connection = await aio_pika.connect(stack.rabbitmq_url)
     async with connection:
         channel = await connection.channel()
-        dead_letters = await channel.get_queue(DEAD_LETTER_QUEUE)
-        message = await dead_letters.get(timeout=5)
-        assert message is not None
-        assert message.body == body
-        await message.ack()
+
+        async def drained() -> bool:
+            declared = await channel.declare_queue(DEAD_LETTER_QUEUE, passive=True)
+            return declared.declaration_result.message_count == 0
+
+        await _eventually(drained)
+    assert await recorded()
 
 
 async def test_door_event_updates_last_seen_in_postgres(stack: IngestionStack, app: asyncpg.Connection) -> None:

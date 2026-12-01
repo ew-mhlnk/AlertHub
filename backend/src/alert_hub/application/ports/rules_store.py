@@ -52,10 +52,17 @@ class RulesParameters:
 
     lookback — насколько назад от показания смотреть окно: должен быть больше самой длинной задержки N
     и окна авто-закрытия M. reefer_mode_codes — перевод TIREIS.REGIMHOU в режим (4.1.1, не подтверждён).
+    rerun_lookback — окно повторного прогона рейса (AGENTS 4, п. 20): длиннее lookback, чтобы проверялось
+    и начало долгого рейса, но ограничено, чтобы многодневный рейс не давал огромную выборку.
     """
 
     lookback: timedelta
     reefer_mode_codes: Mapping[int, ReeferMode]
+    rerun_lookback: timedelta
+
+    def window_for(self, rerun: bool) -> timedelta:
+        """Окно назад от показания: для повторного прогона — не меньше обычного."""
+        return max(self.lookback, self.rerun_lookback) if rerun else self.lookback
 
 
 class RulesParametersSource(Protocol):

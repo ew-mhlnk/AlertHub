@@ -1,6 +1,6 @@
 """Порты рейсов и трекеров (ТЗ 5.6, 5.7, 6.1; AGENTS 4, пп. 4, 8)."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import Protocol
 
@@ -65,6 +65,10 @@ class UnitRepository(Protocol):
 
     async def save_sequence(self, sequence: UnitSequence) -> None:
         """Сохраняет счётчик seq трекера."""
+        ...
+
+    async def known_last_seqs(self) -> Mapping[str, int]:
+        """last_seq всех трекеров одним запросом, без блокировок: сверка ищет расхождения (NFR-3)."""
         ...
 
     async def find_by_trailer(self, tms_trailer_id: str, plate: str | None) -> str | None:

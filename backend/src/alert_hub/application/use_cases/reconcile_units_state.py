@@ -42,18 +42,25 @@ class ReconcileUnitsState:
         self._deps = dependencies
 
     async def execute(self, job: ClaimedJob) -> NewJob | None:
-        """Выполняет сверку и возвращает следующий запуск через units_state_interval."""
+        """Выполняет сверку и возвращает следующий запуск через units_state_interval.
+
+        Свои счётчики читаются одним запросом без блокировок (NFR-3: 5 000 трекеров), транзакция с
+        блокировкой открывается только для расхождений, и под блокировкой расхождение проверяется заново.
+        """
         states = await self._deps.pft.units_state()
-        for state in states:
+        async with self._deps.unit_of_work() as unit_of_work:
+            known = await unit_of_work.units.known_last_seqs()
+        differing = [state for state in states if state.unit_id in known and known[state.unit_id] != state.last_seq]
+        for state in differing:
             await self._reconcile_unit(state)
+        logger.info("reconcile_finished", units=len(states), differing=len(differing))
         parameters = await self._deps.parameters.load()
         return next_units_state_job(self._deps.clock.now() + parameters.units_state_interval)
 
     async def _reconcile_unit(self, state: PftUnitState) -> None:
         async with self._deps.unit_of_work() as unit_of_work:
-            if await unit_of_work.units.get(state.unit_id) is None:
-                # Трекер ещё не писал: точку отсчёта задаст его первое сообщение (см. SequenceTracker).
-                return
+            # Трекер без счётчика ещё не писал: точку отсчёта задаст его первое сообщение (SequenceTracker),
+            # поэтому такие трекеры в сверку не попадают (known_last_seqs их не содержит).
             await unit_of_work.units.lock(state.unit_id)
             current = await unit_of_work.units.get_sequence(state.unit_id)
             if current is None or current.last_seq == state.last_seq:

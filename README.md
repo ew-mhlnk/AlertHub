@@ -34,6 +34,19 @@ cd alerthub
 docker compose up -d --build --wait
 ```
 
+**Windows.** В репозитории есть `.gitattributes`, поэтому git выгружает файлы с LF-переводами строк, как нужно
+Linux-контейнерам. Если вы клонировали репозиторий раньше и PostgreSQL падает с `/bin/sh^M: bad interpreter`,
+обновите файлы и пересоздайте базу (её инициализация уже прошла с ошибкой). `git reset --hard` сотрёт
+незакоммиченные правки, сохраните их заранее:
+
+```powershell
+git pull
+git rm --cached -r -q .
+git reset --hard
+docker compose down -v
+docker compose up -d --build --wait
+```
+
 Первый запуск собирает образы, это занимает несколько минут. Когда команда завершится, откройте:
 
 | Что | Адрес |

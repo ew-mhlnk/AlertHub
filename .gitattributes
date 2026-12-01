@@ -1,0 +1,16 @@
+# Все текстовые файлы храним и выгружаем с LF, в том числе на Windows (core.autocrlf=true).
+# Скрипты и конфиги монтируются в Linux-контейнеры, и CRLF их ломает
+# (например, "/bin/sh^M: bad interpreter" у infra/postgres/01-roles.sh).
+* text=auto eol=lf
+
+# Двоичные файлы не трогаем.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.woff binary
+*.woff2 binary
+*.pdf binary
+*.zip binary

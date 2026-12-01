@@ -28,6 +28,9 @@ x-backend-env: &backend-env
   # приватные адреса подписчиков; в production — false (защита от SSRF, AGENTS 9.4).
   ALERTHUB_WEBHOOK_KEYS: ${ALERTHUB_WEBHOOK_KEYS:-1:YWxlcnRodWItd2ViaG9vay1rZXktbG9jYWwtMzJieXQ=}
   ALERTHUB_WEBHOOK_ALLOW_PRIVATE_NETWORKS: ${ALERTHUB_WEBHOOK_ALLOW_PRIVATE_NETWORKS:-true}
+  # Этап 7: внешний «пульс» (AGENTS 4, п. 26) — пусто, пульс выключен; токен /metrics — пусто, без токена.
+  ALERTHUB_HEARTBEAT_URL: ${ALERTHUB_HEARTBEAT_URL:-}
+  ALERTHUB_METRICS_TOKEN: ${ALERTHUB_METRICS_TOKEN:-}
   # Этап 7: вход консоли по OIDC в API (AGENTS 1). issuer — как в токенах (адрес для браузера),
   # ключи подписи API читает по внутреннему адресу заглушки.
   ALERTHUB_OIDC_ISSUER: ${ALERTHUB_OIDC_ISSUER:-http://localhost:8090}
@@ -200,6 +203,19 @@ services:
         condition: service_healthy
       oidc-mock:
         condition: service_started
+
+
+  # Метрики и правила оповещения (AGENTS 4, п. 32). Только по запросу: docker compose --profile monitoring up.
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    profiles: [monitoring]
+    volumes:
+      - ./infra/prometheus:/etc/prometheus:ro
+    ports:
+      - "9090:9090"
+    depends_on:
+      alert-hub-api:
+        condition: service_healthy
 
 volumes:
   postgres-data:

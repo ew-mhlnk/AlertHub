@@ -114,3 +114,18 @@ class DocumentsSettings:
             contracts_dir=Path(os.environ.get("ALERTHUB_CONTRACTS_DIR", str(_DEVELOPMENT_CONTRACTS_DIR))),
             timeout_sec=float(os.environ.get("ALERTHUB_TMS_BRIDGE_TIMEOUT_SEC", "3")),
         )
+
+
+@dataclass(frozen=True, slots=True)
+class HeartbeatSettings:
+    """Внешний «пульс» (AGENTS 4, п. 26). url = None — пульс не отправляется (локальная разработка)."""
+
+    url: str | None
+    interval_sec: float = 60.0
+    timeout_sec: float = 5.0
+
+    @classmethod
+    def from_environment(cls) -> "HeartbeatSettings":
+        """ALERTHUB_HEARTBEAT_URL и ALERTHUB_HEARTBEAT_INTERVAL_SEC (по умолчанию раз в минуту)."""
+        url = os.environ.get("ALERTHUB_HEARTBEAT_URL", "").strip() or None
+        return cls(url=url, interval_sec=float(os.environ.get("ALERTHUB_HEARTBEAT_INTERVAL_SEC", "60")))

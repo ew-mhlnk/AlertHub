@@ -57,7 +57,7 @@ async def test_gap_schedules_recovery_in_the_same_transaction() -> None:
     await use_case.execute(temperature("U1", 105, T0 + timedelta(seconds=90)))
     jobs = store.jobs_of(JobKind.GAP_RECOVERY)
     assert len(jobs) == 1
-    assert dict(jobs[0].job.arguments) == {"unit_id": "U1", "first_seq": "103", "last_seq": "104"}
+    assert dict(jobs[0].job.arguments) == {"unit_id": "U1", "first_seq": "103", "last_seq": "104", "origin": "stream"}
     assert jobs[0].job.run_at == NOW
 
 

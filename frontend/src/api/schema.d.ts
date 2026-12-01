@@ -67,6 +67,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Метрики для Prometheus (NFR-8; AGENTS 4, п. 32)
+         * @description Текстовый формат Prometheus 0.0.4. Значения считаются в момент запроса из PostgreSQL, RabbitMQ и Redis,
+         *     поэтому любая реплика API отдаёт одно и то же. Если задан `ALERTHUB_METRICS_TOKEN`, нужен заголовок
+         *     `Authorization: Bearer <токен>` (ключи API и вход консоли здесь не действуют). Перечень метрик и правила
+         *     оповещения — `infra/prometheus/`.
+         */
+        get: operations["getMetrics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/events": {
         parameters: {
             query?: never;
@@ -1207,6 +1230,27 @@ export interface operations {
                     "application/json": components["schemas"]["HealthReady"];
                 };
             };
+        };
+    };
+    getMetrics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Метрики */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
         };
     };
     postEvent: {

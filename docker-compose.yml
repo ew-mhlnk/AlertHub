@@ -24,6 +24,10 @@ x-backend-env: &backend-env
   ALERTHUB_VIBER_BOT_TOKEN: ${ALERTHUB_VIBER_BOT_TOKEN:-viber-token-local}
   ALERTHUB_TRUCKOFFICE_BASE_URL: http://channels-mock:8083/truckoffice
   ALERTHUB_TRUCKOFFICE_API_KEY: ${ALERTHUB_TRUCKOFFICE_API_KEY:-truckoffice-key-local}
+  # Этап 7: ключи AES-GCM для секретов webhooks («версия:base64», 32 байта). Локальный стенд разрешает
+  # приватные адреса подписчиков; в production — false (защита от SSRF, AGENTS 9.4).
+  ALERTHUB_WEBHOOK_KEYS: ${ALERTHUB_WEBHOOK_KEYS:-1:YWxlcnRodWItd2ViaG9vay1rZXktbG9jYWwtMzJieXQ=}
+  ALERTHUB_WEBHOOK_ALLOW_PRIVATE_NETWORKS: ${ALERTHUB_WEBHOOK_ALLOW_PRIVATE_NETWORKS:-true}
   # Этап 7: вход консоли по OIDC в API (AGENTS 1). issuer — как в токенах (адрес для браузера),
   # ключи подписи API читает по внутреннему адресу заглушки.
   ALERTHUB_OIDC_ISSUER: ${ALERTHUB_OIDC_ISSUER:-http://localhost:8090}

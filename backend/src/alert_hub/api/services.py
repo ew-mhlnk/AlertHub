@@ -13,6 +13,7 @@ from alert_hub.application.ports.liveness import MaintenanceUnitOfWorkFactory
 from alert_hub.application.ports.notifications import NotificationUnitOfWorkFactory
 from alert_hub.application.ports.rate_limit import ApiParametersSource, RequestCounter
 from alert_hub.application.ports.tokens import TokenHasher
+from alert_hub.application.ports.webhooks import SecretCipher, WebhookUrlGuard
 from alert_hub.application.use_cases.accept_external_event import AcceptExternalEvent
 from alert_hub.application.use_cases.authenticate_api_client import AuthenticateApiClient
 from alert_hub.application.use_cases.authenticate_console_user import AuthenticateConsoleUser
@@ -20,7 +21,9 @@ from alert_hub.application.use_cases.begin_idempotent_request import BeginIdempo
 from alert_hub.application.use_cases.check_trip_documents import CheckTripDocuments
 from alert_hub.application.use_cases.close_alert_manually import CloseAlertManually
 from alert_hub.application.use_cases.create_api_client import CreateApiClient
+from alert_hub.application.use_cases.create_webhook_subscription import CreateWebhookSubscription
 from alert_hub.application.use_cases.deactivate_api_client import DeactivateApiClient
+from alert_hub.application.use_cases.deactivate_webhook_subscription import DeactivateWebhookSubscription
 from alert_hub.application.use_cases.enforce_rate_limit import EnforceRateLimit
 from alert_hub.application.use_cases.escalation_assembly import build_escalate_assignment
 from alert_hub.application.use_cases.event_unit_maintenance import (
@@ -33,6 +36,7 @@ from alert_hub.application.use_cases.list_alerts import ListAlerts
 from alert_hub.application.use_cases.list_api_clients import ListApiClients
 from alert_hub.application.use_cases.list_dlq_messages import ListDlqMessages
 from alert_hub.application.use_cases.list_employee_alerts import ListEmployeeAlerts
+from alert_hub.application.use_cases.list_webhook_subscriptions import ListWebhookSubscriptions
 from alert_hub.application.use_cases.react_via_api import ReactViaApi
 from alert_hub.application.use_cases.react_via_link import ReactViaLink
 from alert_hub.application.use_cases.react_via_messenger import ReactViaMessenger
@@ -77,6 +81,18 @@ class AdminPorts:
 
     unit_of_work: AdminUnitOfWorkFactory
     replayer: DeadLetterReplayer
+    cipher: SecretCipher | None = None
+    """Шифрование секретов webhooks. None — ключи не заданы: роутер подписок не подключается."""
+    url_guard: WebhookUrlGuard | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class WebhookServices:
+    """Сценарии подписок webhooks."""
+
+    list_subscriptions: ListWebhookSubscriptions
+    create_subscription: CreateWebhookSubscription
+    deactivate_subscription: DeactivateWebhookSubscription
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,6 +104,7 @@ class AdminServices:
     deactivate_api_client: DeactivateApiClient
     list_dlq_messages: ListDlqMessages
     resolve_dlq_message: ResolveDlqMessage
+    webhooks: WebhookServices | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -181,4 +198,15 @@ def _admin(ports: AdminPorts, tokens: TokenHasher) -> AdminServices:
         deactivate_api_client=DeactivateApiClient(ports.unit_of_work),
         list_dlq_messages=ListDlqMessages(ports.unit_of_work),
         resolve_dlq_message=ResolveDlqMessage(ports.unit_of_work, ports.replayer),
+        webhooks=_webhooks(ports),
+    )
+
+
+def _webhooks(ports: AdminPorts) -> WebhookServices | None:
+    if ports.cipher is None or ports.url_guard is None:
+        return None
+    return WebhookServices(
+        list_subscriptions=ListWebhookSubscriptions(ports.unit_of_work),
+        create_subscription=CreateWebhookSubscription(ports.unit_of_work, ports.cipher, ports.url_guard),
+        deactivate_subscription=DeactivateWebhookSubscription(ports.unit_of_work),
     )

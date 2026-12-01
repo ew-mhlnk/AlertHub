@@ -48,6 +48,7 @@ from alert_hub.workers.ingestion_handlers import (
 )
 from alert_hub.workers.liveness_wiring import LivenessParts, LivenessServices, build_liveness_services
 from alert_hub.workers.rules_wiring import RulesServices, build_rules_services
+from alert_hub.workers.webhook_wiring import build_webhook_handlers
 
 logger = structlog.get_logger(__name__)
 
@@ -100,15 +101,15 @@ def build_ingestion_worker(
     redis = build_redis(settings.redis_url)
     http = build_http_client(ingestion.pft_base_url, ingestion.pft_timeout_sec)
     parts = _build_parts(engine, redis, http, ingestion)
-    services = build_rules_services(
-        parts.unit_of_work, parts.rules_parameters, parts.clock, HmacTokenHasher(security.hash_key)
-    )
+    tokens = HmacTokenHasher(security.hash_key)
+    services = build_rules_services(parts.unit_of_work, parts.rules_parameters, parts.clock, tokens)
     process_telemetry = build_process_telemetry(parts, services)
     process_trip_event = build_process_trip_event(parts, services)
     liveness = _build_liveness(engine, parts, services, ingestion)
     handlers = _with_liveness(build_handlers(parts, process_telemetry, services, ingestion), liveness)
     documents_parts = build_documents_handlers(engine, _sql_unit_of_work(engine, ingestion), documents, parts.clock)
-    handlers.update(documents_parts.handlers)
+    webhooks = build_webhook_handlers(_sql_unit_of_work(engine, ingestion), parts.clock)
+    handlers.update({**documents_parts.handlers, **webhooks.handlers})
     targets = (
         telemetry_target(PFT_TELEMETRY_QUEUE, process_telemetry.execute),
         telemetry_target(TMS_EVENTS_QUEUE, process_trip_event.execute),
@@ -120,7 +121,7 @@ def build_ingestion_worker(
         run_due_jobs=RunDueJobs(parts.unit_of_work, handlers, parts.clock),
         ensure_periodic_jobs=EnsurePeriodicJobs(parts.unit_of_work, parts.clock),
         settings=ingestion,
-        closers=[http.aclose, documents_parts.close, redis.aclose, engine.dispose],
+        closers=[http.aclose, documents_parts.close, webhooks.close, redis.aclose, engine.dispose],
         startup=(liveness.start.execute, documents_parts.ensure_daily),
     )
 

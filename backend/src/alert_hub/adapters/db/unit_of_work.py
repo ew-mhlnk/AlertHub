@@ -28,6 +28,8 @@ from alert_hub.adapters.db.silence_watch import SqlSilenceWatch
 from alert_hub.adapters.db.templates import SqlTemplates
 from alert_hub.adapters.db.trips import SqlTrips
 from alert_hub.adapters.db.units import SqlUnits
+from alert_hub.adapters.db.webhook_subscriptions import SqlWebhookSubscriptions
+from alert_hub.application.use_cases.webhook_jobs import TimelineWithWebhooks
 
 PFT_SOURCE = "pft"
 TMS_SOURCE = "tms"
@@ -125,9 +127,14 @@ class SqlIngestionUnitOfWork:
         return SqlAlerts(self._active())
 
     @property
-    def timeline(self) -> SqlTimeline:
-        """Журнал алерта."""
-        return SqlTimeline(self._active())
+    def timeline(self) -> TimelineWithWebhooks:
+        """Журнал алерта; события для подписчиков сразу ставят задачу webhook (AGENTS 3, п. 10)."""
+        return TimelineWithWebhooks(SqlTimeline(self._active()), self.jobs)
+
+    @property
+    def webhooks(self) -> SqlWebhookSubscriptions:
+        """Подписки webhooks."""
+        return SqlWebhookSubscriptions(self._active())
 
     @property
     def evidence(self) -> SqlEvidence:

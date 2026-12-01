@@ -13,6 +13,7 @@ from uuid import UUID
 from alert_hub.application.ports.audit import AuditLogWriter
 from alert_hub.application.ports.pages import Page, PageRequest
 from alert_hub.application.ports.unit_of_work import UnitOfWork
+from alert_hub.application.ports.webhooks import WebhookSubscriptions
 from alert_hub.domain.models.enums import IdentitySystem
 
 
@@ -102,6 +103,11 @@ class AdminUnitOfWork(UnitOfWork, Protocol):
     @property
     def dlq(self) -> DlqAdmin:
         """Сообщения DLQ."""
+        ...
+
+    @property
+    def webhooks(self) -> WebhookSubscriptions:
+        """Подписки webhooks."""
         ...
 
     @property

@@ -22,6 +22,7 @@ from alert_hub.api.v1.routers import (
     reaction_links,
     reactions,
     units,
+    webhooks,
 )
 from alert_hub.application.ports.health import HealthProbe
 from alert_hub.application.use_cases.check_readiness import CheckReadiness
@@ -68,6 +69,8 @@ def _include_v1(app: FastAPI, services: ApiServices) -> None:
     if services.admin is not None:
         app.include_router(api_clients.router)
         app.include_router(dlq.router)
+        if services.admin.webhooks is not None:
+            app.include_router(webhooks.router)
 
 
 def _lifespan(

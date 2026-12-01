@@ -9,6 +9,7 @@ from alert_hub.adapters.db.api_client_admin import SqlApiClientAdmin
 from alert_hub.adapters.db.audit_log import SqlAuditLog
 from alert_hub.adapters.db.dlq_admin import SqlDlqAdmin
 from alert_hub.adapters.db.unit_of_work import TransactionNotStartedError
+from alert_hub.adapters.db.webhook_subscriptions import SqlWebhookSubscriptions
 
 
 class SqlAdminUnitOfWork:
@@ -51,6 +52,11 @@ class SqlAdminUnitOfWork:
     def dlq(self) -> SqlDlqAdmin:
         """Сообщения DLQ."""
         return SqlDlqAdmin(self._active())
+
+    @property
+    def webhooks(self) -> SqlWebhookSubscriptions:
+        """Подписки webhooks."""
+        return SqlWebhookSubscriptions(self._active())
 
     @property
     def audit(self) -> SqlAuditLog:

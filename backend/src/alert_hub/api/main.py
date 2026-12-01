@@ -27,6 +27,8 @@ from alert_hub.adapters.observability.logging import configure_logging
 from alert_hub.adapters.security.hmac_tokens import HmacTokenHasher
 from alert_hub.adapters.security.jwks_cache import JwksCache
 from alert_hub.adapters.security.oidc_verifier import OidcExpectations, OidcTokenVerifier
+from alert_hub.adapters.security.secret_cipher import AesGcmSecretCipher
+from alert_hub.adapters.security.webhook_url_guard import DnsWebhookUrlGuard
 from alert_hub.adapters.system_clock import SystemClock
 from alert_hub.api.app import ShutdownHook, create_app
 from alert_hub.api.services import AdminPorts, ApiGuards, ApiPorts, ApiServices, MessengerSecrets, build_api_services
@@ -34,7 +36,7 @@ from alert_hub.application.use_cases.check_readiness import InformationalProbe
 from alert_hub.application.use_cases.check_trip_documents import CheckTripDocuments
 from alert_hub.application.use_cases.documents_assembly import DocumentsParts, build_documents_services
 from alert_hub.config import DocumentsSettings, SecuritySettings, Settings
-from alert_hub.config_api import OidcSettings
+from alert_hub.config_api import OidcSettings, WebhookSettings
 from alert_hub.config_channels import ChannelSettings
 
 API_WORKER_ID = "api"
@@ -94,6 +96,15 @@ def _check_trip(engine: AsyncEngine, settings: DocumentsSettings) -> tuple[Check
     return build_documents_services(parts).check, http.aclose
 
 
+def _admin_ports(engine: AsyncEngine, replayer: RabbitDlqReplayer) -> AdminPorts:
+    # Без ключей шифрования (ALERTHUB_WEBHOOK_KEYS) подписки webhooks выключены, остальное админ-API работает.
+    webhook = WebhookSettings.from_environment()
+    if webhook is None:
+        return AdminPorts(lambda: SqlAdminUnitOfWork(engine), replayer)
+    guard = DnsWebhookUrlGuard(webhook.allow_private_networks)
+    return AdminPorts(lambda: SqlAdminUnitOfWork(engine), replayer, AesGcmSecretCipher(webhook.keys), guard)
+
+
 def _services(
     engine: AsyncEngine, check_trip: CheckTripDocuments, guards: ApiGuards, replayer: RabbitDlqReplayer
 ) -> ApiServices:
@@ -108,7 +119,7 @@ def _services(
         alert_queries=SqlAlertQueries(engine),
         events_unit_of_work=lambda: SqlIngestionUnitOfWork(engine, API_WORKER_ID, API_JOB_LEASE),
         check_trip=check_trip,
-        admin=AdminPorts(lambda: SqlAdminUnitOfWork(engine), replayer),
+        admin=_admin_ports(engine, replayer),
     )
     messengers = MessengerSecrets(
         telegram_secret_token=None if channels.telegram is None else channels.telegram.webhook_secret,

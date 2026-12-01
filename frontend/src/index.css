@@ -1,0 +1,111 @@
+/* Тема консоли: спокойная, минималистичная, светлая и тёмная. Цвета — токены shadcn/ui. */
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --radius: 0.5rem;
+  --background: #ffffff;
+  --foreground: #28272d;
+  --card: #ffffff;
+  --card-foreground: #28272d;
+  --popover: #ffffff;
+  --popover-foreground: #28272d;
+  --primary: #1f75cb;
+  --primary-foreground: #ffffff;
+  --secondary: #f0f0f2;
+  --secondary-foreground: #333238;
+  --muted: #f6f6f8;
+  --muted-foreground: #626168;
+  --accent: #ececef;
+  --accent-foreground: #28272d;
+  --destructive: #dd2b0e;
+  --destructive-foreground: #ffffff;
+  --success: #108548;
+  --warning: #ab6100;
+  --border: #e4e3e7;
+  --input: #d6d5da;
+  --ring: #1f75cb;
+  --sidebar: #fbfafd;
+  --sidebar-foreground: #3a383f;
+  --sidebar-accent: #ececef;
+  --sidebar-border: #e9e8ec;
+}
+
+.dark {
+  --background: #18171d;
+  --foreground: #ececef;
+  --card: #1f1e24;
+  --card-foreground: #ececef;
+  --popover: #1f1e24;
+  --popover-foreground: #ececef;
+  --primary: #428fdc;
+  --primary-foreground: #ffffff;
+  --secondary: #2b2a30;
+  --secondary-foreground: #ececef;
+  --muted: #232228;
+  --muted-foreground: #a4a3a8;
+  --accent: #2f2e35;
+  --accent-foreground: #ececef;
+  --destructive: #ec5941;
+  --destructive-foreground: #ffffff;
+  --success: #2da160;
+  --warning: #e9be74;
+  --border: #333238;
+  --input: #434248;
+  --ring: #428fdc;
+  --sidebar: #1c1b21;
+  --sidebar-foreground: #dcdbe0;
+  --sidebar-accent: #2b2a30;
+  --sidebar-border: #2b2a30;
+}
+
+@theme inline {
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, "SFMono-Regular", Menlo, monospace;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-border: var(--sidebar-border);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    color-scheme: light;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-background text-foreground font-sans text-sm antialiased;
+  }
+}

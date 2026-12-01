@@ -1,5 +1,6 @@
 // Чтение алертов консолью: список с фильтрами, карточка, журнал (ТЗ 7.1). Консоль — обычный клиент /api/v1:
 // запрос идёт с токеном входа (Authorization: Bearer), права по роли проверяет API (AGENTS 4, п. 21).
+import { apiRequest, type ApiResponse } from "./http";
 import type { components } from "./schema";
 
 export type AlertSummary = components["schemas"]["AlertSummary"];
@@ -29,6 +30,10 @@ export interface AlertsApi {
   listAlerts(filter: AlertFilter, cursor: string | null): Promise<ApiResult<AlertPage>>;
   getAlert(alertId: string): Promise<ApiResult<AlertDetails>>;
   getTimeline(alertId: string, cursor: string | null): Promise<ApiResult<TimelinePage>>;
+  /** Ручное закрытие с причиной (оператор). */
+  closeAlert(alertId: string, reason: string): Promise<ApiResponse<AlertDetails>>;
+  /** Повторить уведомление получателю (оператор). */
+  resendNotification(alertId: string, assignmentId: string, reason: string): Promise<ApiResponse<unknown>>;
 }
 
 const PAGE_SIZE = "50";
@@ -76,5 +81,13 @@ export function createAlertsApi(accessToken: () => Promise<string | null>): Aler
     getAlert: (alertId) => get<AlertDetails>(`/api/v1/alerts/${encodeURIComponent(alertId)}`),
     getTimeline: (alertId, cursor) =>
       get<TimelinePage>(`/api/v1/alerts/${encodeURIComponent(alertId)}/timeline?${query({ cursor, limit: PAGE_SIZE })}`),
+    closeAlert: (alertId, reason) =>
+      apiRequest(accessToken, `/api/v1/alerts/${encodeURIComponent(alertId)}/close`, { method: "POST", body: { reason } }),
+    resendNotification: (alertId, assignmentId, reason) =>
+      apiRequest(
+        accessToken,
+        `/api/v1/alerts/${encodeURIComponent(alertId)}/assignments/${encodeURIComponent(assignmentId)}/resend`,
+        { method: "POST", body: { reason } },
+      ),
   };
 }

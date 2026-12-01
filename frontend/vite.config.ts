@@ -1,9 +1,14 @@
-// Сборка консоли и настройки модульных тестов (vitest).
+// Сборка консоли (Tailwind — стили компонентов в духе shadcn/ui) и настройки модульных тестов (vitest).
+import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), tailwindcss()],
+  build: {
+    // Консоль — внутренний инструмент: один файл ~150 КБ в gzip допустим.
+    chunkSizeWarningLimit: 800,
+  },
   server: {
     port: 5173,
     // В режиме разработки запросы к API идут на локальный alert-hub-api из Docker Compose.

@@ -1,23 +1,17 @@
-// Корень консоли: выбирает страницу по адресу. Переходы — через history API, без библиотеки роутера.
+// Корень консоли: публичные страницы (ссылка реакции, возврат из SSO), вход и каркас с разделами.
+// Переходы — через history API, без библиотеки роутера.
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { createAdminApi } from "./api/admin";
-import { createAlertsApi } from "./api/alerts";
-import { fetchHealthReady, fetchReactionLink, postLinkReaction } from "./api/client";
-import type { ConsoleRole } from "./auth/roles";
-import { createOidcSession } from "./auth/session";
-import { AlertCardPage } from "./pages/alert-card/AlertCardPage";
-import { AlertsPage } from "./pages/alerts/AlertsPage";
-import { ApiClientsPage } from "./pages/api-clients/ApiClientsPage";
-import { DirectoriesPage } from "./pages/directories/DirectoriesPage";
-import { DlqPage } from "./pages/dlq/DlqPage";
-import { HomePage } from "./pages/home/HomePage";
+import { fetchReactionLink, postLinkReaction } from "./api/client";
+import { createOidcSession, type ConsoleUser } from "./auth/session";
+import { AppShell } from "./components/layout/AppShell";
+import { Loading } from "./components/ListState";
+import { ConsolePage } from "./ConsolePage";
 import { LoginCallbackPage } from "./pages/login-callback/LoginCallbackPage";
+import { LoginScreen } from "./pages/login/LoginScreen";
 import { ReactionLinkPage, type ReactionLinkApi } from "./pages/reaction-link/ReactionLinkPage";
-import { WebhooksPage } from "./pages/webhooks/WebhooksPage";
 
 const REACTION_LINK_PATH = /^\/r\/([A-Za-z0-9_-]{16,128})$/;
-const ALERT_CARD_PATH = /^\/alerts\/([0-9a-f-]{36})$/;
 const reactionLinkApi: ReactionLinkApi = {
   loadCard: fetchReactionLink,
   react: postLinkReaction,
@@ -25,9 +19,7 @@ const reactionLinkApi: ReactionLinkApi = {
 
 export function App() {
   const session = useMemo(() => createOidcSession(), []);
-  const alertsApi = useMemo(() => createAlertsApi(() => session.accessToken()), [session]);
-  const adminApi = useMemo(() => createAdminApi(() => session.accessToken()), [session]);
-  const [roles, setRoles] = useState<ConsoleRole[]>([]);
+  const [user, setUser] = useState<ConsoleUser | null | undefined>(undefined);
   const [path, setPath] = useState(window.location.pathname);
   const navigate = useCallback((target: string) => {
     window.history.pushState(null, "", target);
@@ -38,7 +30,7 @@ export function App() {
     setPath("/");
   }, []);
   useEffect(() => {
-    void session.currentUser().then((user) => setRoles(user?.roles ?? []));
+    void session.currentUser().then(setUser);
   }, [session, path]);
   useEffect(() => {
     const onPopState = () => setPath(window.location.pathname);
@@ -54,46 +46,15 @@ export function App() {
   if (path === "/auth/callback") {
     return <LoginCallbackPage session={session} onDone={goHome} />;
   }
-  if (path === "/alerts") {
-    return <AlertsPage api={alertsApi} onOpen={(alertId) => navigate(`/alerts/${alertId}`)} />;
+  if (user === undefined) {
+    return <Loading />;
   }
-  const adminPage = renderAdminPage(path, adminApi, roles);
-  if (adminPage !== null) {
-    return (
-      <>
-        <p>
-          <button onClick={() => navigate("/")}>← Главная</button>
-        </p>
-        {adminPage}
-      </>
-    );
-  }
-  const alertId = ALERT_CARD_PATH.exec(path)?.[1];
-  if (alertId !== undefined) {
-    return <AlertCardPage api={alertsApi} alertId={alertId} onBack={() => navigate("/alerts")} />;
+  if (user === null) {
+    return <LoginScreen session={session} />;
   }
   return (
-    <HomePage
-      session={session}
-      loadHealth={fetchHealthReady}
-      onOpenAlerts={() => navigate("/alerts")}
-      onNavigate={navigate}
-    />
+    <AppShell path={path} user={user} session={session} onNavigate={navigate}>
+      <ConsolePage path={path} user={user} session={session} navigate={navigate} />
+    </AppShell>
   );
-}
-
-/** Разделы администрирования; кнопки изменений показываются только ролям, которым API их разрешит. */
-function renderAdminPage(path: string, api: ReturnType<typeof createAdminApi>, roles: ConsoleRole[]) {
-  switch (path) {
-    case "/admin/directories":
-      return <DirectoriesPage api={api} canEdit={roles.includes("admin")} />;
-    case "/admin/dlq":
-      return <DlqPage api={api} canResolve={roles.includes("operator")} />;
-    case "/admin/api-clients":
-      return <ApiClientsPage api={api} canManage={roles.includes("admin")} />;
-    case "/admin/webhooks":
-      return <WebhooksPage api={api} />;
-    default:
-      return null;
-  }
 }

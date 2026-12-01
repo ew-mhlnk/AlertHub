@@ -1,17 +1,21 @@
 // Разбор DLQ: сообщения, которые Alert Hub не смог обработать, повтор или выброс с причиной (AGENTS 4, п. 29).
 // Что делать с каждым видом ошибки — docs/runbooks/dlq-growing.md. Каждое решение пишется в AuditLog.
+import { InboxIcon } from "lucide-react";
 import { useCallback, useState } from "react";
 
 import type { AdminApi, DlqMessage, DlqStatus } from "../../api/admin";
-import type { ApiFailure } from "../../api/http";
-import { formatTime } from "../../components/alertLabels";
-import { ApiErrorView } from "../../components/ApiErrorView";
+import { EmptyState, LoadMore } from "../../components/ListState";
+import { PageHeader } from "../../components/PageHeader";
+import { Card } from "../../components/ui/card";
+import { Tabs, TabsList, TabsTrigger } from "../../components/ui/tabs";
+import { toast } from "../../components/ui/sonner";
 import { usePagedList } from "../../components/usePagedList";
+import { DlqTable } from "./DlqTable";
 
-const STATUS_LABELS: Record<DlqStatus, string> = {
-  new: "ждёт разбора",
-  replayed: "повторено",
-  discarded: "выброшено",
+export const DLQ_STATUS_LABELS: Record<DlqStatus, string> = {
+  new: "Ждут разбора",
+  replayed: "Повторены",
+  discarded: "Выброшены",
 };
 
 interface DlqPageProps {
@@ -23,109 +27,50 @@ interface DlqPageProps {
 export function DlqPage({ api, canResolve }: DlqPageProps) {
   const [status, setStatus] = useState<DlqStatus | "">("new");
   const [version, setVersion] = useState(0);
-  const [reason, setReason] = useState("");
-  const [error, setError] = useState<ApiFailure | null>(null);
   // version в зависимостях: после решения список перечитывается с первой страницы.
   const load = useCallback((cursor: string | null) => api.listDlq(status, cursor), [api, status, version]); // eslint-disable-line react-hooks/exhaustive-deps
   const list = usePagedList<DlqMessage>(load);
 
-  const resolve = async (message: DlqMessage, action: "replay" | "discard") => {
+  const resolve = async (message: DlqMessage, action: "replay" | "discard", reason: string) => {
     const response = await api.resolveDlq(message.id, action, reason);
-    if (response.kind === "ok") {
-      setError(null);
-      setVersion((value) => value + 1);
-    } else {
-      setError(response);
+    if (response.kind === "error") {
+      return response;
     }
+    toast.success(action === "replay" ? "Сообщение отправлено на повторную обработку" : "Сообщение выброшено");
+    setVersion((value) => value + 1);
+    return null;
   };
 
   return (
-    <main>
-      <h1>Очередь ошибок (DLQ)</h1>
-      <p>
-        <label>
-          Показать{" "}
-          <select value={status} onChange={(event) => setStatus(event.target.value as DlqStatus | "")}>
-            <option value="">все</option>
-            {Object.entries(STATUS_LABELS).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        {canResolve && (
-          <label>
-            {" "}
-            Причина решения <input value={reason} onChange={(event) => setReason(event.target.value)} size={50} />
-          </label>
-        )}
-      </p>
-      <ApiErrorView error={error} />
-      {list.error !== null && <p role="alert">{list.error}</p>}
-      <DlqTable
-        items={list.items}
-        canResolve={canResolve}
-        reasonReady={reason.trim().length >= 3}
-        onResolve={(message, action) => void resolve(message, action)}
+    <>
+      <PageHeader
+        title="Очередь ошибок"
+        description="Сообщения от внешних систем, которые Alert Hub не смог обработать. Исправьте причину и повторите, или выбросите с пояснением."
       />
-      {!list.loading && list.error === null && list.items.length === 0 && <p>Сообщений нет</p>}
-      {list.loading && <p>Загрузка…</p>}
-      {list.hasMore && !list.loading && <button onClick={list.loadMore}>Показать ещё</button>}
-      {canResolve && <p>Кнопки становятся доступны, когда заполнена причина (не короче 3 символов).</p>}
-    </main>
-  );
-}
-
-interface TableProps {
-  items: DlqMessage[];
-  canResolve: boolean;
-  reasonReady: boolean;
-  onResolve: (message: DlqMessage, action: "replay" | "discard") => void;
-}
-
-function DlqTable({ items, canResolve, reasonReady, onResolve }: TableProps) {
-  return (
-    <table>
-      <thead>
-        <tr>
-          <th>Получено</th>
-          <th>Источник</th>
-          <th>Ошибка</th>
-          <th>Начало сообщения</th>
-          <th>Статус</th>
-          {canResolve && <th>Решение</th>}
-        </tr>
-      </thead>
-      <tbody>
-        {items.map((message) => (
-          <tr key={message.id} data-testid="dlq-row">
-            <td>{formatTime(message.received_at)}</td>
-            <td>
-              {message.source} / {message.routing_key}
-            </td>
-            <td>{message.error}</td>
-            <td>
-              <code>{message.payload_preview ?? "скрыто"}</code>
-            </td>
-            <td>{STATUS_LABELS[message.status]}</td>
-            {canResolve && (
-              <td>
-                {message.status === "new" && (
-                  <>
-                    <button disabled={!reasonReady} onClick={() => onResolve(message, "replay")}>
-                      Повторить
-                    </button>{" "}
-                    <button disabled={!reasonReady} onClick={() => onResolve(message, "discard")}>
-                      Выбросить
-                    </button>
-                  </>
-                )}
-              </td>
-            )}
-          </tr>
-        ))}
-      </tbody>
-    </table>
+      <Tabs value={status} onValueChange={(value) => setStatus(value as DlqStatus | "")} className="mb-4">
+        <TabsList>
+          {Object.entries(DLQ_STATUS_LABELS).map(([value, label]) => (
+            <TabsTrigger key={value} value={value}>
+              {label}
+            </TabsTrigger>
+          ))}
+          <TabsTrigger value="">Все</TabsTrigger>
+        </TabsList>
+      </Tabs>
+      <Card className="overflow-hidden">
+        {list.error !== null && (
+          <p role="alert" className="px-5 py-4 text-sm text-destructive">
+            {list.error}
+          </p>
+        )}
+        <DlqTable items={list.items} canResolve={canResolve} onResolve={resolve} />
+        {!list.loading && list.error === null && list.items.length === 0 && (
+          <EmptyState icon={InboxIcon} title="Сообщений нет">
+            Всё обработано.
+          </EmptyState>
+        )}
+        <LoadMore loading={list.loading} hasMore={list.hasMore} onMore={list.loadMore} />
+      </Card>
+    </>
   );
 }

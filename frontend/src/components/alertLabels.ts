@@ -1,5 +1,6 @@
 // Русские названия статусов, важности и событий журнала для страниц алертов. Без бизнес-логики.
 import type { AlertStatus } from "../api/alerts";
+import type { BadgeVariant } from "./ui/badge";
 
 export const ALERT_STATUS_LABELS: Record<AlertStatus, string> = {
   created: "Создан",
@@ -48,4 +49,59 @@ export const TIMELINE_EVENT_LABELS: Record<string, string> = {
 /** Время UTC из API — в локальном времени браузера пользователя. */
 export function formatTime(value: string | null | undefined): string {
   return value ? new Date(value).toLocaleString("ru-RU") : "—";
+}
+
+/** Цвет метки статуса алерта: открытые — тревожные, закрытые — спокойные. */
+export const ALERT_STATUS_VARIANTS: Record<AlertStatus, BadgeVariant> = {
+  created: "warning",
+  notified: "warning",
+  acknowledged: "default",
+  escalated: "danger",
+  resolved: "success",
+  auto_resolved: "neutral",
+};
+
+export const SEVERITY_VARIANTS: Record<string, BadgeVariant> = {
+  low: "neutral",
+  medium: "warning",
+  high: "danger",
+  critical: "danger",
+};
+
+export const ASSIGNMENT_STATUS_VARIANTS: Record<string, BadgeVariant> = {
+  pending: "warning",
+  timed_out: "danger",
+  acknowledged: "default",
+  in_progress: "default",
+  resolved: "success",
+  reassigned: "neutral",
+  rejected: "neutral",
+};
+
+/** Названия типов алертов по умолчанию (как в справочнике alert_types); неизвестный тип показывается кодом. */
+export const ALERT_TYPE_TITLES: Record<string, string> = {
+  "FR-1": "Температура в камере вне диапазона",
+  "FR-1a": "Неверный setpoint",
+  "FR-1b": "Неверный режим установки",
+  "FR-1c": "Камера выключена",
+  "FR-2": "Дверь открыта вне геозоны",
+  "FR-3": "Тревожная кнопка",
+  "FR-4": "Сигнализация груза",
+  "FR-5": "Документ просрочен",
+  "FR-6": "Документ истекает",
+  "FR-7": "Нет связи с PFT",
+  "FR-8": "Трекер молчит",
+  "FR-9": "Датчик молчит",
+  "FR-10": "Неверное время на трекере",
+  "TECH-DOCS": "Хранилище документов недоступно",
+  "TECH-GAP": "Дозапрос пропущенных сообщений не удался",
+  "TECH-DLQ": "Сообщение попало в очередь ошибок",
+  "TECH-DELIVERY": "Уведомление не доставлено",
+  "TECH-EMPLOYEE": "Сотрудник без табельного номера или с дублем",
+  "TECH-TRIP-UNIT": "Рейс без трекера",
+  "TECH-TRIP-TEMP": "В заказе нет температурного режима",
+};
+
+export function alertTypeTitle(code: string): string {
+  return ALERT_TYPE_TITLES[code] ?? code;
 }

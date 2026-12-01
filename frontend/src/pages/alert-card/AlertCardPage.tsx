@@ -1,24 +1,35 @@
-// Карточка алерта: что сработало, кому ушло и как отреагировали, и журнал событий по времени (ТЗ 7.1, 6.2).
-import { useCallback, useEffect, useState } from "react";
+// Карточка алерта: что сработало, кому ушло и как отреагировали, журнал; оператор может закрыть вручную (ТЗ 7.1, 6.2).
+import { ArrowLeftIcon, CircleCheckIcon } from "lucide-react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 
-import type { AlertDetails, AlertsApi, ApiResult, Assignment, TimelineEntry } from "../../api/alerts";
-import {
-  ALERT_STATUS_LABELS,
-  ASSIGNMENT_STATUS_LABELS,
-  SEVERITY_LABELS,
-  TIMELINE_EVENT_LABELS,
-  formatTime,
-} from "../../components/alertLabels";
-import { usePagedList } from "../../components/usePagedList";
+import type { AlertDetails, AlertsApi, ApiResult } from "../../api/alerts";
+import { AlertStatusBadge, SeverityBadge } from "../../components/AlertBadges";
+import { alertTypeTitle, formatTime } from "../../components/alertLabels";
+import { ApiErrorView } from "../../components/ApiErrorView";
+import { Loading } from "../../components/ListState";
+import { PageHeader } from "../../components/PageHeader";
+import { ReasonDialog } from "../../components/ReasonDialog";
+import { Badge } from "../../components/ui/badge";
+import { Button } from "../../components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
+import { toast } from "../../components/ui/sonner";
+import { Recipients } from "./Recipients";
+import { Timeline } from "./Timeline";
 
 interface AlertCardPageProps {
   api: AlertsApi;
   alertId: string;
+  /** Оператор может закрыть алерт и повторить уведомление. */
+  canOperate?: boolean;
   onBack: () => void;
 }
 
-export function AlertCardPage({ api, alertId, onBack }: AlertCardPageProps) {
+const OPEN_STATUSES = ["created", "notified", "acknowledged", "escalated"];
+
+export function AlertCardPage({ api, alertId, canOperate = false, onBack }: AlertCardPageProps) {
   const [card, setCard] = useState<ApiResult<AlertDetails> | null>(null);
+  const [version, setVersion] = useState(0);
+  const reload = useCallback(() => setVersion((value) => value + 1), []);
   useEffect(() => {
     let cancelled = false;
     void api.getAlert(alertId).then((response) => {
@@ -29,81 +40,104 @@ export function AlertCardPage({ api, alertId, onBack }: AlertCardPageProps) {
     return () => {
       cancelled = true;
     };
-  }, [api, alertId]);
+  }, [api, alertId, version]);
 
-  return (
-    <main>
-      <p>
-        <button onClick={onBack}>← Все алерты</button>
-      </p>
-      {card === null && <p>Загрузка…</p>}
-      {card?.kind === "error" && <p role="alert">{card.message}</p>}
-      {card?.kind === "ok" && <AlertSummaryBlock alert={card.data} />}
-      {card?.kind === "ok" && <Recipients assignments={card.data.assignments} />}
-      {card?.kind === "ok" && <Timeline api={api} alertId={alertId} />}
-    </main>
-  );
-}
-
-function AlertSummaryBlock({ alert }: { alert: AlertDetails }) {
   return (
     <>
-      <h1>
-        Алерт {alert.type_code}: {ALERT_STATUS_LABELS[alert.status]}
-      </h1>
-      <dl>
-        <dt>Важность</dt>
-        <dd>{SEVERITY_LABELS[alert.severity] ?? alert.severity}</dd>
-        <dt>Сработал</dt>
-        <dd>{formatTime(alert.triggered_at)}</dd>
-        <dt>Закрыт</dt>
-        <dd>{formatTime(alert.resolved_at)}</dd>
-        <dt>Рейс TMS</dt>
-        <dd>{alert.tms_trip_id ?? "—"}</dd>
-        <dt>Трекер, отсек, датчик</dt>
-        <dd>{[alert.unit_id, alert.compartment, alert.sensor].filter((part) => part != null).join(", ") || "—"}</dd>
-      </dl>
-      {alert.late && <p>Данные пришли с опозданием: нарушение уже в прошлом.</p>}
+      <Button variant="ghost" size="sm" className="-ml-2 mb-3" onClick={onBack}>
+        <ArrowLeftIcon /> Все алерты
+      </Button>
+      {card === null && <Loading />}
+      {card?.kind === "error" && <ApiErrorView error={card} />}
+      {card?.kind === "ok" && (
+        <>
+          <Header alert={card.data} api={api} canOperate={canOperate} onChanged={reload} />
+          <div className="grid gap-6 lg:grid-cols-3">
+            <div className="flex flex-col gap-6 lg:col-span-2">
+              <Recipients alert={card.data} api={api} canOperate={canOperate} onChanged={reload} />
+              <Timeline key={version} api={api} alertId={alertId} />
+            </div>
+            <Facts alert={card.data} />
+          </div>
+        </>
+      )}
     </>
   );
 }
 
-function Recipients({ assignments }: { assignments: Assignment[] }) {
+interface HeaderProps {
+  alert: AlertDetails;
+  api: AlertsApi;
+  canOperate: boolean;
+  onChanged: () => void;
+}
+
+function Header({ alert, api, canOperate, onChanged }: HeaderProps) {
+  const close = async (reason: string) => {
+    const response = await api.closeAlert(alert.id, reason);
+    if (response.kind === "error") {
+      return response;
+    }
+    toast.success("Алерт закрыт");
+    onChanged();
+    return null;
+  };
+  const actions = canOperate && OPEN_STATUSES.includes(alert.status) && (
+    <ReasonDialog
+      trigger={
+        <Button variant="outline">
+          <CircleCheckIcon /> Закрыть вручную
+        </Button>
+      }
+      title="Закрыть алерт вручную"
+      description="Эскалации отменятся, в журнале появится запись с вашей причиной."
+      confirmLabel="Закрыть алерт"
+      onConfirm={close}
+    />
+  );
   return (
-    <>
-      <h2>Получатели</h2>
-      {assignments.length === 0 && <p>Получателей нет</p>}
-      <ul>
-        {assignments.map((assignment) => (
-          <li key={assignment.id} data-testid="recipient">
-            Уровень {assignment.level}: {assignment.employee_name ?? "сотрудник"} —{" "}
-            {ASSIGNMENT_STATUS_LABELS[assignment.status] ?? assignment.status}
-            {assignment.reacted_at ? `, ${formatTime(assignment.reacted_at)}` : `, срок до ${formatTime(assignment.sla_deadline)}`}
-            {assignment.comment ? ` («${assignment.comment}»)` : ""}
-          </li>
-        ))}
-      </ul>
-    </>
+    <PageHeader
+      title={
+        <span className="flex flex-wrap items-center gap-2">
+          {alertTypeTitle(alert.type_code)} <AlertStatusBadge status={alert.status} />
+        </span>
+      }
+      description={`${alert.type_code} · сработал ${formatTime(alert.triggered_at)}`}
+      actions={actions}
+    />
   );
 }
 
-function Timeline({ api, alertId }: { api: AlertsApi; alertId: string }) {
-  const load = useCallback((cursor: string | null) => api.getTimeline(alertId, cursor), [api, alertId]);
-  const timeline = usePagedList<TimelineEntry>(load);
+function Facts({ alert }: { alert: AlertDetails }) {
+  const rows: [string, ReactNode][] = [
+    ["Важность", <SeverityBadge key="s" severity={alert.severity} />],
+    ["Сработал", formatTime(alert.triggered_at)],
+    ["Закрыт", formatTime(alert.resolved_at)],
+    ["Рейс TMS", alert.tms_trip_id ?? "—"],
+    ["Трекер", alert.unit_id ?? "—"],
+    ["Камера", alert.compartment ?? "—"],
+    ["Датчик", alert.sensor ?? "—"],
+  ];
   return (
-    <>
-      <h2>Журнал</h2>
-      {timeline.error !== null && <p role="alert">{timeline.error}</p>}
-      <ol>
-        {timeline.items.map((entry) => (
-          <li key={entry.id} data-testid="timeline-entry">
-            {formatTime(entry.recorded_at)} — {TIMELINE_EVENT_LABELS[entry.event] ?? entry.event}
-            {entry.actor_type && entry.actor_type !== "system" ? ` (${entry.actor_id ?? entry.actor_type})` : ""}
-          </li>
-        ))}
-      </ol>
-      {timeline.loading && <p>Загрузка…</p>}
-      {timeline.hasMore && !timeline.loading && <button onClick={timeline.loadMore}>Показать ещё</button>}
-    </>
+    <Card className="self-start">
+      <CardHeader>
+        <CardTitle>Подробности</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2.5 text-sm">
+          {rows.map(([label, value]) => (
+            <div key={label} className="contents">
+              <dt className="text-muted-foreground">{label}</dt>
+              <dd className="text-right">{value}</dd>
+            </div>
+          ))}
+        </dl>
+        {alert.late && (
+          <Badge variant="outline" className="mt-4">
+            Данные пришли с опозданием: нарушение уже в прошлом
+          </Badge>
+        )}
+      </CardContent>
+    </Card>
   );
 }

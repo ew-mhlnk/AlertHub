@@ -1,27 +1,21 @@
 // Клиенты API: кто и с какими правами ходит в /api/v1, выдача и отключение ключей (ТЗ 7.2; AGENTS 4, п. 21).
 // Ключ показывается один раз — сразу после выдачи; в БД хранится только его хэш.
-import { useCallback, useState, type FormEvent } from "react";
+import { KeyRoundIcon } from "lucide-react";
+import { useCallback, useState } from "react";
 
-import type { AdminApi, ApiClient, ApiClientCreated, ApiClientScope } from "../../api/admin";
-import type { ApiFailure } from "../../api/http";
+import type { AdminApi, ApiClient, ApiClientCreated } from "../../api/admin";
 import { formatTime } from "../../components/alertLabels";
-import { ApiErrorView } from "../../components/ApiErrorView";
+import { EmptyState, LoadMore } from "../../components/ListState";
+import { PageHeader } from "../../components/PageHeader";
+import { ConfirmButton } from "../../components/ConfirmButton";
+import { SecretOnce } from "../../components/SecretOnce";
+import { Badge } from "../../components/ui/badge";
+import { Card } from "../../components/ui/card";
+import { toast } from "../../components/ui/sonner";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
 import { usePagedList } from "../../components/usePagedList";
-
-const SCOPES: ApiClientScope[] = [
-  "events:write",
-  "checks:write",
-  "alerts:read",
-  "alerts:read:all",
-  "alerts:close",
-  "reactions:write",
-  "webhooks:manage",
-  "directories:manage",
-  "units:manage",
-  "ops:manage",
-  "api_clients:manage",
-];
-const IDENTITY_SYSTEMS = ["tms", "truckoffice", "telegram", "viber", "email"] as const;
+import { NewClientDialog } from "./NewClientDialog";
+import { IDENTITY_SYSTEMS } from "./scopes";
 
 interface ApiClientsPageProps {
   api: AdminApi;
@@ -32,41 +26,59 @@ interface ApiClientsPageProps {
 export function ApiClientsPage({ api, canManage }: ApiClientsPageProps) {
   const [version, setVersion] = useState(0);
   const [issued, setIssued] = useState<ApiClientCreated | null>(null);
-  const [error, setError] = useState<ApiFailure | null>(null);
   const load = useCallback((cursor: string | null) => api.listApiClients(cursor), [api, version]); // eslint-disable-line react-hooks/exhaustive-deps
   const list = usePagedList<ApiClient>(load);
 
   const deactivate = async (client: ApiClient) => {
     const response = await api.deactivateApiClient(client.id);
-    setError(response.kind === "ok" ? null : response);
+    if (response.kind === "error") {
+      toast.error(response.message);
+      return;
+    }
+    toast.success(`Ключ «${client.name}» отключён`);
     setVersion((value) => value + 1);
   };
 
   return (
-    <main>
-      <h1>Клиенты API</h1>
+    <>
+      <PageHeader
+        title="Клиенты API"
+        description="Внешние системы, которым разрешено обращаться к Alert Hub. У каждой свой ключ и свой набор прав."
+        actions={
+          canManage && (
+            <NewClientDialog
+              api={api}
+              onIssued={(client) => {
+                setIssued(client);
+                setVersion((value) => value + 1);
+              }}
+            />
+          )
+        }
+      />
       {issued !== null && (
-        <section role="status">
-          <h2>Ключ для «{issued.name}»</h2>
-          <p>Скопируйте его сейчас: больше он показан не будет.</p>
-          <code data-testid="issued-key">{issued.api_key}</code>
-        </section>
-      )}
-      <ApiErrorView error={error} />
-      {canManage && (
-        <NewClientForm
-          api={api}
-          onIssued={(client) => {
-            setIssued(client);
-            setVersion((value) => value + 1);
-          }}
+        <SecretOnce
+          title={`Ключ для «${issued.name}»`}
+          hint="Скопируйте его сейчас и передайте разработчикам системы: больше он показан не будет."
+          value={issued.api_key}
+          testId="issued-key"
         />
       )}
-      {list.error !== null && <p role="alert">{list.error}</p>}
-      <ApiClientsTable items={list.items} canManage={canManage} onDeactivate={(client) => void deactivate(client)} />
-      {list.loading && <p>Загрузка…</p>}
-      {list.hasMore && !list.loading && <button onClick={list.loadMore}>Показать ещё</button>}
-    </main>
+      <Card className="overflow-hidden">
+        {list.error !== null && (
+          <p role="alert" className="px-5 py-4 text-sm text-destructive">
+            {list.error}
+          </p>
+        )}
+        <ClientsTable items={list.items} canManage={canManage} onDeactivate={(client) => void deactivate(client)} />
+        {!list.loading && list.error === null && list.items.length === 0 && (
+          <EmptyState icon={KeyRoundIcon} title="Клиентов пока нет">
+            Выдайте ключ, чтобы внешняя система могла присылать события или читать алерты.
+          </EmptyState>
+        )}
+        <LoadMore loading={list.loading} hasMore={list.hasMore} onMore={list.loadMore} />
+      </Card>
+    </>
   );
 }
 
@@ -76,96 +88,57 @@ interface TableProps {
   onDeactivate: (client: ApiClient) => void;
 }
 
-function ApiClientsTable({ items, canManage, onDeactivate }: TableProps) {
+function ClientsTable({ items, canManage, onDeactivate }: TableProps) {
+  if (items.length === 0) {
+    return null;
+  }
+  const system = (value: string | null | undefined) =>
+    IDENTITY_SYSTEMS.find((item) => item.value === value)?.label ?? "—";
   return (
-    <table>
-      <thead>
-        <tr>
-          <th>Название</th>
-          <th>Права</th>
-          <th>От имени системы</th>
-          <th>Создан</th>
-          <th>Состояние</th>
-        </tr>
-      </thead>
-      <tbody>
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Название</TableHead>
+          <TableHead>Права</TableHead>
+          <TableHead>От имени системы</TableHead>
+          <TableHead>Создан</TableHead>
+          <TableHead>Состояние</TableHead>
+          {canManage && <TableHead />}
+        </TableRow>
+      </TableHeader>
+      <TableBody>
         {items.map((client) => (
-          <tr key={client.id} data-testid="api-client-row">
-            <td>{client.name}</td>
-            <td>{client.scopes.join(", ")}</td>
-            <td>{client.identity_system ?? "—"}</td>
-            <td>{formatTime(client.created_at)}</td>
-            <td>
-              {client.active ? "активен" : "отключён"}
-              {canManage && client.active && (
-                <>
-                  {" "}
-                  <button onClick={() => onDeactivate(client)}>Отключить</button>
-                </>
-              )}
-            </td>
-          </tr>
+          <TableRow key={client.id} data-testid="api-client-row">
+            <TableCell className="font-medium">{client.name}</TableCell>
+            <TableCell>
+              <div className="flex max-w-md flex-wrap gap-1">
+                {client.scopes.map((scope) => (
+                  <Badge key={scope} variant="neutral" className="font-mono">
+                    {scope}
+                  </Badge>
+                ))}
+              </div>
+            </TableCell>
+            <TableCell>{system(client.identity_system)}</TableCell>
+            <TableCell className="text-xs text-muted-foreground">{formatTime(client.created_at)}</TableCell>
+            <TableCell>
+              <Badge variant={client.active ? "success" : "neutral"}>{client.active ? "активен" : "отключён"}</Badge>
+            </TableCell>
+            {canManage && (
+              <TableCell className="text-right">
+                {client.active && (
+                  <ConfirmButton
+                    label="Отключить"
+                    title={`Отключить ключ «${client.name}»?`}
+                    description="Система с этим ключом сразу перестанет получать доступ. Отменить нельзя: понадобится новый ключ."
+                    onConfirm={() => onDeactivate(client)}
+                  />
+                )}
+              </TableCell>
+            )}
+          </TableRow>
         ))}
-      </tbody>
-    </table>
-  );
-}
-
-function NewClientForm({ api, onIssued }: { api: AdminApi; onIssued: (client: ApiClientCreated) => void }) {
-  const [name, setName] = useState("");
-  const [scopes, setScopes] = useState<ApiClientScope[]>([]);
-  const [system, setSystem] = useState("");
-  const [error, setError] = useState<ApiFailure | null>(null);
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    const identity = system === "" ? null : (system as (typeof IDENTITY_SYSTEMS)[number]);
-    const response = await api.createApiClient({
-      name,
-      scopes,
-      identity_system: identity,
-    });
-    if (response.kind === "ok") {
-      setError(null);
-      setName("");
-      setScopes([]);
-      onIssued(response.data);
-    } else {
-      setError(response);
-    }
-  };
-  const toggle = (scope: ApiClientScope) =>
-    setScopes((current) => (current.includes(scope) ? current.filter((item) => item !== scope) : [...current, scope]));
-
-  return (
-    <form onSubmit={(event) => void submit(event)} aria-label="Новый клиент API">
-      <h2>Выдать ключ</h2>
-      <label>
-        Название <input value={name} onChange={(event) => setName(event.target.value)} />
-      </label>{" "}
-      <label>
-        От имени системы{" "}
-        <select value={system} onChange={(event) => setSystem(event.target.value)}>
-          <option value="">нет (без реакций от имени сотрудников)</option>
-          {IDENTITY_SYSTEMS.map((value) => (
-            <option key={value} value={value}>
-              {value}
-            </option>
-          ))}
-        </select>
-      </label>
-      <fieldset>
-        <legend>Права</legend>
-        {SCOPES.map((scope) => (
-          <label key={scope}>
-            <input type="checkbox" checked={scopes.includes(scope)} onChange={() => toggle(scope)} /> {scope}{" "}
-          </label>
-        ))}
-      </fieldset>
-      <ApiErrorView error={error} />
-      <button type="submit" disabled={name.trim().length < 2 || scopes.length === 0}>
-        Выдать ключ
-      </button>
-    </form>
+      </TableBody>
+    </Table>
   );
 }

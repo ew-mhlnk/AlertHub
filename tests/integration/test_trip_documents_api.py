@@ -13,6 +13,7 @@ import asyncpg
 import httpx
 import pytest
 
+from alert_hub.adapters.db.alert_queries import SqlAlertQueries
 from alert_hub.adapters.db.api_clients import SqlApiClients
 from alert_hub.adapters.db.documents_parameters import SqlDocumentsParameters
 from alert_hub.adapters.db.engine import build_engine
@@ -52,7 +53,8 @@ async def documents_api(test_database: MigratedDatabase, owner: asyncpg.Connecti
             DocumentsParts(unit_of_work, TmsBridgeDocuments(http, load_documents_validator(CONTRACTS_DIR)),
                            SqlDocumentsParameters(engine, 0.0), SystemClock())
         )  # fmt: skip
-        ports = ApiPorts(unit_of_work, SqlApiClients(engine), TOKENS, SystemClock(), unit_of_work, documents.check)
+        ports = ApiPorts(unit_of_work, SqlApiClients(engine), TOKENS, SystemClock(), unit_of_work,
+                         SqlAlertQueries(engine), unit_of_work, documents.check)  # fmt: skip
         services = build_api_services(ports, MessengerSecrets(None, None), sql_guards(engine))
         app = create_app(probes=(), health_timeout_sec=1, services=services)
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:

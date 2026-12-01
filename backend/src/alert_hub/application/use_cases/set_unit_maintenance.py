@@ -41,24 +41,34 @@ class SetUnitMaintenance:
 
     async def execute(self, change: MaintenanceChange) -> MaintenanceState:
         """Возвращает новое состояние трекера."""
-        request = change.request
         now = self._clock.now()
-        validate_request(request, now)
+        validate_request(change.request, now)
         async with self._unit_of_work() as unit_of_work:
-            unit = await unit_of_work.maintenance.lock(request.unit_id)
-            if unit is None:
-                raise UnknownUnitError(f"Трекер {request.unit_id} не найден")
-            state = _new_state(unit, request, now)
-            await unit_of_work.maintenance.save(state)
-            await _schedule_expiry(unit_of_work, state)
-            action = ACTION_ENABLED if request.enabled else ACTION_DISABLED
-            details = (("until", "" if request.until is None else request.until.isoformat()),)
-            await unit_of_work.audit.append(AuditRecord(change.actor, action, "unit", unit.unit_id, request.reason,
-                                                        details))  # fmt: skip
+            state = await apply_maintenance_change(unit_of_work, change, now)
             await unit_of_work.commit()
-        logger.warning("unit_maintenance_changed", unit_id=unit.unit_id, enabled=request.enabled,
-                       actor_type=change.actor.type.value)  # fmt: skip
         return state
+
+
+async def apply_maintenance_change(
+    unit_of_work: MaintenanceUnitOfWork, change: MaintenanceChange, now: datetime
+) -> MaintenanceState:
+    """Шаги изменения внутри уже открытой транзакции: так же его применяет POST /events (unit.maintenance_*).
+
+    Запрос должен быть уже проверен validate_request. Ошибка — UnknownUnitError (404).
+    """
+    request = change.request
+    unit = await unit_of_work.maintenance.lock(request.unit_id)
+    if unit is None:
+        raise UnknownUnitError(f"Трекер {request.unit_id} не найден")
+    state = _new_state(unit, request, now)
+    await unit_of_work.maintenance.save(state)
+    await _schedule_expiry(unit_of_work, state)
+    action = ACTION_ENABLED if request.enabled else ACTION_DISABLED
+    details = (("until", "" if request.until is None else request.until.isoformat()),)
+    await unit_of_work.audit.append(AuditRecord(change.actor, action, "unit", unit.unit_id, request.reason, details))
+    logger.warning("unit_maintenance_changed", unit_id=unit.unit_id, enabled=request.enabled,
+                   actor_type=change.actor.type.value)  # fmt: skip
+    return state
 
 
 def _new_state(unit: Unit, request: MaintenanceRequest, now: datetime) -> MaintenanceState:

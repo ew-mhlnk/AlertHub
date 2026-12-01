@@ -9,6 +9,9 @@ from alert_hub.application.ports.callers import Caller
 from alert_hub.application.ports.tokens import TokenHasher
 from alert_hub.domain.journal.timeline import Actor, ActorType
 
+READ_ALL_SCOPE = "alerts:read:all"
+"""Scope «видеть алерты сотрудников любой системы» (AGENTS 4, п. 21)."""
+
 
 class UnauthenticatedError(Exception):
     """Нет учётных данных, они неверны или клиент выключен: ответ 401."""
@@ -34,4 +37,7 @@ class AuthenticateApiClient:
             raise UnauthenticatedError("Ключ API не принят")
         if scope not in client.scopes:
             raise ScopeMissingError(f"Нужен scope {scope}")
-        return Caller(Actor(ActorType.API_CLIENT, str(client.id)), client.identity_system)
+        reads_all = READ_ALL_SCOPE in client.scopes
+        return Caller(
+            Actor(ActorType.API_CLIENT, str(client.id)), client.identity_system, reads_all_employees=reads_all
+        )

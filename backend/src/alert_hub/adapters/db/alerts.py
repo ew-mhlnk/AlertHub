@@ -19,6 +19,8 @@ _COLUMNS = (
     "id, type_code, dedup_key, severity, status, triggered_at, directory_revision, trip_id, unit_id, compartment, "
     "sensor, late, resolution, resolved_at, criteria_snapshot, version"
 )
+ALERT_COLUMNS = _COLUMNS
+"""Колонки для чтения в других адаптерах (adapters/db/alert_queries.py)."""
 _OPEN = "status NOT IN ('resolved', 'auto_resolved')"
 _GET = text(f"SELECT {_COLUMNS} FROM alerts WHERE id = :id")
 # Блокировка строки алерта: реакции, закрытие и запись доставки одного алерта идут по очереди (AGENTS 9.2).
@@ -55,31 +57,31 @@ class SqlAlerts:
     async def get(self, alert_id: UUID) -> Alert | None:
         """Алерт по id без блокировки."""
         row = (await self._connection.execute(_GET, {"id": alert_id})).first()
-        return None if row is None else _alert(row)
+        return None if row is None else alert_from_row(row)
 
     async def lock(self, alert_id: UUID) -> Alert | None:
         """Алерт по id с блокировкой строки до конца транзакции (SELECT ... FOR UPDATE)."""
         row = (await self._connection.execute(_LOCK, {"id": alert_id})).first()
-        return None if row is None else _alert(row)
+        return None if row is None else alert_from_row(row)
 
     async def find_open_by_dedup_key(self, dedup_key: str) -> Alert | None:
         """Открытый алерт с ключом (FR-14)."""
         row = (await self._connection.execute(_FIND_OPEN, {"dedup_key": dedup_key})).first()
-        return None if row is None else _alert(row)
+        return None if row is None else alert_from_row(row)
 
     async def find_latest_by_dedup_key(self, dedup_key: str) -> Alert | None:
         """Последний алерт с ключом."""
         row = (await self._connection.execute(_FIND_LATEST, {"dedup_key": dedup_key})).first()
-        return None if row is None else _alert(row)
+        return None if row is None else alert_from_row(row)
 
     async def list_open_by_trip(self, trip_id: UUID) -> Sequence[Alert]:
         """Открытые алерты рейса."""
-        return [_alert(row) for row in await self._connection.execute(_LIST_OPEN_BY_TRIP, {"trip_id": trip_id})]
+        return [alert_from_row(row) for row in await self._connection.execute(_LIST_OPEN_BY_TRIP, {"trip_id": trip_id})]
 
     async def latest_per_unit(self, type_codes: Sequence[str], since: datetime) -> Sequence[Alert]:
         """Последний алерт каждого типа по трекеру и датчику (для проверки молчания)."""
         parameters = {"codes": list(type_codes), "since": since}
-        return [_alert(row) for row in await self._connection.execute(_LATEST_PER_UNIT, parameters)]
+        return [alert_from_row(row) for row in await self._connection.execute(_LATEST_PER_UNIT, parameters)]
 
     async def add(self, alert: Alert) -> None:
         """Новый алерт. Второй открытый с тем же ключом не даст вставить частичный уникальный индекс."""
@@ -126,7 +128,7 @@ def _parameters(alert: Alert) -> dict[str, Any]:
     }
 
 
-def _alert(row: Row[Any]) -> Alert:
+def alert_from_row(row: Row[Any]) -> Alert:
     return Alert(
         id=row.id,
         type_code=row.type_code,

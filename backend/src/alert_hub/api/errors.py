@@ -11,8 +11,10 @@ from fastapi.responses import JSONResponse, Response
 
 from alert_hub.adapters.observability.trace import current_trace_id
 from alert_hub.api.idempotency import InvalidIdempotencyKeyError
+from alert_hub.api.pagination import InvalidCursorError
 from alert_hub.application.ports.alerts import AlertConcurrencyError
 from alert_hub.application.ports.documents import DocumentsUnavailableError
+from alert_hub.application.ports.external_events import InvalidEventError
 from alert_hub.application.use_cases.authenticate_api_client import ScopeMissingError, UnauthenticatedError
 from alert_hub.application.use_cases.begin_idempotent_request import (
     IdempotencyKeyReusedError,
@@ -20,6 +22,7 @@ from alert_hub.application.use_cases.begin_idempotent_request import (
     RequestInProgressError,
 )
 from alert_hub.application.use_cases.enforce_rate_limit import RateLimitedError
+from alert_hub.application.use_cases.list_employee_alerts import EmployeeNotFoundError
 from alert_hub.domain.alerts.errors import (
     AlertAlreadyClosedError,
     AlertNotFoundError,
@@ -38,8 +41,10 @@ ERRORS: dict[type[Exception], tuple[int, str]] = {
     IdentitySystemMismatchError: (403, "identity_system_mismatch"),
     AlertNotFoundError: (404, "not_found"),
     UnknownUnitError: (404, "not_found"),
+    EmployeeNotFoundError: (404, "not_found"),
     InvalidMaintenanceError: (400, "invalid_request"),
     InvalidIdempotencyKeyError: (400, "invalid_request"),
+    InvalidCursorError: (400, "invalid_request"),
     AlertAlreadyClosedError: (409, "alert_closed"),
     InvalidReactionTransitionError: (409, "invalid_reaction_transition"),
     AlertConcurrencyError: (409, "concurrent_update"),
@@ -48,6 +53,7 @@ ERRORS: dict[type[Exception], tuple[int, str]] = {
     DocumentsUnavailableError: (503, "documents_unavailable"),
     ReassignTargetError: (422, "reassign_target_invalid"),
     IdempotencyKeyReusedError: (422, "idempotency_key_reused"),
+    InvalidEventError: (422, "invalid_event"),
 }
 """Исключение → HTTP-код и машиночитаемый code."""
 

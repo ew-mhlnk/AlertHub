@@ -31,6 +31,7 @@ from alert_hub.adapters.db.units import SqlUnits
 
 PFT_SOURCE = "pft"
 TMS_SOURCE = "tms"
+API_EVENTS_SOURCE = "api"
 
 
 class TransactionNotStartedError(Exception):
@@ -102,6 +103,11 @@ class SqlIngestionUnitOfWork:
     def tms_messages(self) -> SqlProcessedMessages:
         """Дедупликация событий TmsBridge."""
         return SqlProcessedMessages(self._active(), TMS_SOURCE)
+
+    @property
+    def api_events(self) -> SqlProcessedMessages:
+        """Дедупликация событий POST /events по (source, event_id)."""
+        return SqlProcessedMessages(self._active(), API_EVENTS_SOURCE)
 
     @property
     def readings(self) -> SqlReadings:

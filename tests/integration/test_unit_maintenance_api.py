@@ -13,6 +13,7 @@ import httpx
 import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from alert_hub.adapters.db.alert_queries import SqlAlertQueries
 from alert_hub.adapters.db.api_clients import SqlApiClients
 from alert_hub.adapters.db.engine import build_engine
 from alert_hub.adapters.db.unit_of_work import SqlIngestionUnitOfWork
@@ -31,7 +32,9 @@ TOKENS = HmacTokenHasher(TEST_SECURITY.hash_key)
 async def api(test_database: MigratedDatabase) -> AsyncIterator[httpx.AsyncClient]:
     engine: AsyncEngine = build_engine(test_database.app_url.replace("postgresql://", "postgresql+asyncpg://"))
     unit_of_work = lambda: SqlIngestionUnitOfWork(engine, "test-api", timedelta(minutes=1))  # noqa: E731
-    ports = ApiPorts(unit_of_work, SqlApiClients(engine), TOKENS, SystemClock(), unit_of_work)
+    ports = ApiPorts(
+        unit_of_work, SqlApiClients(engine), TOKENS, SystemClock(), unit_of_work, SqlAlertQueries(engine), unit_of_work
+    )
     app = create_app(
         probes=(),
         health_timeout_sec=1,

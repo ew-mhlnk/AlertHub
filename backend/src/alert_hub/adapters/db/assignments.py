@@ -16,6 +16,8 @@ _COLUMNS = (
     "id, alert_id, employee_id, level, required, status, sla_deadline, reacted_at, reacted_via, comment, "
     "reassigned_from_id, version, role, sla_sec, channels, fallback_channel, escalated_at"
 )
+ASSIGNMENT_COLUMNS = _COLUMNS
+"""Колонки для чтения в других адаптерах (adapters/db/alert_queries.py)."""
 _GET = text(f"SELECT {_COLUMNS} FROM alert_assignments WHERE id = :id")
 _LIST = text(f"SELECT {_COLUMNS} FROM alert_assignments WHERE alert_id = :alert_id ORDER BY created_at, level, id")
 _INSERT = text(
@@ -40,11 +42,11 @@ class SqlAssignments:
     async def get_assignment(self, assignment_id: UUID) -> AlertAssignment | None:
         """Назначение по id."""
         row = (await self._connection.execute(_GET, {"id": assignment_id})).first()
-        return None if row is None else _assignment(row)
+        return None if row is None else assignment_from_row(row)
 
     async def list_assignments(self, alert_id: UUID) -> Sequence[AlertAssignment]:
         """Получатели алерта в порядке назначения."""
-        return [_assignment(row) for row in await self._connection.execute(_LIST, {"alert_id": alert_id})]
+        return [assignment_from_row(row) for row in await self._connection.execute(_LIST, {"alert_id": alert_id})]
 
     async def add_assignment(self, assignment: AlertAssignment) -> None:
         """Новый получатель. Второй активный того же сотрудника не даст вставить уникальный индекс."""
@@ -90,7 +92,7 @@ def _parameters(assignment: AlertAssignment) -> dict[str, Any]:
     }
 
 
-def _assignment(row: Row[Any]) -> AlertAssignment:
+def assignment_from_row(row: Row[Any]) -> AlertAssignment:
     return AlertAssignment(
         id=row.id,
         alert_id=row.alert_id,

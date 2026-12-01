@@ -12,6 +12,8 @@ from alert_hub.api.services import ApiServices
 from alert_hub.api.v1.routers import (
     alerts,
     checks,
+    employees,
+    events,
     health,
     integrations_telegram,
     integrations_viber,
@@ -50,15 +52,17 @@ def create_app(
     app.include_router(health.router)
     install_error_handlers(app)
     if services is not None:
-        app.state.services = services
-        for router in (reactions.router, alerts.router, reaction_links.router):
-            app.include_router(router)
-        app.include_router(integrations_telegram.router)
-        app.include_router(integrations_viber.router)
-        app.include_router(units.router)
-        if services.check_trip is not None:
-            app.include_router(checks.router)
+        _include_v1(app, services)
     return app
+
+
+def _include_v1(app: FastAPI, services: ApiServices) -> None:
+    app.state.services = services
+    routers = (reactions, alerts, reaction_links, integrations_telegram, integrations_viber, units, employees, events)
+    for module in routers:
+        app.include_router(module.router)
+    if services.check_trip is not None:
+        app.include_router(checks.router)
 
 
 def _lifespan(

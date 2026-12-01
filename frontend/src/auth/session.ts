@@ -15,6 +15,8 @@ export interface ConsoleSession {
   signIn(): Promise<void>;
   signOut(): Promise<void>;
   completeSignIn(): Promise<void>;
+  /** Токен для запросов к API (Authorization: Bearer); null — пользователь не вошёл или вход истёк. */
+  accessToken(): Promise<string | null>;
 }
 
 export function createOidcSession(): ConsoleSession {
@@ -42,6 +44,10 @@ export function createOidcSession(): ConsoleSession {
     signOut: () => manager.signoutRedirect(),
     async completeSignIn() {
       await manager.signinRedirectCallback();
+    },
+    async accessToken() {
+      const user = await manager.getUser();
+      return user === null || user.expired === true ? null : user.access_token;
     },
   };
 }

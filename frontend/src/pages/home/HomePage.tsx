@@ -1,5 +1,5 @@
 // Главная страница каркаса: кто вошёл, с какими ролями, и состояние сервиса по /health/ready.
-// Страницы алертов, журнала и справочников появляются на следующих этапах (AGENTS 5).
+// Отсюда — переход к списку алертов; справочники появятся на следующих этапах (AGENTS 5).
 import { useEffect, useState } from "react";
 
 import type { HealthReady } from "../../api/client";
@@ -9,6 +9,8 @@ import { StatusBadge } from "../../components/StatusBadge";
 interface HomePageProps {
   session: ConsoleSession;
   loadHealth: () => Promise<HealthReady>;
+  /** Переход к списку алертов; без него ссылка не показывается. */
+  onOpenAlerts?: () => void;
 }
 
 const DEPENDENCY_LABELS: Record<string, string> = {
@@ -18,7 +20,7 @@ const DEPENDENCY_LABELS: Record<string, string> = {
   pft_heartbeat: "Связь с PFT",
 };
 
-export function HomePage({ session, loadHealth }: HomePageProps) {
+export function HomePage({ session, loadHealth, onOpenAlerts }: HomePageProps) {
   const [user, setUser] = useState<ConsoleUser | null | undefined>(undefined);
   const [health, setHealth] = useState<HealthReady | null>(null);
   const [healthError, setHealthError] = useState(false);
@@ -47,6 +49,11 @@ export function HomePage({ session, loadHealth }: HomePageProps) {
         <span data-testid="user-roles">{user.roles.length > 0 ? user.roles.join(", ") : "нет"}</span>
       </p>
       <button onClick={() => void session.signOut()}>Выйти</button>
+      {onOpenAlerts && (
+        <p>
+          <button onClick={onOpenAlerts}>Алерты</button>
+        </p>
+      )}
       <h2>Состояние сервиса</h2>
       {healthError && <p>Не удалось получить состояние сервиса</p>}
       {health && (

@@ -2,14 +2,17 @@
 
 from dataclasses import dataclass
 
+from alert_hub.application.ports.alert_queries import AlertQueries
 from alert_hub.application.ports.api_clients import ApiClientDirectory
 from alert_hub.application.ports.clock import Clock
 from alert_hub.application.ports.console_tokens import ConsoleTokenVerifier
+from alert_hub.application.ports.external_events import ExternalEventUnitOfWorkFactory
 from alert_hub.application.ports.idempotency import IdempotencyStore
 from alert_hub.application.ports.liveness import MaintenanceUnitOfWorkFactory
 from alert_hub.application.ports.notifications import NotificationUnitOfWorkFactory
 from alert_hub.application.ports.rate_limit import ApiParametersSource, RequestCounter
 from alert_hub.application.ports.tokens import TokenHasher
+from alert_hub.application.use_cases.accept_external_event import AcceptExternalEvent
 from alert_hub.application.use_cases.authenticate_api_client import AuthenticateApiClient
 from alert_hub.application.use_cases.authenticate_console_user import AuthenticateConsoleUser
 from alert_hub.application.use_cases.begin_idempotent_request import BeginIdempotentRequest
@@ -17,13 +20,23 @@ from alert_hub.application.use_cases.check_trip_documents import CheckTripDocume
 from alert_hub.application.use_cases.close_alert_manually import CloseAlertManually
 from alert_hub.application.use_cases.enforce_rate_limit import EnforceRateLimit
 from alert_hub.application.use_cases.escalation_assembly import build_escalate_assignment
+from alert_hub.application.use_cases.event_unit_maintenance import (
+    MAINTENANCE_FINISHED,
+    MAINTENANCE_STARTED,
+    UnitMaintenanceEvent,
+)
 from alert_hub.application.use_cases.finish_idempotent_request import FinishIdempotentRequest
+from alert_hub.application.use_cases.list_alerts import ListAlerts
+from alert_hub.application.use_cases.list_employee_alerts import ListEmployeeAlerts
 from alert_hub.application.use_cases.react_via_api import ReactViaApi
 from alert_hub.application.use_cases.react_via_link import ReactViaLink
 from alert_hub.application.use_cases.react_via_messenger import ReactViaMessenger
 from alert_hub.application.use_cases.record_alert_event import RecordAlertEvent
 from alert_hub.application.use_cases.record_reaction import RecordReaction
+from alert_hub.application.use_cases.resend_notification import ResendNotification
 from alert_hub.application.use_cases.set_unit_maintenance import SetUnitMaintenance
+from alert_hub.application.use_cases.show_alert import ShowAlert
+from alert_hub.application.use_cases.show_alert_timeline import ShowAlertTimeline
 from alert_hub.application.use_cases.show_reaction_link import ShowReactionLink
 
 
@@ -44,6 +57,8 @@ class ApiPorts:
     tokens: TokenHasher
     clock: Clock
     maintenance_unit_of_work: MaintenanceUnitOfWorkFactory
+    alert_queries: AlertQueries
+    events_unit_of_work: ExternalEventUnitOfWorkFactory
     check_trip: CheckTripDocuments | None = None
     """Проверка документов (этап 6). None — роутер /checks/trip не подключается (тесты других этапов)."""
 
@@ -62,6 +77,16 @@ class ApiGuards:
 
 
 @dataclass(frozen=True, slots=True)
+class AlertReads:
+    """Сценарии чтения алертов: список, карточка, журнал, «мои алерты»."""
+
+    list_alerts: ListAlerts
+    show_alert: ShowAlert
+    show_timeline: ShowAlertTimeline
+    list_employee_alerts: ListEmployeeAlerts
+
+
+@dataclass(frozen=True, slots=True)
 class ApiServices:
     """Готовые сценарии для роутеров."""
 
@@ -77,6 +102,9 @@ class ApiServices:
     close_alert: CloseAlertManually
     messengers: MessengerSecrets
     set_maintenance: SetUnitMaintenance
+    resend: ResendNotification
+    reads: AlertReads
+    accept_event: AcceptExternalEvent
     check_trip: CheckTripDocuments | None = None
 
 
@@ -97,5 +125,21 @@ def build_api_services(ports: ApiPorts, messengers: MessengerSecrets, guards: Ap
         close_alert=CloseAlertManually(ports.unit_of_work, journal, ports.clock),
         messengers=messengers,
         set_maintenance=SetUnitMaintenance(ports.maintenance_unit_of_work, ports.clock),
+        resend=ResendNotification(ports.unit_of_work, ports.clock),
         check_trip=ports.check_trip,
+        reads=_reads(ports.alert_queries),
+        accept_event=_accept_event(ports),
     )
+
+
+def _reads(queries: AlertQueries) -> AlertReads:
+    return AlertReads(ListAlerts(queries), ShowAlert(queries), ShowAlertTimeline(queries), ListEmployeeAlerts(queries))
+
+
+def _accept_event(ports: ApiPorts) -> AcceptExternalEvent:
+    # Реестр типов POST /events: новый тип — новый обработчик и строка здесь (принцип 3.3).
+    handlers = {
+        MAINTENANCE_STARTED: UnitMaintenanceEvent(enabled=True, clock=ports.clock),
+        MAINTENANCE_FINISHED: UnitMaintenanceEvent(enabled=False, clock=ports.clock),
+    }
+    return AcceptExternalEvent(ports.events_unit_of_work, handlers)

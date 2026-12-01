@@ -18,6 +18,8 @@ class Caller:
     actor: Actor
     identity_system: IdentitySystem | None
     acts_for_any_system: bool = False
+    reads_all_employees: bool = False
+    """Видит «мои алерты» любого сотрудника: клиент со scope alerts:read:all или пользователь консоли (п. 21)."""
 
     @property
     def key(self) -> str:
@@ -27,3 +29,7 @@ class Caller:
     def may_act_for(self, system: IdentitySystem) -> bool:
         """Может ли автор действовать от имени сотрудника этой системы (AGENTS 4, п. 21)."""
         return self.acts_for_any_system or self.identity_system is system
+
+    def may_read_alerts_of(self, system: IdentitySystem) -> bool:
+        """Может ли автор читать алерты сотрудника этой системы (GET /employees/{id}/alerts, AGENTS 4, п. 21)."""
+        return self.reads_all_employees or self.identity_system is system

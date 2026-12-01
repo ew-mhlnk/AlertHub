@@ -11,6 +11,7 @@ from alert_hub.adapters.broker.health import BrokerProbe
 from alert_hub.adapters.cache.client import build_redis
 from alert_hub.adapters.cache.health import RedisProbe
 from alert_hub.adapters.cache.rate_limiter import RedisRequestCounter
+from alert_hub.adapters.db.alert_queries import SqlAlertQueries
 from alert_hub.adapters.db.api_clients import SqlApiClients
 from alert_hub.adapters.db.api_parameters import SqlApiParameters
 from alert_hub.adapters.db.documents_parameters import SqlDocumentsParameters
@@ -99,6 +100,8 @@ def _services(engine: AsyncEngine, check_trip: CheckTripDocuments, guards: ApiGu
         tokens=HmacTokenHasher(security.hash_key),
         clock=SystemClock(),
         maintenance_unit_of_work=lambda: SqlIngestionUnitOfWork(engine, API_WORKER_ID, API_JOB_LEASE),
+        alert_queries=SqlAlertQueries(engine),
+        events_unit_of_work=lambda: SqlIngestionUnitOfWork(engine, API_WORKER_ID, API_JOB_LEASE),
         check_trip=check_trip,
     )
     messengers = MessengerSecrets(

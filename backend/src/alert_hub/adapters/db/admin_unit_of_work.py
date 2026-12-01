@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncTransactio
 
 from alert_hub.adapters.db.api_client_admin import SqlApiClientAdmin
 from alert_hub.adapters.db.audit_log import SqlAuditLog
+from alert_hub.adapters.db.directories import SqlDirectories
 from alert_hub.adapters.db.dlq_admin import SqlDlqAdmin
 from alert_hub.adapters.db.unit_of_work import TransactionNotStartedError
 from alert_hub.adapters.db.webhook_subscriptions import SqlWebhookSubscriptions
@@ -57,6 +58,11 @@ class SqlAdminUnitOfWork:
     def webhooks(self) -> SqlWebhookSubscriptions:
         """Подписки webhooks."""
         return SqlWebhookSubscriptions(self._active())
+
+    @property
+    def directories(self) -> SqlDirectories:
+        """Справочники и их история."""
+        return SqlDirectories(self._active())
 
     @property
     def audit(self) -> SqlAuditLog:

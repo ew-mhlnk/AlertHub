@@ -74,7 +74,7 @@ async def test_reconcile_schedules_tail_that_seq_cannot_see() -> None:
     follow_up = await _reconciler(store, pft).execute(_job(JobKind.RECONCILE, scope="units_state"))
     gaps = store.jobs_of(JobKind.GAP_RECOVERY)
     assert [dict(stored.job.arguments) for stored in gaps] == [
-        {"unit_id": "U1", "first_seq": "1000", "last_seq": "1000"}
+        {"unit_id": "U1", "first_seq": "1000", "last_seq": "1000", "origin": "reconcile"}
     ]
     assert store.sequences["U1"].last_seq == 1000
     assert follow_up is not None

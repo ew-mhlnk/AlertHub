@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 
+from alert_hub.api.metrics_service import MetricsService
 from alert_hub.application.ports.admin import AdminUnitOfWorkFactory, DeadLetterReplayer
 from alert_hub.application.ports.alert_queries import AlertQueries
 from alert_hub.application.ports.api_clients import ApiClientDirectory
@@ -167,6 +168,8 @@ class ApiServices:
     accept_event: AcceptExternalEvent
     check_trip: CheckTripDocuments | None = None
     admin: AdminServices | None = None
+    metrics: MetricsService | None = None
+    """GET /metrics. None — эндпоинт не подключается."""
 
 
 def build_api_services(ports: ApiPorts, messengers: MessengerSecrets, guards: ApiGuards) -> ApiServices:

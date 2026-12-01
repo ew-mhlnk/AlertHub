@@ -1,0 +1,149 @@
+# Правила оповещения дежурных на метрики Alert Hub (NFR-8; AGENTS 4, п. 32).
+# Пороги — допущения под ёмкость п. 32 (5 000 трекеров, сообщение в 30 с); уточняются после запуска.
+# runbook — инструкция дежурному в docs/runbooks/. Проверка файла: promtool check rules alert-rules.yml.
+groups:
+  - name: alerthub-availability
+    rules:
+      - alert: AlertHubApiDown
+        expr: up{job="alerthub-api"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "API Alert Hub не отвечает на /metrics"
+          runbook: docs/runbooks/alerthub-down.md
+      - alert: AlertHubMetricsSourceDown
+        expr: alerthub_metrics_source_up == 0
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "Источник {{ $labels.source }} недоступен для Alert Hub"
+          runbook: docs/runbooks/alerthub-down.md
+      - alert: AlertHubHeartbeatStale
+        expr: time() - alerthub_heartbeat_last_sent_timestamp_seconds > 180
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "Внешний пульс Alert Hub не уходит больше 3 минут"
+          description: "Внешний мониторинг тоже должен поднять тревогу сам: он ждёт пульс раз в минуту."
+          runbook: docs/runbooks/alerthub-down.md
+
+  - name: alerthub-ingestion
+    rules:
+      - alert: AlertHubQueueNoConsumers
+        expr: alerthub_queue_consumers == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "У очереди {{ $labels.queue }} нет потребителей: воркеры не работают"
+          runbook: docs/runbooks/alerthub-down.md
+      - alert: AlertHubQueueBacklog
+        expr: alerthub_queue_messages{queue!="alerthub.dlq"} > 1000
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "В очереди {{ $labels.queue }} копится {{ $value }} сообщений"
+          runbook: docs/runbooks/late-alerts-after-outage.md
+      - alert: AlertHubProcessingSlow
+        expr: alerthub_processing_delay_seconds{quantile="0.99"} > 5
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "99 % показаний сохраняются дольше 5 с после получения (цель 5.5 — уведомление за 10 с)"
+          runbook: docs/runbooks/late-alerts-after-outage.md
+      - alert: AlertHubNoReadings
+        expr: alerthub_last_reading_age_seconds > 600
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "Больше 10 минут не сохранено ни одного показания"
+          runbook: docs/runbooks/pft-unavailable.md
+      - alert: AlertHubPftHeartbeatLost
+        expr: alerthub_pft_heartbeat_age_seconds > 300
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "Heartbeat PFT не приходит больше 5 минут (FR-7)"
+          runbook: docs/runbooks/pft-unavailable.md
+      - alert: AlertHubSeqGapsHigh
+        expr: sum(alerthub_gap_recoveries_last_day{origin="stream"}) > 500
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "За сутки больше 500 пропусков seq в потоке PFT"
+          runbook: docs/runbooks/pft-unavailable.md
+      - alert: AlertHubReconcileDiscrepancies
+        expr: sum(alerthub_gap_recoveries_last_day{origin="reconcile"}) > 50
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "Сверка с PFT за сутки нашла больше 50 расхождений: брокер теряет сообщения"
+          runbook: docs/runbooks/pft-unavailable.md
+      - alert: AlertHubGapRecoveryFailed
+        expr: sum(alerthub_gap_recoveries_last_day{status="failed"}) > 0
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "Дозапрос пропусков у PFT не удался {{ $value }} раз за сутки"
+          runbook: docs/runbooks/pft-unavailable.md
+
+  - name: alerthub-processing
+    rules:
+      - alert: AlertHubDlqNotEmpty
+        expr: alerthub_dlq_messages{status="new"} > 0
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $value }} сообщений в DLQ ждут разбора дежурным"
+          runbook: docs/runbooks/dlq-growing.md
+      - alert: AlertHubDlqGrowing
+        expr: delta(alerthub_dlq_messages{status="new"}[1h]) > 50
+        labels: { severity: critical }
+        annotations:
+          summary: "DLQ растёт: больше 50 новых сообщений за час"
+          runbook: docs/runbooks/dlq-growing.md
+      - alert: AlertHubScheduledJobsLag
+        expr: alerthub_scheduled_jobs_lag_seconds > 60
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "Задачи {{ $labels.kind }} отстают от срока на {{ $value }} с (SLO эскалации — 60 с)"
+          runbook: docs/runbooks/jobs-lag.md
+      - alert: AlertHubScheduledJobsFailed
+        expr: delta(alerthub_scheduled_jobs_failed[1h]) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: "Задачи {{ $labels.kind }} провалены после всех попыток"
+          runbook: docs/runbooks/jobs-lag.md
+
+  - name: alerthub-alerts
+    rules:
+      - alert: AlertHubTechAlertsOpen
+        expr: sum by (type_code) (alerthub_alerts_open{type_code=~"TECH-.*"}) > 0
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "Открыт технический алерт {{ $labels.type_code }}"
+          runbook: docs/runbooks/README.md
+      - alert: AlertHubAlertStorm
+        expr: sum(increase(alerthub_alerts_created_total[10m])) > 200
+        labels: { severity: warning }
+        annotations:
+          summary: "Шторм алертов: больше 200 за 10 минут"
+          runbook: docs/runbooks/late-alerts-after-outage.md
+      - alert: AlertHubDeliveryFailures
+        expr: |
+          sum by (channel) (alerthub_deliveries_last_hour{status="permanent_failure"})
+            / sum by (channel) (alerthub_deliveries_last_hour) > 0.1
+          and sum by (channel) (alerthub_deliveries_last_hour) >= 20
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "Канал {{ $labels.channel }}: больше 10 % доставок за час не удались"
+          runbook: docs/runbooks/delivery-failures.md
+      - alert: AlertHubSlowReactions
+        expr: alerthub_reaction_time_seconds{quantile="0.9"} > 3600
+        for: 1h
+        labels: { severity: info }
+        annotations:
+          summary: "90 % реакций на алерты дольше часа: проверьте получателей и SLA"
+          runbook: docs/runbooks/delivery-failures.md

@@ -6,6 +6,7 @@
 Этап 4: таймеры эскалации из scheduled_jobs (FR-40…FR-44; NFR-4, NFR-5).
 Этап 5: контроль молчания (FR-7…FR-10, FR-15, FR-16).
 Этап 6: проверка документов после событий рейса и раз в сутки (FR-5, FR-6, FR-22).
+Этап 7: сроки хранения (retention) и внешний «пульс» раз в минуту (AGENTS 4, пп. 23, 26).
 """
 
 import asyncio
@@ -15,8 +16,9 @@ import structlog
 
 from alert_hub.adapters.broker.declare_topology import declare_topology
 from alert_hub.adapters.observability.logging import configure_logging
-from alert_hub.config import DocumentsSettings, IngestionSettings, SecuritySettings, Settings
+from alert_hub.config import DocumentsSettings, HeartbeatSettings, IngestionSettings, SecuritySettings, Settings
 from alert_hub.config_channels import ChannelSettings
+from alert_hub.workers.heartbeat_wiring import build_heartbeat
 from alert_hub.workers.ingestion import build_ingestion_worker
 from alert_hub.workers.notifications import build_notification_worker
 
@@ -32,12 +34,14 @@ async def run() -> None:
     security = SecuritySettings.from_environment()
     worker = build_ingestion_worker(settings, ingestion, security, DocumentsSettings.from_environment())
     notifier = build_notification_worker(settings, ingestion, security, ChannelSettings.from_environment())
+    heartbeat = build_heartbeat(settings, HeartbeatSettings.from_environment())
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for signal_number in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(signal_number, stop.set)
     logger.info("workers_started")
-    await asyncio.gather(worker.run(stop), notifier.run(stop))
+    loops = [worker.run(stop), notifier.run(stop), *([] if heartbeat is None else [heartbeat.run(stop)])]
+    await asyncio.gather(*loops)
     logger.info("workers_stopped")
 
 

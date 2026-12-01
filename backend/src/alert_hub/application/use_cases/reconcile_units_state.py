@@ -14,7 +14,7 @@ from alert_hub.application.ports.ingestion_unit_of_work import IngestionUnitOfWo
 from alert_hub.application.ports.parameters import IngestionParametersSource
 from alert_hub.application.ports.pft import PftClient, PftUnitState
 from alert_hub.application.ports.scheduled_jobs import ClaimedJob, JobKind, NewJob
-from alert_hub.application.use_cases.gap_recovery_job import GapRecoveryTask, gap_recovery_job
+from alert_hub.application.use_cases.gap_recovery_job import GAP_FROM_RECONCILE, GapRecoveryTask, gap_recovery_job
 from alert_hub.domain.models.telemetry import SeqRange
 from alert_hub.domain.models.unit import UnitSequence
 
@@ -68,7 +68,7 @@ class ReconcileUnitsState:
             if state.last_seq > current.last_seq:
                 gap = SeqRange(first_seq=current.last_seq + 1, last_seq=state.last_seq)
                 task = GapRecoveryTask(unit_id=state.unit_id, gap=gap)
-                await unit_of_work.jobs.schedule(gap_recovery_job(task, self._deps.clock.now()))
+                await unit_of_work.jobs.schedule(gap_recovery_job(task, self._deps.clock.now(), GAP_FROM_RECONCILE))
                 logger.warning("reconcile_gap_detected", unit_id=state.unit_id, first_missing=gap.first_seq,
                                last_missing=gap.last_seq)  # fmt: skip
             await unit_of_work.units.save_sequence(_aligned_with_pft(current, state))

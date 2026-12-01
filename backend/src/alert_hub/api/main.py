@@ -1,5 +1,7 @@
 """Точка входа API: uvicorn alert_hub.api.main:app. Здесь собираются реальные адаптеры."""
 
+import os
+from dataclasses import replace
 from datetime import timedelta
 
 import httpx
@@ -9,8 +11,10 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from alert_hub.adapters.broker.dlq_replayer import RabbitDlqReplayer
 from alert_hub.adapters.broker.health import BrokerProbe
+from alert_hub.adapters.broker.queue_metrics import RabbitQueueMetrics
 from alert_hub.adapters.cache.client import build_redis
 from alert_hub.adapters.cache.health import RedisProbe
+from alert_hub.adapters.cache.heartbeat_log import RedisHeartbeatLog
 from alert_hub.adapters.cache.rate_limiter import RedisRequestCounter
 from alert_hub.adapters.db.admin_unit_of_work import SqlAdminUnitOfWork
 from alert_hub.adapters.db.alert_queries import SqlAlertQueries
@@ -20,6 +24,7 @@ from alert_hub.adapters.db.documents_parameters import SqlDocumentsParameters
 from alert_hub.adapters.db.engine import build_engine
 from alert_hub.adapters.db.health import DatabaseProbe
 from alert_hub.adapters.db.idempotency_keys import SqlIdempotencyStore
+from alert_hub.adapters.db.metrics import SqlMetrics
 from alert_hub.adapters.db.pft_heartbeat_health import PftHeartbeatProbe
 from alert_hub.adapters.db.unit_of_work import SqlIngestionUnitOfWork
 from alert_hub.adapters.directories.json_schemas import JsonSchemaDirectories
@@ -32,9 +37,11 @@ from alert_hub.adapters.security.secret_cipher import AesGcmSecretCipher
 from alert_hub.adapters.security.webhook_url_guard import DnsWebhookUrlGuard
 from alert_hub.adapters.system_clock import SystemClock
 from alert_hub.api.app import ShutdownHook, create_app
+from alert_hub.api.metrics_service import MetricsService
 from alert_hub.api.services import AdminPorts, ApiGuards, ApiPorts, ApiServices, MessengerSecrets, build_api_services
 from alert_hub.application.use_cases.check_readiness import InformationalProbe
 from alert_hub.application.use_cases.check_trip_documents import CheckTripDocuments
+from alert_hub.application.use_cases.collect_metrics import CollectMetrics
 from alert_hub.application.use_cases.documents_assembly import DocumentsParts, build_documents_services
 from alert_hub.config import DocumentsSettings, SecuritySettings, Settings
 from alert_hub.config_api import OidcSettings, WebhookSettings
@@ -61,11 +68,14 @@ def build_app() -> FastAPI:
     check_trip, close_documents = _check_trip(engine, DocumentsSettings.from_environment())
     replayer = RabbitDlqReplayer(settings.rabbitmq_url)
     guards, close_oidc = _guards(engine, redis, OidcSettings.from_environment())
+    queues = RabbitQueueMetrics(settings.rabbitmq_url)
+    collect = CollectMetrics((SqlMetrics(engine), queues, RedisHeartbeatLog(redis)), settings.health_timeout_sec * 2)
+    metrics = MetricsService(collect, os.environ.get("ALERTHUB_METRICS_TOKEN", "").strip() or None)
     return create_app(
         probes=probes,
         health_timeout_sec=settings.health_timeout_sec,
-        on_shutdown=(close_documents, close_oidc, replayer.close, engine.dispose, redis.aclose),
-        services=_services(engine, check_trip, guards, replayer),
+        on_shutdown=(close_documents, close_oidc, replayer.close, queues.close, engine.dispose, redis.aclose),
+        services=replace(_services(engine, check_trip, guards, replayer), metrics=metrics),
     )
 
 

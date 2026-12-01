@@ -96,6 +96,24 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/HealthReady" }
 
+  /metrics:
+    get:
+      tags: [health]
+      operationId: getMetrics
+      summary: Метрики для Prometheus (NFR-8; AGENTS 4, п. 32)
+      description: |
+        Текстовый формат Prometheus 0.0.4. Значения считаются в момент запроса из PostgreSQL, RabbitMQ и Redis,
+        поэтому любая реплика API отдаёт одно и то же. Если задан `ALERTHUB_METRICS_TOKEN`, нужен заголовок
+        `Authorization: Bearer <токен>` (ключи API и вход консоли здесь не действуют). Перечень метрик и правила
+        оповещения — `infra/prometheus/`.
+      security: []
+      responses:
+        "200":
+          description: Метрики
+          content:
+            text/plain:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
   /api/v1/events:
     post:
       tags: [events]

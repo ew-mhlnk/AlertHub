@@ -20,6 +20,7 @@ from alert_hub.api.v1.routers import (
     health,
     integrations_telegram,
     integrations_viber,
+    metrics,
     reaction_links,
     reactions,
     units,
@@ -67,6 +68,9 @@ def _include_v1(app: FastAPI, services: ApiServices) -> None:
         app.include_router(module.router)
     if services.check_trip is not None:
         app.include_router(checks.router)
+    if services.metrics is not None:
+        app.state.metrics = services.metrics
+        app.include_router(metrics.router)
     if services.admin is not None:
         app.include_router(api_clients.router)
         app.include_router(dlq.router)

@@ -17,6 +17,8 @@ class IngestionParameters:
     pft_history_limit — п. 18 и 5.1 п. 7: сколько PFT хранит телеметрию.
     seq_reset_tolerance — п. 19: насколько новее должно быть показание с меньшим seq, чтобы считать это сбросом.
     units_state_interval, units_registry_interval — периодичность сверки 5.4 (5 минут и час).
+    reconcile_in_flight_grace — сверка не трогает трекер, если его последнее сообщение у PFT моложе этого:
+    оно, скорее всего, ещё в очереди (NFR-3: при нагрузке иначе каждый трекер дал бы ложный дозапрос).
     """
 
     clock_future_tolerance: timedelta
@@ -24,6 +26,7 @@ class IngestionParameters:
     seq_reset_tolerance: timedelta
     units_state_interval: timedelta
     units_registry_interval: timedelta
+    reconcile_in_flight_grace: timedelta
 
 
 class IngestionParametersSource(Protocol):

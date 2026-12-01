@@ -6,10 +6,11 @@
 
 ## Статус
 
-Сдан этап 0 (каркас и контракты). На ревью **этап 1 — приём данных PFT**: воркер читает очередь `pft.telemetry`,
-проверяет каждое сообщение по `contracts/pft-telemetry.schema.json` (битые — в DLQ и таблицу `dlq_messages`),
-отбрасывает дубли по `message_id`, следит за `seq`, дозапрашивает пропуски через REST PFT, раз в 5 минут сверяет `seq`
-с PFT, раз в час синхронизирует реестр трекеров и ведёт `LastSeen`. Правил и алертов ещё нет — они появляются на этапе 2. Стек и правила разработки — в [AGENTS.md](AGENTS.md). Соответствие терминов ТЗ и имён в коде — в [docs/GLOSSARY_MAP.md](docs/GLOSSARY_MAP.md).
+Сданы этапы 0–7: приём данных PFT и событий TMS, правила и алерты, уведомления и реакции, эскалация, контроль
+молчания, документы рейса, публичный API и webhooks, метрики и консоль администрирования. Тесты отказов и нагрузки —
+в `tests/resilience/` и `tests/load/` (см. [tests/README.md](tests/README.md)). Стек и правила разработки —
+в [AGENTS.md](AGENTS.md). Соответствие терминов ТЗ и имён в коде — в [docs/GLOSSARY_MAP.md](docs/GLOSSARY_MAP.md),
+инструкции дежурным — в [docs/runbooks/](docs/runbooks/).
 
 ТЗ в `docs/spec.md` не правится. Наши сознательные отличия от ТЗ (например, веб-консоль на React) перечислены в [AGENTS.md, раздел 10](AGENTS.md#10-сознательные-отличия-от-тз-наши-правила), открытые вопросы и бэклог — в разделе 11.
 
@@ -43,6 +44,8 @@ docker compose up -d --build --wait
 | Заглушка PFT: трекеры и их последний `seq` | http://localhost:8081/units/state |
 | Заглушка TmsBridge: документы | http://localhost:8082/documents?driver=1&tractor=2&trailer=3 |
 | PostgreSQL (для DBeaver и т. п., пользователь `alerthub_owner`, пароль `alerthub-owner-local`) | `localhost:25432`, база `alerthub` |
+| Что «отправили» каналы: почта, Telegram, Viber, TruckOffice | http://localhost:8083/mail/messages (и `telegram`, `viber`, `truckoffice`) |
+| Метрики Prometheus (только с `docker compose --profile monitoring up -d`) | http://localhost:9090/alerts |
 
 Проверить приём данных вручную (сценарий приёмки этапа 1: 1000 сообщений, 20 пропусков, 10 дублей):
 
@@ -52,6 +55,10 @@ curl -X POST http://localhost:8081/scenarios/acceptance -H 'content-type: applic
 
 Ответ покажет `unit_id` нового трекера. Через несколько секунд в таблице `unit_sequences` у него будет `last_seq = 999`,
 а после ближайшей сверки (до 5 минут) — `1000`: последнее сообщение заглушка пропускает специально, его находит только сверка.
+
+В консоли тестовые пользователи SSO-заглушки: `viewer`, `operator`, `admin`, `auditor` (пароля нет, выбирается
+по ссылке). Под `admin` видны разделы администрирования: справочники (правка с проверкой версии), DLQ, клиенты API
+и подписки webhooks; под `operator` — алерты и реакции.
 
 Остановить: `docker compose down`. Остановить и стереть данные БД: `docker compose down -v`.
 Пароли выше — только для локального запуска; поменять их можно в файле `.env` (образец — `.env.example`).

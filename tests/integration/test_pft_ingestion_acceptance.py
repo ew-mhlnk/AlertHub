@@ -23,14 +23,17 @@ ACCEPTANCE_TIMEOUT_SEC = 60.0
 @pytest.fixture
 async def fast_reconcile(owner: asyncpg.Connection) -> AsyncIterator[None]:
     """Сверка seq раз в секунду вместо 5 минут — правкой справочника, без изменения кода (FR-11)."""
-    key = "reconcile_units_state_interval_sec"
-    previous = await owner.fetchval("SELECT value FROM parameters WHERE key = $1", key)
-    await owner.execute("UPDATE parameters SET value = '1' WHERE key = $1", key)
+    # Окно «сообщение ещё в очереди» — 0: «хвост» сценария записан у PFT только что (0024).
+    keys = ("reconcile_units_state_interval_sec", "reconcile_in_flight_grace_sec")
+    previous = await owner.fetch("SELECT key, value FROM parameters WHERE key = ANY($1::text[])", list(keys))
+    await owner.execute("UPDATE parameters SET value = '1' WHERE key = $1", keys[0])
+    await owner.execute("UPDATE parameters SET value = '0' WHERE key = $1", keys[1])
     # Следующий запуск, поставленный предыдущими тестами по старому интервалу, переносим на «сейчас»:
     # новый интервал действует только для новых задач (AGENTS 4, п. 22).
     await owner.execute("UPDATE scheduled_jobs SET run_at = now() WHERE kind = 'reconcile' AND status = 'pending'")
     yield
-    await owner.execute("UPDATE parameters SET value = $2::jsonb WHERE key = $1", key, previous)
+    for row in previous:
+        await owner.execute("UPDATE parameters SET value = $2::jsonb WHERE key = $1", row["key"], row["value"])
 
 
 @pytest.fixture

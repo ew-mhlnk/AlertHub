@@ -28,6 +28,8 @@ TEST_SECURITY = SecuritySettings(hash_key="test-hash-key", reaction_url_base="ht
 RABBITMQ_URL = os.environ.get("ALERTHUB_TEST_RABBITMQ_URL", "amqp://alerthub:alerthub-rabbit-local@localhost:25672/")
 RABBITMQ_MANAGEMENT_URL = os.environ.get("ALERTHUB_TEST_RABBITMQ_MANAGEMENT_URL", "http://localhost:15672")
 REDIS_URL = os.environ.get("ALERTHUB_TEST_REDIS_URL", "redis://localhost:26379/15")
+PARAMETERS_CACHE_TTL_SEC = float(os.environ.get("ALERTHUB_TEST_PARAMETERS_CACHE_TTL_SEC", "0"))
+"""Тесты правят справочник и ждут эффекта сразу, поэтому кэш выключен; нагрузочный включает его, как в production."""
 
 
 @dataclass(frozen=True)
@@ -109,7 +111,7 @@ def build_test_worker(
         contracts_dir=CONTRACTS_DIR,
         jobs_poll_interval_sec=0.1,
         last_seen_flush_interval_sec=1.0,
-        parameters_cache_ttl_sec=0.0,
+        parameters_cache_ttl_sec=PARAMETERS_CACHE_TTL_SEC,
     )
     documents = DocumentsSettings(
         tms_bridge_url=documents_url, contracts_dir=CONTRACTS_DIR, timeout_sec=3.0, parameters_cache_ttl_sec=0.0

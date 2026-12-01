@@ -57,6 +57,7 @@ class IngestionSettings:
     pft_timeout_sec: float = 10.0
     gap_page_size: int = 500
     consumer_prefetch: int = 50
+    consumer_lanes: int = 8
     jobs_poll_interval_sec: float = 1.0
     jobs_batch_size: int = 20
     job_lease_sec: float = 600.0
@@ -71,6 +72,7 @@ class IngestionSettings:
             contracts_dir=Path(os.environ.get("ALERTHUB_CONTRACTS_DIR", str(_DEVELOPMENT_CONTRACTS_DIR))),
             pft_timeout_sec=float(os.environ.get("ALERTHUB_PFT_TIMEOUT_SEC", "10")),
             jobs_poll_interval_sec=float(os.environ.get("ALERTHUB_JOBS_POLL_INTERVAL_SEC", "1")),
+            consumer_lanes=int(os.environ.get("ALERTHUB_CONSUMER_LANES", "8")),
             last_seen_flush_interval_sec=float(os.environ.get("ALERTHUB_LAST_SEEN_FLUSH_INTERVAL_SEC", "60")),
         )
 

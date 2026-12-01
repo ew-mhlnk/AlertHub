@@ -12,10 +12,14 @@ from alert_hub.api.services import ApiServices
 from alert_hub.api.v1.routers import (
     alerts,
     api_clients,
+    channels,
     checks,
+    console_access,
+    contract,
     directories,
     dlq,
     employees,
+    employees_admin,
     events,
     health,
     integrations_telegram,
@@ -24,6 +28,7 @@ from alert_hub.api.v1.routers import (
     reaction_links,
     reactions,
     units,
+    webhook_tools,
     webhooks,
 )
 from alert_hub.application.ports.health import HealthProbe
@@ -55,6 +60,7 @@ def create_app(
     app.middleware("http")(idempotency_middleware)
     app.middleware("http")(trace_id_middleware)
     app.include_router(health.router)
+    app.include_router(contract.router)
     install_error_handlers(app)
     if services is not None:
         _include_v1(app, services)
@@ -71,13 +77,23 @@ def _include_v1(app: FastAPI, services: ApiServices) -> None:
     if services.metrics is not None:
         app.state.metrics = services.metrics
         app.include_router(metrics.router)
+    _include_admin(app, services)
+
+
+def _include_admin(app: FastAPI, services: ApiServices) -> None:
+    webhooks_on = services.admin is not None and services.admin.webhooks is not None
     if services.admin is not None:
         app.include_router(api_clients.router)
         app.include_router(dlq.router)
-        if services.admin.webhooks is not None:
-            app.include_router(webhooks.router)
         if services.admin.directories is not None:
             app.include_router(directories.router)
+    if webhooks_on:
+        app.include_router(webhooks.router)
+    if services.console is not None:
+        for module in (console_access, employees_admin, channels):
+            app.include_router(module.router)
+        if webhooks_on:
+            app.include_router(webhook_tools.router)
 
 
 def _lifespan(

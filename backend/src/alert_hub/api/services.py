@@ -2,11 +2,13 @@
 
 from dataclasses import dataclass
 
+from alert_hub.api.console_services import ConsolePorts, ConsoleServices, build_console_services
 from alert_hub.api.metrics_service import MetricsService
 from alert_hub.application.ports.admin import AdminUnitOfWorkFactory, DeadLetterReplayer
 from alert_hub.application.ports.alert_queries import AlertQueries
 from alert_hub.application.ports.api_clients import ApiClientDirectory
 from alert_hub.application.ports.clock import Clock
+from alert_hub.application.ports.console_admin import ConsoleAccess
 from alert_hub.application.ports.console_tokens import ConsoleTokenVerifier
 from alert_hub.application.ports.directories import DirectorySchemas
 from alert_hub.application.ports.external_events import ExternalEventUnitOfWorkFactory
@@ -78,6 +80,8 @@ class ApiPorts:
     """Проверка документов (этап 6). None — роутер /checks/trip не подключается (тесты других этапов)."""
     admin: "AdminPorts | None" = None
     """Админ-API (этап 7). None — роутеры /api-clients и /dlq не подключаются."""
+    console: ConsolePorts | None = None
+    """Консоль администрирования: сотрудники, каналы, доступ. None — её роутеры не подключаются."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,6 +139,8 @@ class ApiGuards:
     request_counter: RequestCounter
     parameters: ApiParametersSource
     console_tokens: ConsoleTokenVerifier | None
+    console_access: ConsoleAccess | None = None
+    """Роли, выданные в консоли. None — действуют только роли из токена SSO."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,6 +176,8 @@ class ApiServices:
     admin: AdminServices | None = None
     metrics: MetricsService | None = None
     """GET /metrics. None — эндпоинт не подключается."""
+    console: ConsoleServices | None = None
+    """Консоль администрирования. None — её роутеры не подключаются."""
 
 
 def build_api_services(ports: ApiPorts, messengers: MessengerSecrets, guards: ApiGuards) -> ApiServices:
@@ -178,7 +186,7 @@ def build_api_services(ports: ApiPorts, messengers: MessengerSecrets, guards: Ap
     record = RecordReaction(journal, build_escalate_assignment(journal, ports.clock), ports.clock)
     return ApiServices(
         authenticate=AuthenticateApiClient(ports.api_clients, ports.tokens),
-        authenticate_console=AuthenticateConsoleUser(guards.console_tokens),
+        authenticate_console=AuthenticateConsoleUser(guards.console_tokens, guards.console_access),
         rate_limit=EnforceRateLimit(guards.request_counter, guards.parameters),
         begin_idempotent=BeginIdempotentRequest(guards.idempotency, ports.clock),
         finish_idempotent=FinishIdempotentRequest(guards.idempotency),
@@ -194,6 +202,7 @@ def build_api_services(ports: ApiPorts, messengers: MessengerSecrets, guards: Ap
         reads=_reads(ports.alert_queries),
         accept_event=_accept_event(ports),
         admin=None if ports.admin is None else _admin(ports.admin, ports.tokens),
+        console=None if ports.console is None else build_console_services(ports.console, ports.tokens, ports.clock),
     )
 
 

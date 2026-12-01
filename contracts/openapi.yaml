@@ -40,6 +40,9 @@ tags:
   - name: api-clients
   - name: dlq
   - name: integrations
+  - name: console
+  - name: channels
+  - name: contract
 
 paths:
   /health/live:
@@ -824,6 +827,337 @@ paths:
         "200": { description: Событие принято }
         "401": { $ref: "#/components/responses/Unauthorized" }
 
+  /api/v1/openapi.yaml:
+    get:
+      tags: [contract]
+      operationId: getOpenApiContract
+      summary: Этот контракт в YAML (для справочника API в консоли и интеграторов)
+      security: []
+      responses:
+        "200":
+          description: contracts/openapi.yaml
+          content:
+            application/yaml:
+              schema: { type: string }
+        "404": { description: Файл контракта не найден на сервере }
+
+  /api/v1/console/me:
+    get:
+      tags: [console]
+      operationId: getConsoleProfile
+      summary: Кто вошёл в консоль и с какими ролями
+      description: |
+        Роли берутся из раздела «Доступ» консоли; пока пользователю там ничего не выдавали, действуют роли из токена SSO.
+        Только для консоли: `console:profile` клиенту API не выдаётся.
+      x-scope: console:profile
+      x-console-roles: [viewer, operator, admin, auditor]
+      responses:
+        "200":
+          description: Профиль
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConsoleProfile" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /api/v1/console-users:
+    get:
+      tags: [console]
+      operationId: listConsoleUsers
+      summary: Пользователи консоли и их роли
+      description: Пользователь появляется после первого входа (с ролями из SSO) или когда ему выдали роли.
+      x-scope: console_users:manage
+      x-console-roles: [admin, auditor]
+      responses:
+        "200":
+          description: Пользователи
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConsoleUserList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /api/v1/console-users/{subject}:
+    put:
+      tags: [console]
+      operationId: setConsoleUserRoles
+      summary: Выдать или забрать роли (пустой список — доступа нет)
+      description: Действует со следующего запроса пользователя. Снять роль admin с последнего администратора нельзя (409 last_admin).
+      x-scope: console_users:manage
+      x-console-roles: [admin]
+      parameters:
+        - name: subject
+          in: path
+          required: true
+          description: ID пользователя в SSO (claim sub)
+          schema: { type: string, minLength: 1, maxLength: 256 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConsoleUserRoles" }
+      responses:
+        "200":
+          description: Пользователь
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConsoleUser" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /api/v1/employees:
+    get:
+      tags: [employees]
+      operationId: listEmployees
+      summary: Сотрудники с контактами, привязками и отключёнными каналами
+      x-scope: directories:manage
+      x-console-roles: [admin, auditor, operator]
+      parameters:
+        - name: q
+          in: query
+          description: Часть ФИО, почты или телефона
+          schema: { type: string, maxLength: 128 }
+        - name: ids
+          in: query
+          description: Точный список ID через запятую
+          schema: { type: string }
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Страница сотрудников
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EmployeePage" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /api/v1/employees/{employee_id}/notifications:
+    put:
+      tags: [employees]
+      operationId: setEmployeeNotifications
+      summary: Каналы, по которым сотруднику не слать (FR-51)
+      description: Отключённый канал считается каналом без адреса — срабатывает резервный. Все отключены — уведомления не идут.
+      x-scope: directories:manage
+      x-console-roles: [admin]
+      parameters:
+        - name: employee_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EmployeeChannels" }
+      responses:
+        "200":
+          description: Сотрудник
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Employee" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /api/v1/employees/{employee_id}/identities:
+    post:
+      tags: [employees]
+      operationId: linkEmployeeIdentity
+      summary: Привязать ID сотрудника во внешней системе (ТЗ 5.9)
+      x-scope: directories:manage
+      x-console-roles: [admin]
+      parameters:
+        - name: employee_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/IdentityLink" }
+      responses:
+        "200":
+          description: Сотрудник
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Employee" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /api/v1/employees/{employee_id}/identities/{system}:
+    delete:
+      tags: [employees]
+      operationId: unlinkEmployeeIdentity
+      summary: Отвязать все ID сотрудника в системе
+      x-scope: directories:manage
+      x-console-roles: [admin]
+      parameters:
+        - name: employee_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: system
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/IdentitySystem" }
+      responses:
+        "200":
+          description: Сотрудник
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Employee" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /api/v1/employees/{employee_id}/messenger-links:
+    post:
+      tags: [employees]
+      operationId: createMessengerLink
+      summary: Одноразовая ссылка привязки Telegram (t.me/<бот>?start=<код>), живёт сутки
+      description: Сотрудник открывает ссылку, бот получает «/start <код>» и привязывает его чат. Без ALERTHUB_TELEGRAM_BOT_USERNAME — 409.
+      x-scope: directories:manage
+      x-console-roles: [admin]
+      parameters:
+        - name: employee_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MessengerLinkRequest" }
+      responses:
+        "201":
+          description: Ссылка
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MessengerLink" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /api/v1/channels:
+    get:
+      tags: [channels]
+      operationId: listChannels
+      summary: Каналы доставки — подключён ли на сервере и доставка за 24 часа (FR-50, FR-52)
+      description: Токены и пароли каналов задаются только в окружении сервера (NFR-9) и здесь не показываются.
+      x-scope: ops:manage
+      x-console-roles: [admin, auditor, operator]
+      responses:
+        "200":
+          description: Каналы
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChannelList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /api/v1/channels/{channel}/test:
+    post:
+      tags: [channels]
+      operationId: sendTestNotification
+      summary: Тестовое сообщение сотруднику по каналу — сразу, без очереди
+      x-scope: ops:manage
+      x-console-roles: [admin, operator]
+      parameters:
+        - name: channel
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Channel" }
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ChannelTest" }
+      responses:
+        "200":
+          description: Итог отправки
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TestResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /api/v1/webhooks/subscriptions/{subscription_id}/deliveries:
+    get:
+      tags: [webhooks]
+      operationId: listWebhookDeliveries
+      summary: Отправки событий подписчику, новые первыми
+      x-scope: webhooks:manage
+      x-console-roles: [admin]
+      parameters:
+        - name: subscription_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Страница отправок
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WebhookDeliveryPage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /api/v1/webhooks/subscriptions/{subscription_id}/test:
+    post:
+      tags: [webhooks]
+      operationId: testWebhookSubscription
+      summary: Тестовый запрос подписчику
+      description: |
+        Тело — `{"event_id", "event_type": "ping", "schema_version", "occurred_at", "data": {}}` с настоящей подписью
+        `X-AlertHub-Signature` и заголовком `X-AlertHub-Test: 1`. Ответ — HTTP-статус подписчика или ошибка соединения.
+      x-scope: webhooks:manage
+      x-console-roles: [admin]
+      parameters:
+        - name: subscription_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: Итог запроса
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TestResult" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
 webhooks:
   alertEvent:
     post:
@@ -1405,4 +1739,131 @@ components:
         items:
           type: array
           items: { $ref: "#/components/schemas/DlqMessage" }
+        next_cursor: { type: [string, "null"] }
+
+    ConsoleRole:
+      type: string
+      enum: [viewer, operator, admin, auditor]
+    ConsoleProfile:
+      type: object
+      required: [subject, name, roles]
+      properties:
+        subject: { type: string }
+        name: { type: [string, "null"] }
+        roles: { type: array, items: { $ref: "#/components/schemas/ConsoleRole" } }
+    ConsoleUser:
+      type: object
+      required: [subject, display_name, roles, last_seen_at, updated_by, roles_updated_at]
+      properties:
+        subject: { type: string, description: ID пользователя в SSO }
+        display_name: { type: [string, "null"] }
+        roles: { type: array, items: { $ref: "#/components/schemas/ConsoleRole" } }
+        last_seen_at: { oneOf: [{ $ref: "#/components/schemas/UtcDateTime" }, { type: "null" }] }
+        updated_by: { type: [string, "null"], description: Кто последним менял роли (тип:id) }
+        roles_updated_at: { oneOf: [{ $ref: "#/components/schemas/UtcDateTime" }, { type: "null" }] }
+    ConsoleUserList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/ConsoleUser" } }
+    ConsoleUserRoles:
+      type: object
+      additionalProperties: false
+      required: [roles, reason]
+      properties:
+        roles: { type: array, items: { $ref: "#/components/schemas/ConsoleRole" } }
+        display_name: { type: [string, "null"], maxLength: 256 }
+        reason: { type: string, minLength: 3, maxLength: 2000 }
+    Identity:
+      type: object
+      required: [system, external_id]
+      properties:
+        system: { $ref: "#/components/schemas/IdentitySystem" }
+        external_id: { type: string }
+    Employee:
+      type: object
+      required: [id, full_name, email, phone, active, identities, muted_channels]
+      properties:
+        id: { type: string, format: uuid }
+        full_name: { type: [string, "null"] }
+        email: { type: [string, "null"] }
+        phone: { type: [string, "null"] }
+        active: { type: boolean }
+        identities: { type: array, items: { $ref: "#/components/schemas/Identity" } }
+        muted_channels: { type: array, items: { $ref: "#/components/schemas/Channel" } }
+    EmployeePage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Employee" } }
+        next_cursor: { type: [string, "null"] }
+    EmployeeChannels:
+      type: object
+      additionalProperties: false
+      required: [muted_channels, reason]
+      properties:
+        muted_channels: { type: array, items: { $ref: "#/components/schemas/Channel" } }
+        reason: { type: string, minLength: 3, maxLength: 2000 }
+    IdentityLink:
+      type: object
+      additionalProperties: false
+      required: [system, external_id]
+      properties:
+        system: { $ref: "#/components/schemas/IdentitySystem" }
+        external_id: { type: string, minLength: 1, maxLength: 256 }
+    MessengerLinkRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        system: { type: string, enum: [telegram], default: telegram }
+    MessengerLink:
+      type: object
+      required: [url, expires_at]
+      properties:
+        url: { type: string, examples: ["https://t.me/alerthub_bot?start=abc"] }
+        expires_at: { $ref: "#/components/schemas/UtcDateTime" }
+    ChannelStatus:
+      type: object
+      required: [channel, configured, delivered_24h, failed_24h, last_error, last_error_at]
+      properties:
+        channel: { $ref: "#/components/schemas/Channel" }
+        configured: { type: boolean, description: Настройки канала заданы в окружении сервера }
+        delivered_24h: { type: integer }
+        failed_24h: { type: integer }
+        last_error: { type: [string, "null"] }
+        last_error_at: { oneOf: [{ $ref: "#/components/schemas/UtcDateTime" }, { type: "null" }] }
+    ChannelList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/ChannelStatus" } }
+    ChannelTest:
+      type: object
+      additionalProperties: false
+      required: [employee_id]
+      properties:
+        employee_id: { type: string, format: uuid }
+    TestResult:
+      type: object
+      required: [delivered]
+      properties:
+        delivered: { type: boolean }
+        status_code: { type: [integer, "null"] }
+        error: { type: [string, "null"] }
+    WebhookDelivery:
+      type: object
+      required: [id, event_type, attempts, status, last_error, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        event_type: { type: [string, "null"] }
+        attempts: { type: integer }
+        status: { type: string, enum: [pending, running, done, failed, cancelled] }
+        last_error: { type: [string, "null"] }
+        created_at: { $ref: "#/components/schemas/UtcDateTime" }
+        updated_at: { $ref: "#/components/schemas/UtcDateTime" }
+    WebhookDeliveryPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/WebhookDelivery" } }
         next_cursor: { type: [string, "null"] }

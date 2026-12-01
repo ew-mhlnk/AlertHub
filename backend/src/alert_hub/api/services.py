@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 
+from alert_hub.application.ports.admin import AdminUnitOfWorkFactory, DeadLetterReplayer
 from alert_hub.application.ports.alert_queries import AlertQueries
 from alert_hub.application.ports.api_clients import ApiClientDirectory
 from alert_hub.application.ports.clock import Clock
@@ -18,6 +19,8 @@ from alert_hub.application.use_cases.authenticate_console_user import Authentica
 from alert_hub.application.use_cases.begin_idempotent_request import BeginIdempotentRequest
 from alert_hub.application.use_cases.check_trip_documents import CheckTripDocuments
 from alert_hub.application.use_cases.close_alert_manually import CloseAlertManually
+from alert_hub.application.use_cases.create_api_client import CreateApiClient
+from alert_hub.application.use_cases.deactivate_api_client import DeactivateApiClient
 from alert_hub.application.use_cases.enforce_rate_limit import EnforceRateLimit
 from alert_hub.application.use_cases.escalation_assembly import build_escalate_assignment
 from alert_hub.application.use_cases.event_unit_maintenance import (
@@ -27,6 +30,8 @@ from alert_hub.application.use_cases.event_unit_maintenance import (
 )
 from alert_hub.application.use_cases.finish_idempotent_request import FinishIdempotentRequest
 from alert_hub.application.use_cases.list_alerts import ListAlerts
+from alert_hub.application.use_cases.list_api_clients import ListApiClients
+from alert_hub.application.use_cases.list_dlq_messages import ListDlqMessages
 from alert_hub.application.use_cases.list_employee_alerts import ListEmployeeAlerts
 from alert_hub.application.use_cases.react_via_api import ReactViaApi
 from alert_hub.application.use_cases.react_via_link import ReactViaLink
@@ -34,6 +39,7 @@ from alert_hub.application.use_cases.react_via_messenger import ReactViaMessenge
 from alert_hub.application.use_cases.record_alert_event import RecordAlertEvent
 from alert_hub.application.use_cases.record_reaction import RecordReaction
 from alert_hub.application.use_cases.resend_notification import ResendNotification
+from alert_hub.application.use_cases.resolve_dlq_message import ResolveDlqMessage
 from alert_hub.application.use_cases.set_unit_maintenance import SetUnitMaintenance
 from alert_hub.application.use_cases.show_alert import ShowAlert
 from alert_hub.application.use_cases.show_alert_timeline import ShowAlertTimeline
@@ -61,6 +67,27 @@ class ApiPorts:
     events_unit_of_work: ExternalEventUnitOfWorkFactory
     check_trip: CheckTripDocuments | None = None
     """Проверка документов (этап 6). None — роутер /checks/trip не подключается (тесты других этапов)."""
+    admin: "AdminPorts | None" = None
+    """Админ-API (этап 7). None — роутеры /api-clients и /dlq не подключаются."""
+
+
+@dataclass(frozen=True, slots=True)
+class AdminPorts:
+    """Порты админ-API: транзакция с AuditLog и повтор сообщений DLQ."""
+
+    unit_of_work: AdminUnitOfWorkFactory
+    replayer: DeadLetterReplayer
+
+
+@dataclass(frozen=True, slots=True)
+class AdminServices:
+    """Сценарии админ-API (AGENTS 4, пп. 21, 29)."""
+
+    list_api_clients: ListApiClients
+    create_api_client: CreateApiClient
+    deactivate_api_client: DeactivateApiClient
+    list_dlq_messages: ListDlqMessages
+    resolve_dlq_message: ResolveDlqMessage
 
 
 @dataclass(frozen=True, slots=True)
@@ -106,6 +133,7 @@ class ApiServices:
     reads: AlertReads
     accept_event: AcceptExternalEvent
     check_trip: CheckTripDocuments | None = None
+    admin: AdminServices | None = None
 
 
 def build_api_services(ports: ApiPorts, messengers: MessengerSecrets, guards: ApiGuards) -> ApiServices:
@@ -129,6 +157,7 @@ def build_api_services(ports: ApiPorts, messengers: MessengerSecrets, guards: Ap
         check_trip=ports.check_trip,
         reads=_reads(ports.alert_queries),
         accept_event=_accept_event(ports),
+        admin=None if ports.admin is None else _admin(ports.admin, ports.tokens),
     )
 
 
@@ -143,3 +172,13 @@ def _accept_event(ports: ApiPorts) -> AcceptExternalEvent:
         MAINTENANCE_FINISHED: UnitMaintenanceEvent(enabled=False, clock=ports.clock),
     }
     return AcceptExternalEvent(ports.events_unit_of_work, handlers)
+
+
+def _admin(ports: AdminPorts, tokens: TokenHasher) -> AdminServices:
+    return AdminServices(
+        list_api_clients=ListApiClients(ports.unit_of_work),
+        create_api_client=CreateApiClient(ports.unit_of_work, tokens),
+        deactivate_api_client=DeactivateApiClient(ports.unit_of_work),
+        list_dlq_messages=ListDlqMessages(ports.unit_of_work),
+        resolve_dlq_message=ResolveDlqMessage(ports.unit_of_work, ports.replayer),
+    )

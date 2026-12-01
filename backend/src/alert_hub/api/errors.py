@@ -12,6 +12,12 @@ from fastapi.responses import JSONResponse, Response
 from alert_hub.adapters.observability.trace import current_trace_id
 from alert_hub.api.idempotency import InvalidIdempotencyKeyError
 from alert_hub.api.pagination import InvalidCursorError
+from alert_hub.application.ports.admin import (
+    ApiClientNotFoundError,
+    DlqMessageNotFoundError,
+    DlqMessageResolvedError,
+    DlqReplayUnsupportedError,
+)
 from alert_hub.application.ports.alerts import AlertConcurrencyError
 from alert_hub.application.ports.documents import DocumentsUnavailableError
 from alert_hub.application.ports.external_events import InvalidEventError
@@ -42,6 +48,10 @@ ERRORS: dict[type[Exception], tuple[int, str]] = {
     AlertNotFoundError: (404, "not_found"),
     UnknownUnitError: (404, "not_found"),
     EmployeeNotFoundError: (404, "not_found"),
+    ApiClientNotFoundError: (404, "not_found"),
+    DlqMessageNotFoundError: (404, "not_found"),
+    DlqMessageResolvedError: (409, "dlq_message_resolved"),
+    DlqReplayUnsupportedError: (409, "dlq_replay_unsupported"),
     InvalidMaintenanceError: (400, "invalid_request"),
     InvalidIdempotencyKeyError: (400, "invalid_request"),
     InvalidCursorError: (400, "invalid_request"),

@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from alert_hub.adapters.db.alerts import ALERT_COLUMNS, alert_from_row
 from alert_hub.adapters.db.assignments import ASSIGNMENT_COLUMNS, assignment_from_row
+from alert_hub.adapters.db.paging import cursor_values
 from alert_hub.application.ports.alert_queries import AlertFilter, AlertView, RecipientView
 from alert_hub.application.ports.pages import Page, PageCursor, PageRequest
 from alert_hub.domain.alerts.statuses import AssignmentStatus
@@ -94,7 +95,7 @@ class SqlAlertQueries:
 
     async def timeline(self, alert_id: UUID, page: PageRequest) -> Page[TimelineEntry]:
         """Страница журнала по времени записи."""
-        values = {"alert_id": alert_id, **_cursor_values(page)}
+        values = {"alert_id": alert_id, **cursor_values(page)}
         async with self._engine.connect() as connection:
             rows = (await connection.execute(_TIMELINE, values)).all()
         entries = [_entry(row) for row in rows[: page.limit]]
@@ -111,19 +112,10 @@ class SqlAlertQueries:
 
     async def _alert_page(self, query: TextClause, values: dict[str, Any], page: PageRequest) -> Page[Alert]:
         async with self._engine.connect() as connection:
-            rows = (await connection.execute(query, {**values, **_cursor_values(page)})).all()
+            rows = (await connection.execute(query, {**values, **cursor_values(page)})).all()
         alerts = [alert_from_row(row) for row in rows[: page.limit]]
         last = alerts[-1] if len(rows) > page.limit else None
         return Page(alerts, None if last is None else PageCursor(last.triggered_at, last.id))
-
-
-def _cursor_values(page: PageRequest) -> dict[str, Any]:
-    after = page.after
-    return {
-        "after_at": None if after is None else after.sort_at,
-        "after_id": None if after is None else after.row_id,
-        "limit": page.limit + 1,
-    }
 
 
 def _entry(row: Row[Any]) -> TimelineEntry:

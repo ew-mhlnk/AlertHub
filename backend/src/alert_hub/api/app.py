@@ -11,7 +11,9 @@ from alert_hub.api.middleware.trace_id import trace_id_middleware
 from alert_hub.api.services import ApiServices
 from alert_hub.api.v1.routers import (
     alerts,
+    api_clients,
     checks,
+    dlq,
     employees,
     events,
     health,
@@ -63,6 +65,9 @@ def _include_v1(app: FastAPI, services: ApiServices) -> None:
         app.include_router(module.router)
     if services.check_trip is not None:
         app.include_router(checks.router)
+    if services.admin is not None:
+        app.include_router(api_clients.router)
+        app.include_router(dlq.router)
 
 
 def _lifespan(

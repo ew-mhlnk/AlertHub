@@ -21,6 +21,7 @@ from alert_hub.application.ports.admin import (
 from alert_hub.application.ports.alerts import AlertConcurrencyError
 from alert_hub.application.ports.documents import DocumentsUnavailableError
 from alert_hub.application.ports.external_events import InvalidEventError
+from alert_hub.application.ports.webhooks import UnsafeWebhookUrlError, WebhookSubscriptionNotFoundError
 from alert_hub.application.use_cases.authenticate_api_client import ScopeMissingError, UnauthenticatedError
 from alert_hub.application.use_cases.begin_idempotent_request import (
     IdempotencyKeyReusedError,
@@ -49,6 +50,8 @@ ERRORS: dict[type[Exception], tuple[int, str]] = {
     UnknownUnitError: (404, "not_found"),
     EmployeeNotFoundError: (404, "not_found"),
     ApiClientNotFoundError: (404, "not_found"),
+    WebhookSubscriptionNotFoundError: (404, "not_found"),
+    UnsafeWebhookUrlError: (422, "unsafe_webhook_url"),
     DlqMessageNotFoundError: (404, "not_found"),
     DlqMessageResolvedError: (409, "dlq_message_resolved"),
     DlqReplayUnsupportedError: (409, "dlq_replay_unsupported"),

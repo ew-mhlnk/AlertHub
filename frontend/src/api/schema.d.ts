@@ -553,6 +553,250 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/openapi.yaml": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Этот контракт в YAML (для справочника API в консоли и интеграторов) */
+        get: operations["getOpenApiContract"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/console/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Кто вошёл в консоль и с какими ролями
+         * @description Роли берутся из раздела «Доступ» консоли; пока пользователю там ничего не выдавали, действуют роли из токена SSO.
+         *     Только для консоли: `console:profile` клиенту API не выдаётся.
+         */
+        get: operations["getConsoleProfile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/console-users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Пользователи консоли и их роли
+         * @description Пользователь появляется после первого входа (с ролями из SSO) или когда ему выдали роли.
+         */
+        get: operations["listConsoleUsers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/console-users/{subject}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Выдать или забрать роли (пустой список — доступа нет)
+         * @description Действует со следующего запроса пользователя. Снять роль admin с последнего администратора нельзя (409 last_admin).
+         */
+        put: operations["setConsoleUserRoles"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/employees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Сотрудники с контактами, привязками и отключёнными каналами */
+        get: operations["listEmployees"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/employees/{employee_id}/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Каналы, по которым сотруднику не слать (FR-51)
+         * @description Отключённый канал считается каналом без адреса — срабатывает резервный. Все отключены — уведомления не идут.
+         */
+        put: operations["setEmployeeNotifications"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/employees/{employee_id}/identities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Привязать ID сотрудника во внешней системе (ТЗ 5.9) */
+        post: operations["linkEmployeeIdentity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/employees/{employee_id}/identities/{system}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Отвязать все ID сотрудника в системе */
+        delete: operations["unlinkEmployeeIdentity"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/employees/{employee_id}/messenger-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Одноразовая ссылка привязки Telegram (t.me/<бот>?start=<код>), живёт сутки
+         * @description Сотрудник открывает ссылку, бот получает «/start <код>» и привязывает его чат. Без ALERTHUB_TELEGRAM_BOT_USERNAME — 409.
+         */
+        post: operations["createMessengerLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Каналы доставки — подключён ли на сервере и доставка за 24 часа (FR-50, FR-52)
+         * @description Токены и пароли каналов задаются только в окружении сервера (NFR-9) и здесь не показываются.
+         */
+        get: operations["listChannels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channels/{channel}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Тестовое сообщение сотруднику по каналу — сразу, без очереди */
+        post: operations["sendTestNotification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/webhooks/subscriptions/{subscription_id}/deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Отправки событий подписчику, новые первыми */
+        get: operations["listWebhookDeliveries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/webhooks/subscriptions/{subscription_id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Тестовый запрос подписчику
+         * @description Тело — `{"event_id", "event_type": "ping", "schema_version", "occurred_at", "data": {}}` с настоящей подписью
+         *     `X-AlertHub-Signature` и заголовком `X-AlertHub-Test: 1`. Ответ — HTTP-статус подписчика или ошибка соединения.
+         */
+        post: operations["testWebhookSubscription"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export interface webhooks {
     alertEvent: {
@@ -939,6 +1183,105 @@ export interface components {
         };
         DlqPage: {
             items: components["schemas"]["DlqMessage"][];
+            next_cursor: string | null;
+        };
+        /** @enum {string} */
+        ConsoleRole: "viewer" | "operator" | "admin" | "auditor";
+        ConsoleProfile: {
+            subject: string;
+            name: string | null;
+            roles: components["schemas"]["ConsoleRole"][];
+        };
+        ConsoleUser: {
+            /** @description ID пользователя в SSO */
+            subject: string;
+            display_name: string | null;
+            roles: components["schemas"]["ConsoleRole"][];
+            last_seen_at: components["schemas"]["UtcDateTime"] | null;
+            /** @description Кто последним менял роли (тип:id) */
+            updated_by: string | null;
+            roles_updated_at: components["schemas"]["UtcDateTime"] | null;
+        };
+        ConsoleUserList: {
+            items: components["schemas"]["ConsoleUser"][];
+        };
+        ConsoleUserRoles: {
+            roles: components["schemas"]["ConsoleRole"][];
+            display_name?: string | null;
+            reason: string;
+        };
+        Identity: {
+            system: components["schemas"]["IdentitySystem"];
+            external_id: string;
+        };
+        Employee: {
+            /** Format: uuid */
+            id: string;
+            full_name: string | null;
+            email: string | null;
+            phone: string | null;
+            active: boolean;
+            identities: components["schemas"]["Identity"][];
+            muted_channels: components["schemas"]["Channel"][];
+        };
+        EmployeePage: {
+            items: components["schemas"]["Employee"][];
+            next_cursor: string | null;
+        };
+        EmployeeChannels: {
+            muted_channels: components["schemas"]["Channel"][];
+            reason: string;
+        };
+        IdentityLink: {
+            system: components["schemas"]["IdentitySystem"];
+            external_id: string;
+        };
+        MessengerLinkRequest: {
+            /**
+             * @default telegram
+             * @enum {string}
+             */
+            system: "telegram";
+        };
+        MessengerLink: {
+            /** @example https://t.me/alerthub_bot?start=abc */
+            url: string;
+            expires_at: components["schemas"]["UtcDateTime"];
+        };
+        ChannelStatus: {
+            channel: components["schemas"]["Channel"];
+            /** @description Настройки канала заданы в окружении сервера */
+            configured: boolean;
+            delivered_24h: number;
+            failed_24h: number;
+            last_error: string | null;
+            last_error_at: components["schemas"]["UtcDateTime"] | null;
+        };
+        ChannelList: {
+            items: components["schemas"]["ChannelStatus"][];
+        };
+        ChannelTest: {
+            /** Format: uuid */
+            employee_id: string;
+        };
+        TestResult: {
+            delivered: boolean;
+            status_code?: number | null;
+            error?: string | null;
+        };
+        WebhookDelivery: {
+            /** Format: uuid */
+            id: string;
+            event_type: string | null;
+            attempts: number;
+            /** @enum {string} */
+            status: "pending" | "running" | "done" | "failed" | "cancelled";
+            last_error: string | null;
+            created_at: components["schemas"]["UtcDateTime"];
+            updated_at: components["schemas"]["UtcDateTime"];
+        };
+        WebhookDeliveryPage: {
+            items: components["schemas"]["WebhookDelivery"][];
             next_cursor: string | null;
         };
         /**
@@ -2064,6 +2407,386 @@ export interface operations {
                 content?: never;
             };
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    getOpenApiContract: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description contracts/openapi.yaml */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/yaml": string;
+                };
+            };
+            /** @description Файл контракта не найден на сервере */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getConsoleProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Профиль */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsoleProfile"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    listConsoleUsers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Пользователи */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsoleUserList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    setConsoleUserRoles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description ID пользователя в SSO (claim sub) */
+                subject: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConsoleUserRoles"];
+            };
+        };
+        responses: {
+            /** @description Пользователь */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsoleUser"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    listEmployees: {
+        parameters: {
+            query?: {
+                /** @description Часть ФИО, почты или телефона */
+                q?: string;
+                /** @description Точный список ID через запятую */
+                ids?: string;
+                /** @description Непрозрачный курсор из `next_cursor` предыдущей страницы */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Страница сотрудников */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeePage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    setEmployeeNotifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                employee_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmployeeChannels"];
+            };
+        };
+        responses: {
+            /** @description Сотрудник */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Employee"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    linkEmployeeIdentity: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Ключ идемпотентности (7.2, NFR-2). Хранится 24 часа. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                employee_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdentityLink"];
+            };
+        };
+        responses: {
+            /** @description Сотрудник */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Employee"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    unlinkEmployeeIdentity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                employee_id: string;
+                system: components["schemas"]["IdentitySystem"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Сотрудник */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Employee"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    createMessengerLink: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Ключ идемпотентности (7.2, NFR-2). Хранится 24 часа. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                employee_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MessengerLinkRequest"];
+            };
+        };
+        responses: {
+            /** @description Ссылка */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessengerLink"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    listChannels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Каналы */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    sendTestNotification: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Ключ идемпотентности (7.2, NFR-2). Хранится 24 часа. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                channel: components["schemas"]["Channel"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChannelTest"];
+            };
+        };
+        responses: {
+            /** @description Итог отправки */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    listWebhookDeliveries: {
+        parameters: {
+            query?: {
+                /** @description Непрозрачный курсор из `next_cursor` предыдущей страницы */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                subscription_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Страница отправок */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookDeliveryPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    testWebhookSubscription: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Ключ идемпотентности (7.2, NFR-2). Хранится 24 часа. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                subscription_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Итог запроса */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
 }

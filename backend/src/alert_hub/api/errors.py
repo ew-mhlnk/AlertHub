@@ -13,6 +13,7 @@ from alert_hub.adapters.observability.trace import current_trace_id
 from alert_hub.api.idempotency import InvalidIdempotencyKeyError
 from alert_hub.api.pagination import InvalidCursorError
 from alert_hub.api.schemas.directories import IfMatchInvalidError, IfMatchMissingError
+from alert_hub.application.ports import console_admin as console
 from alert_hub.application.ports.admin import (
     ApiClientNotFoundError,
     DlqMessageNotFoundError,
@@ -79,6 +80,11 @@ ERRORS: dict[type[Exception], tuple[int, str]] = {
     ReassignTargetError: (422, "reassign_target_invalid"),
     IdempotencyKeyReusedError: (422, "idempotency_key_reused"),
     InvalidEventError: (422, "invalid_event"),
+    console.EmployeeNotFoundError: (404, "not_found"),
+    console.IdentityTakenError: (409, "identity_taken"),
+    console.LastAdminError: (409, "last_admin"),
+    console.ChannelNotConfiguredError: (409, "channel_not_configured"),
+    console.MessengerLinkUnavailableError: (409, "messenger_link_unavailable"),
 }
 """Исключение → HTTP-код и машиночитаемый code."""
 

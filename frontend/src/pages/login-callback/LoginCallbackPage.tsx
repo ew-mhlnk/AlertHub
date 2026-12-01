@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { ConsoleSession } from "../../auth/session";
+import { Loading } from "../../components/ListState";
 
 interface LoginCallbackPageProps {
   session: ConsoleSession;
@@ -21,5 +22,9 @@ export function LoginCallbackPage({ session, onDone }: LoginCallbackPageProps) {
     session.completeSignIn().then(onDone, () => setFailed(true));
   }, [session, onDone]);
 
-  return <p>{failed ? "Не удалось войти. Попробуйте ещё раз." : "Входим…"}</p>;
+  return failed ? (
+    <p className="py-10 text-center text-destructive">Не удалось войти. Попробуйте ещё раз.</p>
+  ) : (
+    <Loading text="Входим…" />
+  );
 }

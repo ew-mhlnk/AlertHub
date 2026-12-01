@@ -16,10 +16,13 @@ from alert_hub.adapters.cache.client import build_redis
 from alert_hub.adapters.cache.health import RedisProbe
 from alert_hub.adapters.cache.heartbeat_log import RedisHeartbeatLog
 from alert_hub.adapters.cache.rate_limiter import RedisRequestCounter
+from alert_hub.adapters.channels.registry import build_channels
+from alert_hub.adapters.channels.webhook import HttpxWebhookSender
 from alert_hub.adapters.db.admin_unit_of_work import SqlAdminUnitOfWork
 from alert_hub.adapters.db.alert_queries import SqlAlertQueries
 from alert_hub.adapters.db.api_clients import SqlApiClients
 from alert_hub.adapters.db.api_parameters import SqlApiParameters
+from alert_hub.adapters.db.console_users import SqlConsoleAccess
 from alert_hub.adapters.db.documents_parameters import SqlDocumentsParameters
 from alert_hub.adapters.db.engine import build_engine
 from alert_hub.adapters.db.health import DatabaseProbe
@@ -37,12 +40,15 @@ from alert_hub.adapters.security.secret_cipher import AesGcmSecretCipher
 from alert_hub.adapters.security.webhook_url_guard import DnsWebhookUrlGuard
 from alert_hub.adapters.system_clock import SystemClock
 from alert_hub.api.app import ShutdownHook, create_app
+from alert_hub.api.console_services import ConsolePorts
 from alert_hub.api.metrics_service import MetricsService
 from alert_hub.api.services import AdminPorts, ApiGuards, ApiPorts, ApiServices, MessengerSecrets, build_api_services
+from alert_hub.application.ports.health import HealthProbe
 from alert_hub.application.use_cases.check_readiness import InformationalProbe
 from alert_hub.application.use_cases.check_trip_documents import CheckTripDocuments
 from alert_hub.application.use_cases.collect_metrics import CollectMetrics
 from alert_hub.application.use_cases.documents_assembly import DocumentsParts, build_documents_services
+from alert_hub.application.use_cases.webhook_tools import WebhookTestPorts
 from alert_hub.config import DocumentsSettings, SecuritySettings, Settings
 from alert_hub.config_api import OidcSettings, WebhookSettings
 from alert_hub.config_channels import ChannelSettings
@@ -59,23 +65,35 @@ def build_app() -> FastAPI:
     configure_logging(settings.log_level)
     engine = build_engine(settings.database_url)
     redis = build_redis(settings.redis_url)
-    probes = (
-        DatabaseProbe(engine),
-        BrokerProbe(settings.rabbitmq_url, timeout_sec=settings.health_timeout_sec),
-        RedisProbe(redis),
-        InformationalProbe(PftHeartbeatProbe(engine)),
-    )
     check_trip, close_documents = _check_trip(engine, DocumentsSettings.from_environment())
     replayer = RabbitDlqReplayer(settings.rabbitmq_url)
     guards, close_oidc = _guards(engine, redis, OidcSettings.from_environment())
     queues = RabbitQueueMetrics(settings.rabbitmq_url)
     collect = CollectMetrics((SqlMetrics(engine), queues, RedisHeartbeatLog(redis)), settings.health_timeout_sec * 2)
     metrics = MetricsService(collect, os.environ.get("ALERTHUB_METRICS_TOKEN", "").strip() or None)
+    services, close_console = _services(engine, check_trip, guards, replayer)
     return create_app(
-        probes=probes,
+        probes=_probes(settings, engine, redis),
         health_timeout_sec=settings.health_timeout_sec,
-        on_shutdown=(close_documents, close_oidc, replayer.close, queues.close, engine.dispose, redis.aclose),
-        services=replace(_services(engine, check_trip, guards, replayer), metrics=metrics),
+        on_shutdown=(
+            close_documents,
+            close_oidc,
+            close_console,
+            replayer.close,
+            queues.close,
+            engine.dispose,
+            redis.aclose,
+        ),
+        services=replace(services, metrics=metrics),
+    )
+
+
+def _probes(settings: Settings, engine: AsyncEngine, redis: Redis) -> tuple[HealthProbe, ...]:
+    return (
+        DatabaseProbe(engine),
+        BrokerProbe(settings.rabbitmq_url, timeout_sec=settings.health_timeout_sec),
+        RedisProbe(redis),
+        InformationalProbe(PftHeartbeatProbe(engine)),
     )
 
 
@@ -91,6 +109,7 @@ def _guards(engine: AsyncEngine, redis: Redis, oidc: OidcSettings | None) -> tup
         request_counter=RedisRequestCounter(redis),
         parameters=SqlApiParameters(engine, PARAMETERS_CACHE_TTL_SEC),
         console_tokens=verifier,
+        console_access=SqlConsoleAccess(engine),
     )
     return guards, http.aclose
 
@@ -118,11 +137,32 @@ def _admin_ports(engine: AsyncEngine, replayer: RabbitDlqReplayer) -> AdminPorts
     return AdminPorts(lambda: SqlAdminUnitOfWork(engine), replayer, cipher, guard, schemas)
 
 
+def _console_ports(engine: AsyncEngine) -> tuple[ConsolePorts, ShutdownHook]:
+    # Консоль отправляет тестовые сообщения теми же адаптерами каналов, что и воркеры (FR-50).
+    channels = ChannelSettings.from_environment()
+    http = httpx.AsyncClient(timeout=httpx.Timeout(channels.timeout_sec))
+    webhook = WebhookSettings.from_environment()
+    sender = HttpxWebhookSender(5.0 if webhook is None else webhook.timeout_sec)
+    webhook_test = None
+    if webhook is not None:
+        webhook_test = WebhookTestPorts(lambda: SqlAdminUnitOfWork(engine), AesGcmSecretCipher(webhook.keys),
+                                        DnsWebhookUrlGuard(webhook.allow_private_networks), sender)  # fmt: skip
+    bot = os.environ.get("ALERTHUB_TELEGRAM_BOT_USERNAME", "").strip() or None
+    ports = ConsolePorts(lambda: SqlAdminUnitOfWork(engine), build_channels(channels, http), bot, webhook_test)
+
+    async def close() -> None:
+        await sender.close()
+        await http.aclose()
+
+    return ports, close
+
+
 def _services(
     engine: AsyncEngine, check_trip: CheckTripDocuments, guards: ApiGuards, replayer: RabbitDlqReplayer
-) -> ApiServices:
+) -> tuple[ApiServices, ShutdownHook]:
     security = SecuritySettings.from_environment()
     channels = ChannelSettings.from_environment()
+    console, close_console = _console_ports(engine)
     ports = ApiPorts(
         unit_of_work=lambda: SqlIngestionUnitOfWork(engine, API_WORKER_ID, API_JOB_LEASE),
         api_clients=SqlApiClients(engine),
@@ -133,12 +173,13 @@ def _services(
         events_unit_of_work=lambda: SqlIngestionUnitOfWork(engine, API_WORKER_ID, API_JOB_LEASE),
         check_trip=check_trip,
         admin=_admin_ports(engine, replayer),
+        console=console,
     )
     messengers = MessengerSecrets(
         telegram_secret_token=None if channels.telegram is None else channels.telegram.webhook_secret,
         viber_auth_token=None if channels.viber is None else channels.viber.token,
     )
-    return build_api_services(ports, messengers, guards)
+    return build_api_services(ports, messengers, guards), close_console
 
 
 app = build_app()

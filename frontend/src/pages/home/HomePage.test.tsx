@@ -28,7 +28,7 @@ describe("HomePage", () => {
     const session = fakeSession({ name: "Оператор (тест)", roles: ["operator"] });
     render(<HomePage session={session} loadHealth={() => Promise.resolve(degradedHealth)} />);
     expect(await screen.findByTestId("user-name")).toHaveTextContent("Оператор (тест)");
-    expect(screen.getByTestId("user-roles")).toHaveTextContent("operator");
+    expect(screen.getByTestId("user-roles")).toHaveTextContent("Оператор");
     expect(await screen.findByText("Брокер сообщений")).toBeInTheDocument();
     expect(screen.getByText("недоступна")).toBeInTheDocument();
   });

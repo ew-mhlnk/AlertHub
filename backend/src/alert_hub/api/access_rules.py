@@ -43,4 +43,17 @@ ACCESS_RULES: dict[str, Access] = {
     "listDlqMessages": Access("ops:manage", frozenset({OPERATOR, AUDITOR})),
     "replayDlqMessage": Access("ops:manage", frozenset({OPERATOR})),
     "discardDlqMessage": Access("ops:manage", frozenset({OPERATOR})),
+    # Консоль администрирования. console:* — права только для консоли: клиенту API их не выдать.
+    "getConsoleProfile": Access("console:profile", _EVERYONE),
+    "listConsoleUsers": Access("console_users:manage", frozenset({ADMIN, AUDITOR})),
+    "setConsoleUserRoles": Access("console_users:manage", frozenset({ADMIN})),
+    "listEmployees": Access("directories:manage", frozenset({ADMIN, AUDITOR, OPERATOR})),
+    "setEmployeeNotifications": Access("directories:manage", frozenset({ADMIN})),
+    "linkEmployeeIdentity": Access("directories:manage", frozenset({ADMIN})),
+    "unlinkEmployeeIdentity": Access("directories:manage", frozenset({ADMIN})),
+    "createMessengerLink": Access("directories:manage", frozenset({ADMIN})),
+    "listChannels": Access("ops:manage", frozenset({ADMIN, AUDITOR, OPERATOR})),
+    "sendTestNotification": Access("ops:manage", frozenset({ADMIN, OPERATOR})),
+    "listWebhookDeliveries": Access("webhooks:manage", frozenset({ADMIN})),
+    "testWebhookSubscription": Access("webhooks:manage", frozenset({ADMIN})),
 }

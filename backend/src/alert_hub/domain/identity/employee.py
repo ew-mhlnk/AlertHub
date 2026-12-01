@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
-from alert_hub.domain.models.enums import IdentitySystem
+from alert_hub.domain.models.enums import Channel, IdentitySystem
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,3 +32,5 @@ class Employee:
     active: bool
     identities: tuple[ExternalIdentity, ...]
     pseudonymized_at: datetime | None = None
+    muted_channels: frozenset[Channel] = frozenset()
+    """Каналы, которые администратор отключил сотруднику в консоли: по ним уведомления не идут."""

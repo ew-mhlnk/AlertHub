@@ -7,14 +7,16 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncTransactio
 
 from alert_hub.adapters.db.api_client_admin import SqlApiClientAdmin
 from alert_hub.adapters.db.audit_log import SqlAuditLog
+from alert_hub.adapters.db.console_users import SqlConsoleUsers, SqlDeliveryReports
 from alert_hub.adapters.db.directories import SqlDirectories
 from alert_hub.adapters.db.dlq_admin import SqlDlqAdmin
+from alert_hub.adapters.db.employee_admin import SqlEmployeeAdmin, SqlMessengerLinkCodes
 from alert_hub.adapters.db.unit_of_work import TransactionNotStartedError
 from alert_hub.adapters.db.webhook_subscriptions import SqlWebhookSubscriptions
 
 
 class SqlAdminUnitOfWork:
-    """Реализация AdminUnitOfWork. Без commit() всё откатывается при выходе."""
+    """Реализация AdminUnitOfWork и ConsoleUnitOfWork. Без commit() всё откатывается при выходе."""
 
     def __init__(self, engine: AsyncEngine) -> None:
         self._engine = engine
@@ -63,6 +65,26 @@ class SqlAdminUnitOfWork:
     def directories(self) -> SqlDirectories:
         """Справочники и их история."""
         return SqlDirectories(self._active())
+
+    @property
+    def employee_admin(self) -> SqlEmployeeAdmin:
+        """Сотрудники для консоли."""
+        return SqlEmployeeAdmin(self._active())
+
+    @property
+    def link_codes(self) -> SqlMessengerLinkCodes:
+        """Коды привязки мессенджера."""
+        return SqlMessengerLinkCodes(self._active())
+
+    @property
+    def console_users(self) -> SqlConsoleUsers:
+        """Пользователи консоли."""
+        return SqlConsoleUsers(self._active())
+
+    @property
+    def delivery_reports(self) -> SqlDeliveryReports:
+        """Сводки журнала доставки."""
+        return SqlDeliveryReports(self._active())
 
     @property
     def audit(self) -> SqlAuditLog:

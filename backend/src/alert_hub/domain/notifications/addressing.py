@@ -13,9 +13,10 @@ _IDENTITY_FOR_CHANNEL: dict[Channel, IdentitySystem] = {
 def channel_address(employee: Employee, channel: Channel) -> str | None:
     """Куда отправлять или None, если адреса нет: тогда канал не подходит и сработает резервный (FR-51).
 
-    Неактивный или псевдонимизированный сотрудник уведомлений не получает (AGENTS 4, п. 23).
+    Неактивный или псевдонимизированный сотрудник уведомлений не получает (AGENTS 4, п. 23); канал, отключённый
+    сотруднику в консоли, считается без адреса.
     """
-    if not employee.active or employee.pseudonymized_at is not None:
+    if not employee.active or employee.pseudonymized_at is not None or channel in employee.muted_channels:
         return None
     if channel is Channel.MAIL:
         return employee.email or None

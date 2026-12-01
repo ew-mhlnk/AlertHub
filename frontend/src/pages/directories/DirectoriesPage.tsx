@@ -1,12 +1,20 @@
 // Справочники: перечень с ревизиями, содержимое и замена с причиной (FR-11; AGENTS 4, п. 22).
 // Редактор — JSON записей: формат каждой записи описан в contracts/directories.schema.json и проверяется API.
 // Сохранение отправляет ревизию из ETag (If-Match): если справочник успел поменять кто-то ещё, API ответит 409.
+import { BookOpenIcon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
-import type { AdminApi, Directory, DirectoryHead, DirectoryName } from "../../api/admin";
+import type { AdminApi, DirectoryHead, DirectoryName } from "../../api/admin";
 import type { ApiFailure } from "../../api/http";
+
 import { formatTime } from "../../components/alertLabels";
 import { ApiErrorView } from "../../components/ApiErrorView";
+import { EmptyState, Loading } from "../../components/ListState";
+import { PageHeader } from "../../components/PageHeader";
+import { Button } from "../../components/ui/button";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "../../components/ui/card";
+import { Input, Textarea } from "../../components/ui/input";
+import { parseItems, useDirectory } from "./useDirectory";
 
 const DIRECTORY_LABELS: Record<DirectoryName, string> = {
   alert_types: "Типы алертов",
@@ -49,32 +57,55 @@ export function DirectoriesPage({ api, canEdit }: DirectoriesPageProps) {
   }, [api, version]);
 
   return (
-    <main>
-      <h1>Справочники</h1>
-      <p>Изменения действуют только на новые алерты и задачи. Каждое изменение сохраняется в истории с причиной.</p>
+    <>
+      <PageHeader
+        title="Справочники (JSON)"
+        description="Все настройки сервиса в исходном виде. Изменения действуют только на новые алерты, каждое сохраняется в истории с причиной."
+      />
       <ApiErrorView error={error} />
-      {heads === null && error === null && <p>Загрузка…</p>}
-      <ul>
-        {heads?.map((head) => (
-          <li key={head.name} data-testid="directory">
-            <button onClick={() => setSelected(head.name)} aria-pressed={selected === head.name}>
-              {DIRECTORY_LABELS[head.name]}
-            </button>{" "}
+      {heads === null && error === null && <Loading />}
+      <div className="grid gap-6 lg:grid-cols-[16rem_1fr]">
+        <DirectoryList heads={heads} selected={selected} onSelect={setSelected} />
+        {selected === null && <EmptyState icon={BookOpenIcon} title="Выберите справочник слева" />}
+        {selected !== null && (
+          <DirectoryEditor
+            key={`${selected}:${version}`}
+            api={api}
+            name={selected}
+            canEdit={canEdit}
+            onSaved={() => setVersion((value) => value + 1)}
+          />
+        )}
+      </div>
+    </>
+  );
+}
+
+interface ListProps {
+  heads: DirectoryHead[] | null;
+  selected: DirectoryName | null;
+  onSelect: (name: DirectoryName) => void;
+}
+
+function DirectoryList({ heads, selected, onSelect }: ListProps) {
+  return (
+    <nav aria-label="Справочники" className="flex flex-col gap-0.5 self-start">
+      {heads?.map((head) => (
+        <button
+          key={head.name}
+          data-testid="directory"
+          onClick={() => onSelect(head.name)}
+          aria-pressed={selected === head.name}
+          className="rounded-md px-3 py-2 text-left hover:bg-muted aria-pressed:bg-accent aria-pressed:font-medium"
+        >
+          {DIRECTORY_LABELS[head.name]}
+          <span className="block text-xs font-normal text-muted-foreground">
             ревизия {head.revision}
             {head.changed_at ? `, изменён ${formatTime(head.changed_at)}` : ", не менялся"}
-          </li>
-        ))}
-      </ul>
-      {selected !== null && (
-        <DirectoryEditor
-          key={`${selected}:${version}`}
-          api={api}
-          name={selected}
-          canEdit={canEdit}
-          onSaved={() => setVersion((value) => value + 1)}
-        />
-      )}
-    </main>
+          </span>
+        </button>
+      ))}
+    </nav>
   );
 }
 
@@ -114,81 +145,61 @@ function DirectoryEditor({ api, name, canEdit, onSaved }: EditorProps) {
   }, [api, name, loaded, text, reason, onSaved, setError]);
 
   if (loaded === null) {
-    return error === null ? <p>Загрузка…</p> : <ApiErrorView error={error} />;
+    return error === null ? <Loading /> : <ApiErrorView error={error} />;
   }
   return (
-    <section aria-label={DIRECTORY_LABELS[name]}>
-      <h2>
-        {DIRECTORY_LABELS[name]} — ревизия {loaded.directory.revision}, записей {loaded.directory.items.length}
-      </h2>
-      <textarea
-        aria-label="Записи справочника"
-        value={text}
-        readOnly={!canEdit}
-        onChange={(event) => setText(event.target.value)}
-        rows={24}
-        cols={120}
-        spellCheck={false}
-      />
-      <ApiErrorView error={error} />
-      {error?.code === "revision_conflict" && <button onClick={onSaved}>Загрузить свежую версию</button>}
+    <Card aria-label={DIRECTORY_LABELS[name]} role="region">
+      <CardHeader>
+        <CardTitle>{DIRECTORY_LABELS[name]}</CardTitle>
+        <CardDescription>
+          Ревизия {loaded.directory.revision}, записей {loaded.directory.items.length}
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Textarea
+          aria-label="Записи справочника"
+          value={text}
+          readOnly={!canEdit}
+          onChange={(event) => setText(event.target.value)}
+          rows={24}
+          spellCheck={false}
+          className="font-mono text-xs"
+        />
+        <ApiErrorView error={error} />
+        {error?.code === "revision_conflict" && (
+          <Button variant="outline" onClick={onSaved}>
+            Загрузить свежую версию
+          </Button>
+        )}
+      </CardContent>
       {canEdit && (
-        <p>
-          <label>
-            Причина изменения <input value={reason} onChange={(event) => setReason(event.target.value)} size={60} />
-          </label>{" "}
-          <button disabled={saving || reason.trim().length < 3} onClick={() => void save()}>
-            {saving ? "Сохранение…" : "Сохранить новую ревизию"}
-          </button>
-        </p>
+        <SaveBar reason={reason} setReason={setReason} disabled={saving || reason.trim().length < 3} saving={saving} onSave={save} />
       )}
-    </section>
+    </Card>
   );
 }
 
-/** Содержимое справочника, его ETag и текст редактора. */
-function useDirectory(api: AdminApi, name: DirectoryName) {
-  const [loaded, setLoaded] = useState<{
-    directory: Directory;
-    etag: string;
-  } | null>(null);
-  const [text, setText] = useState("");
-  const [error, setError] = useState<ApiFailure | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    void api.getDirectory(name).then((response) => {
-      if (cancelled) {
-        return;
-      }
-      if (response.kind === "ok") {
-        setLoaded({
-          directory: response.data,
-          etag: response.etag ?? `"${response.data.revision}"`,
-        });
-        setText(JSON.stringify(response.data.items, null, 2));
-      } else {
-        setError(response);
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [api, name]);
-  return { loaded, text, setText, error, setError };
+interface SaveBarProps {
+  reason: string;
+  setReason: (value: string) => void;
+  disabled: boolean;
+  saving: boolean;
+  onSave: () => Promise<void>;
 }
 
-function parseItems(text: string): object[] | null {
-  try {
-    const value: unknown = JSON.parse(text);
-    if (
-      Array.isArray(value) &&
-      value.every((item) => typeof item === "object" && item !== null && !Array.isArray(item))
-    ) {
-      return value as object[];
-    }
-  } catch {
-    return null;
-  }
-  return null;
+function SaveBar({ reason, setReason, disabled, saving, onSave }: SaveBarProps) {
+  return (
+    <CardFooter className="flex-wrap">
+      <Input
+        aria-label="Причина изменения"
+        placeholder="Причина изменения"
+        value={reason}
+        onChange={(event) => setReason(event.target.value)}
+        className="max-w-md flex-1"
+      />
+      <Button disabled={disabled} onClick={() => void onSave()}>
+        {saving ? "Сохранение…" : "Сохранить новую ревизию"}
+      </Button>
+    </CardFooter>
+  );
 }

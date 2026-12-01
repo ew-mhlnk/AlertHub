@@ -45,6 +45,11 @@ _DEVELOPMENT_CONTRACTS_DIR = Path(__file__).resolve().parents[3] / "contracts"
 """contracts/ в рабочей копии репозитория. В Docker-образе путь задаёт ALERTHUB_CONTRACTS_DIR."""
 
 
+def contracts_dir() -> Path:
+    """Каталог контрактов: ALERTHUB_CONTRACTS_DIR или contracts/ рабочей копии."""
+    return Path(os.environ.get("ALERTHUB_CONTRACTS_DIR", str(_DEVELOPMENT_CONTRACTS_DIR)))
+
+
 @dataclass(frozen=True, slots=True)
 class IngestionSettings:
     """Технические параметры воркера приёма данных PFT (этап 1).

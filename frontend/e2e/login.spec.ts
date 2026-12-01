@@ -6,7 +6,7 @@ test("оператор входит через SSO и видит состоян�
   await page.getByRole("button", { name: "Войти" }).click();
   await page.locator('a[data-user="operator"]').click();
   await expect(page.getByTestId("user-name")).toHaveText("Оператор (тест)");
-  await expect(page.getByTestId("user-roles")).toHaveText("operator");
+  await expect(page.getByTestId("user-roles")).toHaveText("Оператор");
   // Базовые зависимости проверяем по отдельности. «Связь с PFT» сразу после make up может быть
   // ещё «недоступна»: первый heartbeat приходит через воркеры, которых API не ждёт.
   for (const dependency of ["База данных", "Брокер сообщений", "Кэш"]) {

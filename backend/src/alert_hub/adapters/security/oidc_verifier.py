@@ -43,9 +43,9 @@ class OidcTokenVerifier:
             raise InvalidConsoleTokenError("В токене нет kid")
         signing_key = await self._keys.key_for(kid)
         claims = self._decode(token, signing_key.key)
-        return ConsoleUser(
-            subject=str(claims["sub"]), roles=roles_from_claim(claims.get(self._expectations.roles_claim))
-        )
+        name = claims.get("name") or claims.get("preferred_username")
+        roles = roles_from_claim(claims.get(self._expectations.roles_claim))
+        return ConsoleUser(subject=str(claims["sub"]), roles=roles, name=None if name is None else str(name))
 
     def _decode(self, token: str, key: object) -> dict[str, object]:
         try:

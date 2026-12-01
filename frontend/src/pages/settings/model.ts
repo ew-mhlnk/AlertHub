@@ -1,0 +1,111 @@
+// Записи справочников настроек (contracts/directories.schema.json) и подписи к ним для людей.
+export type Channel = "mail" | "viber" | "telegram" | "truckoffice" | "webhook";
+export type RecipientRole = "driver" | "manager" | "dispatcher" | "security" | "tech" | "admin";
+export type DutyRole = "dispatcher" | "security" | "tech" | "admin";
+export type Severity = "low" | "medium" | "high" | "critical";
+
+export interface AlertTypeRecord {
+  code: string;
+  title: string;
+  default_severity: Severity;
+  trigger_delay_sec: number;
+  auto_resolve_window_sec: number;
+  closing_policy: "all_required" | "any";
+  auto_resolvable: boolean;
+  late_policy?: "escalate_normally" | "notify_without_escalation" | "auto_resolve_with_report";
+  dedup_template: string;
+  evidence_before_sec?: number;
+  rule_settings?: Record<string, unknown>;
+  active?: boolean;
+  digest_allowed?: boolean;
+  notify_all_levels?: boolean;
+}
+
+export interface RecipientRuleRecord {
+  alert_type_code: string;
+  level: number;
+  role: RecipientRole;
+  sla_sec: number;
+  reaction_required: boolean;
+  channels: Channel[];
+  fallback_channel?: Channel | null;
+}
+
+export interface TemplateRecord {
+  alert_type_code?: string | null;
+  purpose?: "alert" | "silent_resolve" | "digest";
+  channel: Channel;
+  locale?: string;
+  subject?: string | null;
+  body: string;
+}
+
+export interface ThresholdRecord {
+  subject?: "tracker" | "sensor";
+  context: "in_trip" | "off_trip";
+  level: number;
+  silence_sec: number;
+  role: RecipientRole;
+}
+
+export interface DutyShift {
+  weekdays: number[];
+  from: string;
+  to: string;
+}
+
+export interface RoleAssignmentRecord {
+  role: DutyRole;
+  employee_id: string;
+  branch?: string | null;
+  duty_schedule?: { timezone: string; shifts: DutyShift[] } | null;
+  valid_from?: string | null;
+  valid_to?: string | null;
+}
+
+export const CHANNELS: { value: Channel; label: string }[] = [
+  { value: "truckoffice", label: "TruckOffice" },
+  { value: "telegram", label: "Telegram" },
+  { value: "viber", label: "Viber" },
+  { value: "mail", label: "Почта" },
+  { value: "webhook", label: "Webhook" },
+];
+
+export const CHANNEL_LABELS = Object.fromEntries(CHANNELS.map((item) => [item.value, item.label])) as Record<
+  Channel,
+  string
+>;
+
+export const RECIPIENT_ROLE_LABELS: Record<RecipientRole, string> = {
+  driver: "Водитель рейса",
+  manager: "Менеджер рейса",
+  dispatcher: "Дежурный диспетчер",
+  security: "Служба безопасности",
+  tech: "Техслужба",
+  admin: "Администратор Alert Hub",
+};
+
+export const DUTY_ROLES: DutyRole[] = ["dispatcher", "security", "tech", "admin"];
+
+export const SEVERITY_OPTIONS: { value: Severity; label: string }[] = [
+  { value: "low", label: "Низкая" },
+  { value: "medium", label: "Средняя" },
+  { value: "high", label: "Высокая" },
+  { value: "critical", label: "Критичная" },
+];
+
+/** Секунды справочника в минутах для формы (и обратно). */
+export const toMinutes = (seconds: number): number => Math.round((seconds / 60) * 10) / 10;
+export const toSeconds = (minutes: number): number => Math.max(0, Math.round(minutes * 60));
+
+/** «90 мин» → «1 ч 30 мин», чтобы в сводке было по-человечески. */
+export function formatDuration(seconds: number): string {
+  if (seconds === 0) {
+    return "сразу";
+  }
+  const days = Math.floor(seconds / 86400);
+  const hours = Math.floor((seconds % 86400) / 3600);
+  const minutes = Math.round((seconds % 3600) / 60);
+  const parts = [days && `${days} дн`, hours && `${hours} ч`, minutes && `${minutes} мин`].filter(Boolean);
+  return parts.length > 0 ? parts.join(" ") : `${seconds} с`;
+}

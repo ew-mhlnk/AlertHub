@@ -12,9 +12,11 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from alert_hub.application.ports.employees import EmployeeCard, Responsible
 from alert_hub.domain.identity.employee import Employee, ExternalIdentity
-from alert_hub.domain.models.enums import IdentitySystem
+from alert_hub.domain.models.enums import Channel, IdentitySystem
 
-_COLUMNS = "e.id, e.tabn_hash, e.full_name, e.email, e.phone, e.supervisor_id, e.active, e.pseudonymized_at"
+_COLUMNS = (
+    "e.id, e.tabn_hash, e.full_name, e.email, e.phone, e.supervisor_id, e.active, e.pseudonymized_at, e.muted_channels"
+)
 _GET = text(f"SELECT {_COLUMNS} FROM employees e WHERE e.id = :id")
 _FIND_BY_EXTERNAL = text(
     f"SELECT {_COLUMNS} FROM employees e JOIN external_identities i ON i.employee_id = e.id "
@@ -99,6 +101,7 @@ class SqlEmployees:
             active=row.active,
             identities=tuple(ExternalIdentity(IdentitySystem(item.system), item.external_id) for item in identities),
             pseudonymized_at=row.pseudonymized_at,
+            muted_channels=frozenset(Channel(channel) for channel in row.muted_channels),
         )
 
 

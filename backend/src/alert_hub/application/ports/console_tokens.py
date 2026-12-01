@@ -16,6 +16,8 @@ class ConsoleUser:
 
     subject: str
     roles: frozenset[ConsoleRole]
+    name: str | None = None
+    """Имя для списка пользователей консоли (claim name), если IdP его передаёт."""
 
 
 class ConsoleTokenVerifier(Protocol):

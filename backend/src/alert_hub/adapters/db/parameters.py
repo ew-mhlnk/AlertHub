@@ -15,6 +15,7 @@ _KEYS: tuple[str, ...] = (
     "seq_reset_tolerance_sec",
     "reconcile_units_state_interval_sec",
     "reconcile_units_registry_interval_sec",
+    "reconcile_in_flight_grace_sec",
 )
 _LOAD = text("SELECT key, value FROM parameters WHERE key = ANY(:keys)")
 
@@ -45,6 +46,7 @@ class SqlIngestionParameters:
             seq_reset_tolerance=_required(values, "seq_reset_tolerance_sec"),
             units_state_interval=_required(values, "reconcile_units_state_interval_sec"),
             units_registry_interval=_required(values, "reconcile_units_registry_interval_sec"),
+            reconcile_in_flight_grace=_required(values, "reconcile_in_flight_grace_sec"),
         )
         self._loaded_at = time.monotonic()
         return self._cached

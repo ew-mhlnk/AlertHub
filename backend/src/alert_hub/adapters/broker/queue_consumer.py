@@ -1,21 +1,30 @@
 """Consumer очереди RabbitMQ: ack только после коммита, битое — в DLQ (ТЗ 5.2, 5.3; NFR-1; AGENTS 3, пп. 3, 4).
 
-Сообщения обрабатываются по одному и по порядку: так у одного трекера seq почти всегда идут подряд,
-и ложных «пропусков» из-за параллельной обработки не бывает. Масштабирование — числом реплик воркера.
+Сообщения одного трекера обрабатываются по одному и по порядку: так seq идут подряд, и ложных «пропусков»
+из-за параллельной обработки не бывает. Разные трекеры идут параллельно по «полосам» (lanes): полоса выбирается
+по unit_id, сообщения без unit_id (события TMS, heartbeat, DLQ) — все в одну полосу, по порядку. Иначе один
+воркер упирается в задержку запросов к БД и не держит NFR-3 (AGENTS 4, п. 30). Дальше — числом реплик воркера.
 
 Сбой PostgreSQL — не вина сообщения (AGENTS 11.3): пока БД недоступна, сообщение остаётся невзятым (без nack),
 consumer ждёт БД и обрабатывает его заново. Попытки x-delivery-limit тратятся только на ошибки самого сообщения,
 поэтому долгий сбой БД не отправляет валидные сообщения в DLQ.
+
+Обрыв связи с брокером (рестарт узла) закрывает канал: ack/nack по нему уже невозможен, но и не нужен —
+неподтверждённое сообщение брокер отдаст заново, а повтор отсечёт processed_messages (NFR-2). Consumer
+при этом не падает, а robust-соединение переподключается и продолжает чтение (AGENTS 4, п. 30).
 """
 
 import asyncio
 import contextlib
+import json
+import zlib
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 import aio_pika
 import structlog
 from aio_pika.abc import AbstractIncomingMessage, AbstractQueueIterator
+from aio_pika.exceptions import AMQPError, ChannelInvalidStateError
 
 from alert_hub.adapters.observability.trace import TRACE_ID_HEADER, bind_trace_id, new_trace_id
 from alert_hub.application.ports.health import HealthProbe
@@ -28,6 +37,15 @@ MessageHandler = Callable[[AbstractIncomingMessage], Awaitable[IngestionOutcome]
 TelemetryHandler = Callable[[RawTelemetry], Awaitable[IngestionOutcome]]
 MAX_REQUEUE_PAUSE_SEC = 30.0
 DATABASE_RECHECK_SEC = 5.0
+SETTLE_TIMEOUT_SEC = 10.0
+
+
+@dataclass(frozen=True, slots=True)
+class ConsumerLimits:
+    """prefetch — сколько неподтверждённых сообщений держит consumer; lanes — сколько трекеров параллельно."""
+
+    prefetch: int
+    lanes: int = 1
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,10 +68,10 @@ def telemetry_target(queue_name: str, handler: TelemetryHandler) -> QueueTarget:
 class QueueConsumer:
     """Читает очередь и передаёт каждое сообщение обработчику."""
 
-    def __init__(self, rabbitmq_url: str, target: QueueTarget, prefetch: int, database: HealthProbe) -> None:
+    def __init__(self, rabbitmq_url: str, target: QueueTarget, limits: ConsumerLimits, database: HealthProbe) -> None:
         self._rabbitmq_url = rabbitmq_url
         self._target = target
-        self._prefetch = prefetch
+        self._limits = limits
         self._database = database
 
     async def run(self, stop: asyncio.Event) -> None:
@@ -61,19 +79,38 @@ class QueueConsumer:
         connection = await aio_pika.connect_robust(self._rabbitmq_url, timeout=10)
         async with connection:
             channel = await connection.channel()
-            await channel.set_qos(prefetch_count=self._prefetch)
+            await channel.set_qos(prefetch_count=self._limits.prefetch)
             # Очередь объявляет broker-setup (declare_topology): здесь только проверяем, что она есть.
             queue = await channel.get_queue(self._target.queue_name, ensure=True)
             iterator = queue.iterator()
             closer = asyncio.create_task(_close_when_stopped(stop, iterator))
-            logger.info("queue_consumer_started", queue=self._target.queue_name)
+            logger.info("queue_consumer_started", queue=self._target.queue_name, lanes=self._limits.lanes)
             try:
-                async with iterator:
-                    async for message in iterator:
-                        await self._handle(message, stop)
+                await self._dispatch(iterator, stop)
             finally:
                 closer.cancel()
         logger.info("queue_consumer_stopped", queue=self._target.queue_name)
+
+    async def _dispatch(self, iterator: AbstractQueueIterator, stop: asyncio.Event) -> None:
+        lanes: list[asyncio.Queue[AbstractIncomingMessage | None]] = [
+            asyncio.Queue() for _lane in range(self._limits.lanes)
+        ]
+        async with asyncio.TaskGroup() as group:
+            for lane in lanes:
+                group.create_task(self._drain(lane, stop))
+            try:
+                async with iterator:
+                    async for message in iterator:
+                        lanes[_lane_of(message, len(lanes))].put_nowait(message)
+            finally:
+                for lane in lanes:
+                    lane.put_nowait(None)
+
+    async def _drain(self, lane: "asyncio.Queue[AbstractIncomingMessage | None]", stop: asyncio.Event) -> None:
+        # После stop взятые, но не начатые сообщения не подтверждаются: брокер вернёт их в очередь (AGENTS 9.3).
+        while (message := await lane.get()) is not None:
+            if not stop.is_set():
+                await self._handle(message, stop)
 
     async def _handle(self, message: AbstractIncomingMessage, stop: asyncio.Event) -> None:
         trace_id = message.headers.get(TRACE_ID_HEADER)
@@ -85,12 +122,19 @@ class QueueConsumer:
             except Exception:
                 logger.exception("message_processing_failed", queue=self._target.queue_name)
                 if not await self._database_down() or not await self._wait_for_database(stop):
-                    await self._retry_later(message)
+                    await self._settle(self._retry_later(message))
                     return
         if outcome is IngestionOutcome.REJECTED:
-            await message.reject(requeue=False)
+            await self._settle(message.reject(requeue=False))
             return
-        await message.ack()
+        await self._settle(message.ack())
+
+    async def _settle(self, settlement: Awaitable[None]) -> None:
+        # Таймаут: подтверждение по каналу, который как раз рвётся, может не завершиться никогда.
+        try:
+            await asyncio.wait_for(settlement, timeout=SETTLE_TIMEOUT_SEC)
+        except (AMQPError, ChannelInvalidStateError, TimeoutError):
+            logger.warning("message_settle_skipped_channel_closed", queue=self._target.queue_name)
 
     async def _database_down(self) -> bool:
         try:
@@ -119,6 +163,16 @@ class QueueConsumer:
 async def _close_when_stopped(stop: asyncio.Event, iterator: AbstractQueueIterator) -> None:
     await stop.wait()
     await iterator.close()
+
+
+def _lane_of(message: AbstractIncomingMessage, lanes: int) -> int:
+    if lanes == 1:
+        return 0
+    try:
+        unit_id = json.loads(message.body).get("unit_id")
+    except (ValueError, AttributeError):
+        return 0
+    return zlib.crc32(unit_id.encode()) % lanes if isinstance(unit_id, str) else 0
 
 
 def _requeue_pause(message: AbstractIncomingMessage) -> float:

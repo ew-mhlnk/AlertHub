@@ -1,4 +1,4 @@
-"""Чистая тестовая БД alerthub_test с применёнными миграциями (NFR-11).
+"""Чистая тестовая БД alerthub_test с применёнными миграциями — для integration, resilience и load (NFR-11).
 
 Нужен PostgreSQL с ролями из infra/postgres/01-roles.sh (например, из Docker Compose) и переменная
 ALERTHUB_TEST_ADMIN_URL — адрес суперпользователя, например postgresql://postgres:postgres-local@localhost:25432/postgres.

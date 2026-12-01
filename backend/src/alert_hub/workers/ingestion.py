@@ -17,7 +17,7 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from alert_hub.adapters.broker.dead_letters import dead_letter_target
-from alert_hub.adapters.broker.queue_consumer import QueueConsumer, QueueTarget, telemetry_target
+from alert_hub.adapters.broker.queue_consumer import ConsumerLimits, QueueConsumer, QueueTarget, telemetry_target
 from alert_hub.adapters.broker.topology import PFT_HEARTBEAT_QUEUE, PFT_TELEMETRY_QUEUE, TMS_EVENTS_QUEUE
 from alert_hub.adapters.cache.client import build_redis
 from alert_hub.adapters.cache.last_seen import RedisLastSeenCache
@@ -76,7 +76,12 @@ class IngestionWorker:
             for step in self.startup:
                 await step()
             await self.ensure_periodic_jobs.execute()
-            await asyncio.gather(*(consumer.run(stop) for consumer in self.consumers), self._run_jobs(stop))
+            # TaskGroup: если один цикл упал, остальные отменяются и ошибка выходит наружу — процесс завершится
+            # и будет перезапущен, а не останется наполовину живым с закрытыми клиентами.
+            async with asyncio.TaskGroup() as group:
+                for consumer in self.consumers:
+                    group.create_task(consumer.run(stop))
+                group.create_task(self._run_jobs(stop))
         finally:
             for close in self.closers:
                 await close()
@@ -120,7 +125,7 @@ def build_ingestion_worker(
         dead_letter_target(services.reject.execute),
     )
     return IngestionWorker(
-        consumers=_consumers(settings.rabbitmq_url, targets, ingestion.consumer_prefetch, engine),
+        consumers=_consumers(settings.rabbitmq_url, targets, ingestion, engine),
         run_due_jobs=RunDueJobs(parts.unit_of_work, handlers, parts.clock),
         ensure_periodic_jobs=EnsurePeriodicJobs(parts.unit_of_work, parts.clock),
         settings=ingestion,
@@ -130,11 +135,12 @@ def build_ingestion_worker(
 
 
 def _consumers(
-    rabbitmq_url: str, targets: tuple[QueueTarget, ...], prefetch: int, engine: AsyncEngine
+    rabbitmq_url: str, targets: tuple[QueueTarget, ...], ingestion: IngestionSettings, engine: AsyncEngine
 ) -> tuple[QueueConsumer, ...]:
     # Проверка БД общая: при её сбое все consumers ставят выборку на паузу, а не тратят попытки (AGENTS 11.3).
     database = DatabaseProbe(engine)
-    return tuple(QueueConsumer(rabbitmq_url, target, prefetch, database) for target in targets)
+    limits = ConsumerLimits(ingestion.consumer_prefetch, ingestion.consumer_lanes)
+    return tuple(QueueConsumer(rabbitmq_url, target, limits, database) for target in targets)
 
 
 def _retention(engine: AsyncEngine, clock: Clock) -> dict[str, JobHandler]:

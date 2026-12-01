@@ -2,6 +2,10 @@
 
 Ловит пропуски, которые не видны по seq: например, PFT записал показание к себе, но упал до публикации,
 и следующего сообщения от трекера ещё не было (5.1, «известный риск без outbox»).
+
+Трекер, последнее сообщение которого у PFT моложе reconcile_in_flight_grace, пропускается: это сообщение,
+скорее всего, ещё в очереди, а пропуск у трекера, который продолжает писать, найдёт SequenceTracker по seq.
+Без этого под нагрузкой (NFR-3) каждый трекер давал ложный дозапрос (AGENTS 4, п. 30).
 """
 
 from dataclasses import dataclass, replace
@@ -47,14 +51,17 @@ class ReconcileUnitsState:
         Свои счётчики читаются одним запросом без блокировок (NFR-3: 5 000 трекеров), транзакция с
         блокировкой открывается только для расхождений, и под блокировкой расхождение проверяется заново.
         """
+        parameters = await self._deps.parameters.load()
         states = await self._deps.pft.units_state()
         async with self._deps.unit_of_work() as unit_of_work:
             known = await unit_of_work.units.known_last_seqs()
+        settled_before = self._deps.clock.now() - parameters.reconcile_in_flight_grace
         differing = [state for state in states if state.unit_id in known and known[state.unit_id] != state.last_seq]
-        for state in differing:
+        settled = [state for state in differing if _settled(state, settled_before)]
+        for state in settled:
             await self._reconcile_unit(state)
-        logger.info("reconcile_finished", units=len(states), differing=len(differing))
-        parameters = await self._deps.parameters.load()
+        in_flight = len(differing) - len(settled)
+        logger.info("reconcile_finished", units=len(states), differing=len(differing), in_flight=in_flight)
         return next_units_state_job(self._deps.clock.now() + parameters.units_state_interval)
 
     async def _reconcile_unit(self, state: PftUnitState) -> None:
@@ -73,6 +80,10 @@ class ReconcileUnitsState:
                                last_missing=gap.last_seq)  # fmt: skip
             await unit_of_work.units.save_sequence(_aligned_with_pft(current, state))
             await unit_of_work.commit()
+
+
+def _settled(state: PftUnitState, settled_before: datetime) -> bool:
+    return state.last_recorded_at is None or state.last_recorded_at <= settled_before
 
 
 def _aligned_with_pft(current: UnitSequence, state: PftUnitState) -> UnitSequence:

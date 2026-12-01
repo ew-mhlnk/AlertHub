@@ -32,6 +32,7 @@ DEFAULT_PARAMETERS = IngestionParameters(
     seq_reset_tolerance=timedelta(seconds=300),
     units_state_interval=timedelta(minutes=5),
     units_registry_interval=timedelta(hours=1),
+    reconcile_in_flight_grace=timedelta(0),
 )
 
 

@@ -16,11 +16,13 @@ import structlog
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from alert_hub.adapters.broker.telemetry_consumer import TelemetryConsumer
+from alert_hub.adapters.broker.dead_letters import dead_letter_target
+from alert_hub.adapters.broker.queue_consumer import QueueConsumer, QueueTarget, telemetry_target
 from alert_hub.adapters.broker.topology import PFT_HEARTBEAT_QUEUE, PFT_TELEMETRY_QUEUE, TMS_EVENTS_QUEUE
 from alert_hub.adapters.cache.client import build_redis
 from alert_hub.adapters.cache.last_seen import RedisLastSeenCache
 from alert_hub.adapters.db.engine import build_engine
+from alert_hub.adapters.db.health import DatabaseProbe
 from alert_hub.adapters.db.liveness_parameters import SqlLivenessParameters
 from alert_hub.adapters.db.parameters import SqlIngestionParameters
 from alert_hub.adapters.db.rules_parameters import SqlRulesParameters
@@ -54,7 +56,7 @@ logger = structlog.get_logger(__name__)
 class IngestionWorker:
     """Части воркера: consumers (pft.telemetry, tms.events), исполнитель задач и то, что нужно закрыть при остановке."""
 
-    consumers: tuple[TelemetryConsumer, ...]
+    consumers: tuple[QueueConsumer, ...]
     run_due_jobs: RunDueJobs
     ensure_periodic_jobs: EnsurePeriodicJobs
     settings: IngestionSettings
@@ -107,19 +109,28 @@ def build_ingestion_worker(
     handlers = _with_liveness(build_handlers(parts, process_telemetry, services, ingestion), liveness)
     documents_parts = build_documents_handlers(engine, _sql_unit_of_work(engine, ingestion), documents, parts.clock)
     handlers.update(documents_parts.handlers)
-    rabbitmq_url, prefetch = settings.rabbitmq_url, ingestion.consumer_prefetch
+    targets = (
+        telemetry_target(PFT_TELEMETRY_QUEUE, process_telemetry.execute),
+        telemetry_target(TMS_EVENTS_QUEUE, process_trip_event.execute),
+        telemetry_target(PFT_HEARTBEAT_QUEUE, liveness.heartbeat.execute),
+        dead_letter_target(services.reject.execute),
+    )
     return IngestionWorker(
-        consumers=(
-            TelemetryConsumer(rabbitmq_url, PFT_TELEMETRY_QUEUE, process_telemetry.execute, prefetch),
-            TelemetryConsumer(rabbitmq_url, TMS_EVENTS_QUEUE, process_trip_event.execute, prefetch),
-            TelemetryConsumer(rabbitmq_url, PFT_HEARTBEAT_QUEUE, liveness.heartbeat.execute, prefetch),
-        ),
+        consumers=_consumers(settings.rabbitmq_url, targets, ingestion.consumer_prefetch, engine),
         run_due_jobs=RunDueJobs(parts.unit_of_work, handlers, parts.clock),
         ensure_periodic_jobs=EnsurePeriodicJobs(parts.unit_of_work, parts.clock),
         settings=ingestion,
         closers=[http.aclose, documents_parts.close, redis.aclose, engine.dispose],
         startup=(liveness.start.execute, documents_parts.ensure_daily),
     )
+
+
+def _consumers(
+    rabbitmq_url: str, targets: tuple[QueueTarget, ...], prefetch: int, engine: AsyncEngine
+) -> tuple[QueueConsumer, ...]:
+    # Проверка БД общая: при её сбое все consumers ставят выборку на паузу, а не тратят попытки (AGENTS 11.3).
+    database = DatabaseProbe(engine)
+    return tuple(QueueConsumer(rabbitmq_url, target, prefetch, database) for target in targets)
 
 
 def _with_liveness(handlers: Mapping[str, JobHandler], liveness: LivenessServices) -> dict[str, JobHandler]:

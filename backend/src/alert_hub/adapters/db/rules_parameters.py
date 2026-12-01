@@ -13,6 +13,7 @@ from alert_hub.application.ports.rules_store import RulesParameters
 from alert_hub.domain.models.enums import ReeferMode
 
 LOOKBACK_KEY = "rules_lookback_sec"
+RERUN_LOOKBACK_KEY = "rules_rerun_lookback_sec"
 MODE_CODES_KEY = "reefer_mode_codes"
 _LOAD = text("SELECT key, value FROM parameters WHERE key = ANY(:keys)")
 
@@ -31,17 +32,21 @@ class SqlRulesParameters:
         if self._cached is not None and time.monotonic() - self._loaded_at < self._cache_ttl_sec:
             return self._cached
         async with self._engine.connect() as connection:
-            rows = (await connection.execute(_LOAD, {"keys": [LOOKBACK_KEY, MODE_CODES_KEY]})).all()
+            rows = (await connection.execute(_LOAD, {"keys": [LOOKBACK_KEY, MODE_CODES_KEY, RERUN_LOOKBACK_KEY]})).all()
         values = {row.key: json.loads(row.value) if isinstance(row.value, str) else row.value for row in rows}
-        self._cached = RulesParameters(lookback=_lookback(values), reefer_mode_codes=_mode_codes(values))
+        self._cached = RulesParameters(
+            lookback=_seconds(values, LOOKBACK_KEY),
+            reefer_mode_codes=_mode_codes(values),
+            rerun_lookback=_seconds(values, RERUN_LOOKBACK_KEY),
+        )
         self._loaded_at = time.monotonic()
         return self._cached
 
 
-def _lookback(values: Mapping[str, object]) -> timedelta:
-    value = values.get(LOOKBACK_KEY)
+def _seconds(values: Mapping[str, object], key: str) -> timedelta:
+    value = values.get(key)
     if isinstance(value, bool) or not isinstance(value, int | float) or value <= 0:
-        raise MissingParameterError(f"Параметр {LOOKBACK_KEY} должен быть положительным числом секунд")
+        raise MissingParameterError(f"Параметр {key} должен быть положительным числом секунд")
     return timedelta(seconds=value)
 
 

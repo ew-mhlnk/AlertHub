@@ -64,7 +64,7 @@ class EvaluateRules:
                 await self._apply.execute(store, outcome)
 
     async def _scope(self, store: RulesStore, batch: ReadingBatch) -> _Scope:
-        since = batch.recorded_at - (await self._parameters.load()).lookback
+        since = batch.recorded_at - (await self._parameters.load()).window_for(batch.rerun)
         trip = await store.trips.find_for_unit_at(batch.unit_id, batch.recorded_at)
         binding = bind(trip, batch.unit_id, batch.recorded_at) if trip is not None else None
         if binding is not None:

@@ -7,10 +7,12 @@ from fastapi import FastAPI
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from alert_hub.adapters.broker.dlq_replayer import RabbitDlqReplayer
 from alert_hub.adapters.broker.health import BrokerProbe
 from alert_hub.adapters.cache.client import build_redis
 from alert_hub.adapters.cache.health import RedisProbe
 from alert_hub.adapters.cache.rate_limiter import RedisRequestCounter
+from alert_hub.adapters.db.admin_unit_of_work import SqlAdminUnitOfWork
 from alert_hub.adapters.db.alert_queries import SqlAlertQueries
 from alert_hub.adapters.db.api_clients import SqlApiClients
 from alert_hub.adapters.db.api_parameters import SqlApiParameters
@@ -27,7 +29,7 @@ from alert_hub.adapters.security.jwks_cache import JwksCache
 from alert_hub.adapters.security.oidc_verifier import OidcExpectations, OidcTokenVerifier
 from alert_hub.adapters.system_clock import SystemClock
 from alert_hub.api.app import ShutdownHook, create_app
-from alert_hub.api.services import ApiGuards, ApiPorts, ApiServices, MessengerSecrets, build_api_services
+from alert_hub.api.services import AdminPorts, ApiGuards, ApiPorts, ApiServices, MessengerSecrets, build_api_services
 from alert_hub.application.use_cases.check_readiness import InformationalProbe
 from alert_hub.application.use_cases.check_trip_documents import CheckTripDocuments
 from alert_hub.application.use_cases.documents_assembly import DocumentsParts, build_documents_services
@@ -54,12 +56,13 @@ def build_app() -> FastAPI:
         InformationalProbe(PftHeartbeatProbe(engine)),
     )
     check_trip, close_documents = _check_trip(engine, DocumentsSettings.from_environment())
+    replayer = RabbitDlqReplayer(settings.rabbitmq_url)
     guards, close_oidc = _guards(engine, redis, OidcSettings.from_environment())
     return create_app(
         probes=probes,
         health_timeout_sec=settings.health_timeout_sec,
-        on_shutdown=(close_documents, close_oidc, engine.dispose, redis.aclose),
-        services=_services(engine, check_trip, guards),
+        on_shutdown=(close_documents, close_oidc, replayer.close, engine.dispose, redis.aclose),
+        services=_services(engine, check_trip, guards, replayer),
     )
 
 
@@ -91,7 +94,9 @@ def _check_trip(engine: AsyncEngine, settings: DocumentsSettings) -> tuple[Check
     return build_documents_services(parts).check, http.aclose
 
 
-def _services(engine: AsyncEngine, check_trip: CheckTripDocuments, guards: ApiGuards) -> ApiServices:
+def _services(
+    engine: AsyncEngine, check_trip: CheckTripDocuments, guards: ApiGuards, replayer: RabbitDlqReplayer
+) -> ApiServices:
     security = SecuritySettings.from_environment()
     channels = ChannelSettings.from_environment()
     ports = ApiPorts(
@@ -103,6 +108,7 @@ def _services(engine: AsyncEngine, check_trip: CheckTripDocuments, guards: ApiGu
         alert_queries=SqlAlertQueries(engine),
         events_unit_of_work=lambda: SqlIngestionUnitOfWork(engine, API_WORKER_ID, API_JOB_LEASE),
         check_trip=check_trip,
+        admin=AdminPorts(lambda: SqlAdminUnitOfWork(engine), replayer),
     )
     messengers = MessengerSecrets(
         telegram_secret_token=None if channels.telegram is None else channels.telegram.webhook_secret,

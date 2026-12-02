@@ -1,0 +1,59 @@
+MAP	TDATCHIKSTEMP	987886	
+MAP	TIAVTO	12	
+MAP	TIREIS	182	
+PERSONA	MLOG$_TSTRANA		snapshot log for master table PERSONA.TSTRANA
+PERSONA	RUPD$_TSTRANA		temporary updatable snapshot log
+PERSONA	TAVANSREIS	28346	Таблица авансирования рейсов
+PERSONA	TAVTO	199	Таблица автомобилей
+PERSONA	TAVTO_PEREHOD_BRON	1	Брони тягачей на погранпереходах
+PERSONA	TAVTO_POSITIONS	46282	Таблица местонахождения авто на дату
+PERSONA	TDOKA	11618	Таблица документов к автомобилю
+PERSONA	TDOKP	9030	Таблица документов к прицепу
+PERSONA	TDOKPREDP	38	Таблица документов на предприятие
+PERSONA	TDOKS	10234	Таблица документов к сотруднику
+PERSONA	TDOKUMENT	61	Таблица документов
+PERSONA	TDRV_PAYMENTS_RATE	3	Суммы ставок выплат водителям (командировочные); действует с DATE_BEG до следующей записи типа
+PERSONA	TDRV_PAYMENTS_TYPE	3	Типы ставок выплат водителям (командировочные) по странам
+PERSONA	TDVMONEY	18472	Таблица расчетов с сотрудниками вне рейса
+PERSONA	TEMP_AVOTCH	3306	
+PERSONA	TGREIS	29379	Таблица рейсов (основная)
+PERSONA	TGREIS_AUDIT	30775	Аудит изменений таблицы TGREIS (INSERT/UPDATE/DELETE)
+PERSONA	TGREIS_DATE_K_GUARD_LOG	5	Попытки обнулить TGREIS.DATE_K, заблокированные TR_TGREIS_KEEP_DATE_K
+PERSONA	TIREIS	38176	Таблица информации по рейсам
+PERSONA	TIREIS_AUDIT	24500	Аудит изменений таблицы TIREIS (INSERT/UPDATE/DELETE)
+PERSONA	TIREIS_NOTES	0	Таблица заметок к сегментам рейса
+PERSONA	TIREIS_NOTES_TAGS	0	Таблица тегов к заметке
+PERSONA	TMARKA	7	Таблица марок прицепов
+PERSONA	TMARSH	14811	Таблица маршрутов
+PERSONA	TOBAVTO	369	Таблица оборудования автомобиля
+PERSONA	TOBMVAL	8828	Таблица обменов валют за рейс
+PERSONA	TOBPRIC	2	Таблица оборудования прицепа
+PERSONA	TOPLATA	40988	Таблица оплат выполненных рейсов
+PERSONA	TPHONE	341344	Таблица телфонных разговоров за рейс
+PERSONA	TPORUCH	107	Таблица поручений в рейс
+PERSONA	TPRICEP	299	Таблица прицепов
+PERSONA	TPRICEP_STBY_HRS	0	Показания счётчика наработки прицепа от электросети (Standby Hours)
+PERSONA	TPRICHSN	0	Таблица причин снятия с эксплуатации шин, аккумуляторов и т.д.
+PERSONA	TPRICTIP	2	Таблица типов прицепов
+PERSONA	TPROIZVOD	22	Таблица производителей автомобилей
+PERSONA	TPSPEC	40	Таблица спецификаций прицепов
+PERSONA	TREIS_BLOB	85283	Таблица обьектов к рейсу
+PERSONA	TREISMARSH	284332	Таблица маршрутов за рейс
+PERSONA	TREISRAZR	59193	Таблица выданных разрешений в рейс
+PERSONA	TREMDOKS	1	Таблица связанных с ремонтами документов.
+PERSONA	TSEM	890	Таблица членов семей сотрудников
+PERSONA	TSHASI	118	Таблица типов шасси прицепов
+PERSONA	TSHINAPOLOJ	14	Таблица положения шины на авто или прицепе
+PERSONA	TSOTR	543	Таблица сотрудников
+PERSONA	TSOTR_SALDO	537	Таблица начальных сальдо по сотрудникам
+PERSONA	TSTAJ	730	Таблица стажей сотрудников
+PERSONA	TTOOLAVTO	88	Таблица параметров Tool-Collect
+PERSONA	TTYAGTIP	7	Таблица типов автомобилей
+PERSONA	TVADOK	176	Таблица видов документа на автомобиль
+PERSONA	TVIDPRICNORM	2	Таблица видов норм на прицеп
+PERSONA	TZACAZ	31545	Таблица заказов
+PERSONA	TZACAZREIS	33854	Таблица связи рейсов с заказами
+PERSONA	TZACAZTYPE	2	Таблица типов заказа
+PERSONA	TZAKAZCHIK	6227	Таблица юридических лиц
+PERSONA	TZAKAZCHIKMONITORING	56	
+PERSONA	TZAMECHVODREIS	52	Таблица замечаний  водителей при завершении рейса (относится к акту приемки-передачи автопоезда)

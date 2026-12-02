@@ -1,0 +1,6 @@
+SELECT o.owner, o.object_type, o.object_name, c.comments
+FROM all_objects o
+LEFT JOIN all_tab_comments c ON c.owner = o.owner AND c.table_name = o.object_name
+WHERE o.owner IN ('MAP','NET','SMS')
+  AND o.object_type IN ('TABLE','VIEW','PACKAGE','PROCEDURE','FUNCTION')
+ORDER BY o.owner, o.object_type, o.object_name;

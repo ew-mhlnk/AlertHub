@@ -198,3 +198,185 @@ PERSONA	TPRICEP	1	KPRIC	NUMBER	22	N	Код прицепа
 PERSONA	TPRICEP	2	TIPP	NUMBER	22	Y	Код типа прицепа
 PERSONA	TPRICEP	3	MARKA	NUMBER	22	Y	Код марки прицепа
 PERSONA	TPRICEP	4	GNUMP	CHAR	10	Y	Гос № прицепа
+PERSONA	TPRICEP	5	GVIPP	NUMBER	22	Y	Год выпуска прицепа
+PERSONA	TPRICEP	6	SHASI	NUMBER	22	Y	Код вида шасси прицепа
+PERSONA	TPRICEP	7	TIPXOU	NUMBER	22	Y	Код типа ХОУ
+PERSONA	TPRICEP	8	NUMHOU	CHAR	18	Y	№ ХОУ
+PERSONA	TPRICEP	9	DVHOU	NUMBER	22	Y	Дата выпуска ХОУ
+PERSONA	TPRICEP	10	OBEM	NUMBER	22	Y	Объём прицепа
+PERSONA	TPRICEP	11	VES	NUMBER	22	Y	Вес прицепа
+PERSONA	TPRICEP	12	NORMCH	NUMBER	22	Y	Расход топлива за час работы (лето)
+PERSONA	TPRICEP	13	MOTCHAS	NUMBER	22	Y	Моточасы на момент получения
+PERSONA	TPRICEP	14	NORMCHZ	NUMBER	22	Y	Расход топлива за час работы (зима)
+PERSONA	TPRICEP	15	LITR	NUMBER	22	Y	Топлива в баке на момент получения
+PERSONA	TPRICEP	16	PALET	NUMBER	22	Y	Количество палет
+PERSONA	TPRICEP	17	DLIN	NUMBER	22	Y	Длина (внутри прицепа)
+PERSONA	TPRICEP	18	SHIR	NUMBER	22	Y	Ширина (внутри прицепа)
+PERSONA	TPRICEP	19	VUSOTA	NUMBER	22	Y	Высота (внутри прицепа)
+PERSONA	TPRICEP	20	STOIM	NUMBER	22	Y	Стоимость 1 топлива на нач работы системы
+PERSONA	TPRICEP	21	DATEND	DATE	7	Y	Дата снятия с эксплуатации
+PERSONA	TPRICEP	22	COLOR	NUMBER	22	Y	Цвет
+PERSONA	TPRICEP	23	PRIM	VARCHAR2	254	Y	Примечание
+PERSONA	TPRICEP	24	DATBEG	DATE	7	Y	Дата ввода в эксплуатацию
+PERSONA	TPRICEP	25	MASS	NUMBER	22	Y	Масса без нагрузки
+PERSONA	TPRICEP	26	KDOG	NUMBER	22	Y	Код договора на прицеп
+PERSONA	TPRICEP	27	KVSOB	NUMBER	22	Y	Код вида собственности
+PERSONA	TPRICEP	28	KVIDTOP	NUMBER	22	Y	Код вида топлива
+PERSONA	TPRICEP	29	NPROBEG	NUMBER	22	Y	Начальный пробег
+PERSONA	TPRICEP	30	NKPP	VARCHAR2	25	Y	Гаражный №
+PERSONA	TPRICEP	31	VBAK1	NUMBER	22	Y	Емкость основного бака
+PERSONA	TPRICEP	32	VBAK2	NUMBER	22	Y	Емкость дополнительного бака
+PERSONA	TPRICEP	33	PBAK1	NUMBER	22	Y	Признак спользования основного бака
+PERSONA	TPRICEP	34	PBAK2	NUMBER	22	Y	Признак использования дополнительного бака
+PERSONA	TPRICEP	35	FIRMA	NUMBER	22	Y	код ФИРМЫ (конртагент), которой пренадлежит прицеп
+PERSONA	TSOTR	1	ID	NUMBER	22	N	Код сотрудника
+PERSONA	TSOTR	2	FAM	CHAR	20	Y	Фамилия
+PERSONA	TSOTR	3	IM	CHAR	15	Y	Имя
+PERSONA	TSOTR	4	OT	CHAR	25	Y	Отчество
+PERSONA	TSOTR	5	DATR	DATE	7	Y	Дата рождения
+PERSONA	TSOTR	6	ADRESS	CHAR	150	Y	Адрес
+PERSONA	TSOTR	7	TEL	NUMBER	22	Y	Телефон
+PERSONA	TSOTR	8	DAT_N	DATE	7	Y	Дата начала работы
+PERSONA	TSOTR	9	NUM_PAS	CHAR	120	Y	№ паспорта
+PERSONA	TSOTR	10	MED	DATE	7	Y	Дата окончания мед страховки
+PERSONA	TSOTR	11	VIEZD	DATE	7	Y	Дата окончания выезда из бел.
+PERSONA	TSOTR	12	SHENG	DATE	7	Y	Дата окончания шенгенской визы
+PERSONA	TSOTR	13	VOD_MEJ	DATE	7	Y	Дата окончания водителя международникак
+PERSONA	TSOTR	14	PRDEL	DATE	7	Y	Дата увольнения
+PERSONA	TSOTR	15	DOLG	NUMBER	22	Y	Долг на начало
+PERSONA	TSOTR	16	PEREJOG	NUMBER	22	Y	Пережог на начало
+PERSONA	TSOTR	17	KSTR	NUMBER	22	Y	Код структурного подразделения
+PERSONA	TSOTR	18	SURNAME	CHAR	20	Y	Фамилия по латински
+PERSONA	TSOTR	19	NAME	CHAR	15	Y	Имя по латински
+PERSONA	TSOTR	20	POL	NUMBER	22	Y	пол
+PERSONA	TSOTR	21	KDOL	NUMBER	22	Y	Код должности/професии
+PERSONA	TSOTR	22	KODS	NUMBER	22	Y	Код места рождения
+PERSONA	TSOTR	23	DATPASS	DATE	7	Y	Дата выдачи пасспорта
+PERSONA	TSOTR	24	KEMV	VARCHAR2	150	Y	Кем выдан пасспорт
+PERSONA	TSOTR	25	MESTPROJ	VARCHAR2	150	Y	Место проживания (реальное)
+PERSONA	TSOTR	26	TEL2	NUMBER	22	Y	2-й телефон
+PERSONA	TSOTR	27	MOBIL	NUMBER	22	Y	Мобильный телефон
+PERSONA	TSOTR	28	EMAIL	VARCHAR2	50	Y	E-mail
+PERSONA	TSOTR	29	NPAGE	NUMBER	22	Y	№ абонента пейджера
+PERSONA	TSOTR	30	TELPAGE	NUMBER	22	Y	Телефон пейдженгого оператора
+PERSONA	TSOTR	31	ZARPLAT	NUMBER	22	Y	Зарплата
+PERSONA	TSOTR	32	KVAL	NUMBER	22	Y	Код валюты зарплаты
+PERSONA	TSOTR	33	PRIM	VARCHAR2	1500	Y	Примечание
+PERSONA	TSOTR	34	KFORM	NUMBER	22	Y	Код формы обучения
+PERSONA	TSOTR	35	KVOB	NUMBER	22	Y	Код вида образования
+PERSONA	TSOTR	36	KUZ	NUMBER	22	Y	Код учебного заведения
+PERSONA	TSOTR	37	KSPEC	NUMBER	22	Y	Код специальности по диплому
+PERSONA	TSOTR	38	KKVAL	NUMBER	22	Y	Код квалификации по диплому
+PERSONA	TSOTR	39	NDIP	CHAR	15	Y	№ диплома
+PERSONA	TSOTR	40	DDIP	DATE	7	Y	Дата диплома
+PERSONA	TSOTR	41	KUCHSTEP	NUMBER	22	Y	Код ученой степени
+PERSONA	TSOTR	42	DENDUCH	DATE	7	Y	Дата окончания учебы
+PERSONA	TSOTR	43	KURS	NUMBER	22	Y	Курс учебы (если еще учиться)
+PERSONA	TSOTR	44	KSEM	NUMBER	22	Y	Код семейного положения
+PERSONA	TSOTR	45	KGRUCH	NUMBER	22	Y	Код группы воинского учета
+PERSONA	TSOTR	46	KATUCH	NUMBER	22	Y	Код актегории воинского учета
+PERSONA	TSOTR	47	KSOSTAV	NUMBER	22	Y	Код состава воинского учета
+PERSONA	TSOTR	48	KVZVAN	NUMBER	22	Y	Код воинского звания
+PERSONA	TSOTR	49	VUCHSPEC	CHAR	8	Y	№ военно учетной специальности
+PERSONA	TSOTR	50	KGODN	NUMBER	22	Y	Код годности к военной службе
+PERSONA	TSOTR	51	VOENKOMAT	VARCHAR2	150	Y	Наименование военкомата
+PERSONA	TSOTR	52	SPECUCH	CHAR	10	Y	№ спец учета (военного)
+PERSONA	TSOTR	53	MEDSPR	DATE	7	Y	Дата оконч. мед справки
+PERSONA	TSOTR	54	VODUD	VARCHAR2	150	Y	№ водит. удостоверения
+PERSONA	TSOTR	55	KPRIKP	NUMBER	22	Y	Код приказа на прием на работу
+PERSONA	TSOTR	56	KPRIKU	NUMBER	22	Y	Код приказа на увольнение с работы
+PERSONA	TSOTR	57	KSTATU	NUMBER	22	Y	Код статьи увольнения
+PERSONA	TSOTR	58	STOIM	NUMBER	22	Y	Стоимость 1 л прережога
+PERSONA	TSOTR	59	TABN	NUMBER	22	Y	Табелный №
+PERSONA	TSOTR	60	PEREJOGADDBLUE	NUMBER	22	Y	Пережог addblue на начало
+PERSONA	TSOTR	61	STOIMADDBLUE	NUMBER	22	Y	Стоимость 1 л пережога addblue
+PERSONA	TSOTR	62	NICKNAME	VARCHAR2	50	Y	
+PERSONA	TSOTR	63	PASS	VARCHAR2	50	Y	
+PERSONA	TSOTR	64	ISSHOWUSERINAPP	NUMBER	22	N	
+PERSONA	TSOTR	65	ISSHOWCONTACTCINAPP	NUMBER	22	Y	
+PERSONA	TSOTR	66	APPGROUP	NUMBER	22	Y	
+PERSONA	TSOTR	67	USERCREATOR	VARCHAR2	100	Y	Пользователь создавший запись
+PERSONA	TSOTR	68	USEREDITOR	VARCHAR2	100	Y	Пользовтаель , который редактировал запись последним
+PERSONA	TSOTR	69	DATECREATE	DATE	7	Y	Дата создания записи
+PERSONA	TSOTR	70	DATEEDIT	DATE	7	Y	Дата последнего изменения записи
+PERSONA	TSOTR	71	ID_NUM	VARCHAR2	40	Y	Идентификационный номер
+PERSONA	TSOTR	72	FIO	VARCHAR2	62	Y	ФИО полностью (виртуальный): Фамилия Имя Отчество
+PERSONA	TSOTR	73	FIO_FAM_INIC	VARCHAR2	50	Y	Фамилия + инициалы (виртуальный): Иванов И.И.
+PERSONA	TSOTR	74	FIO_INIC_FAM	VARCHAR2	50	Y	Инициалы + Фамилия (виртуальный): И.И. Иванов
+PERSONA	TVADOK	1	KVADOK	NUMBER	22	N	Код вида документа на автомобиль
+PERSONA	TVADOK	2	NVADOK	VARCHAR2	120	Y	Наименование вида документа на автомобиль
+PERSONA	TVADOK	3	DAYEND	NUMBER	22	Y	Кол-во дней за сколько предупреждать об окончании срока действия
+PERSONA	TZACAZ	1	KZAC	NUMBER	22	N	Код заказа
+PERSONA	TZACAZ	2	NUMZ	CHAR	100	Y	№ заказа
+PERSONA	TZACAZ	3	KZAKAZCHIK	NUMBER	22	Y	Код заказчика
+PERSONA	TZACAZ	4	DATEZ	DATE	7	Y	Дата заказа
+PERSONA	TZACAZ	5	KAVTO	NUMBER	22	Y	Код авто
+PERSONA	TZACAZ	6	KPRIC	NUMBER	22	Y	Код прицепа
+PERSONA	TZACAZ	7	MESZAG	CHAR	120	Y	Место загрузки
+PERSONA	TZACAZ	8	KONT_LICO	CHAR	60	Y	Контактное лицо на загрузке
+PERSONA	TZACAZ	9	KGRUZ	NUMBER	22	Y	Код груза
+PERSONA	TZACAZ	10	VESGR	NUMBER	22	Y	Вес груза
+PERSONA	TZACAZ	11	OBEM_GR	NUMBER	22	Y	Объём груза
+PERSONA	TZACAZ	12	MESTO_RAZG	CHAR	120	Y	Место разгрузки
+PERSONA	TZACAZ	13	STAVKA	NUMBER	22	Y	Ставка
+PERSONA	TZACAZ	14	KVALS	NUMBER	22	Y	Код валюты ставки
+PERSONA	TZACAZ	15	AVANS	NUMBER	22	Y	Аванс
+PERSONA	TZACAZ	16	SROC_DOST	DATE	7	Y	Дата доставки- разгрузки фактическая
+PERSONA	TZACAZ	17	USL_PEREV	VARCHAR2	254	Y	Условия перевозки
+PERSONA	TZACAZ	18	USL_OPLATI	VARCHAR2	254	Y	Условия оплаты
+PERSONA	TZACAZ	19	KONT_LICOP	CHAR	60	Y	Контактное  лицо на разгрузе
+PERSONA	TZACAZ	20	D_T_ZAGR	DATE	7	Y	Дата и время загрузки
+PERSONA	TZACAZ	21	KVALA	NUMBER	22	Y	код валюты аванса
+PERSONA	TZACAZ	22	TAM_OTP	NUMBER	22	Y	Код таможни отправления
+PERSONA	TZACAZ	23	TAM_NAZ	NUMBER	22	Y	Код таможни назначения
+PERSONA	TZACAZ	24	KODG_Z	NUMBER	22	Y	Код города загрузки
+PERSONA	TZACAZ	25	KODG_R	NUMBER	22	Y	Код города разгрузки
+PERSONA	TZACAZ	26	KGRUZOOTP	NUMBER	22	Y	Код грузоотправителя
+PERSONA	TZACAZ	27	KPOLUCH	NUMBER	22	Y	Код грузополучателя
+PERSONA	TZACAZ	28	ST_PROSTOI	NUMBER	22	Y	Ставка за простой
+PERSONA	TZACAZ	29	KVAL_P	NUMBER	22	Y	Код валюты ставки за простой
+PERSONA	TZACAZ	30	PERIOD	NUMBER	22	Y	Период ставки за простой (1-мин,2-час,3-сутки,4-мес)
+PERSONA	TZACAZ	31	KDOGOVOR	NUMBER	22	Y	Код договора
+PERSONA	TZACAZ	32	PODTV	NUMBER	22	Y	Признак подтверждения доставвки
+PERSONA	TZACAZ	33	DATOPL	DATE	7	Y	Требуемая дата оплаты
+PERSONA	TZACAZ	34	DAYS_OPL	NUMBER	22	Y	Кол. дней на оплату после выставления счета
+PERSONA	TZACAZ	35	NUMSCHOT	NUMBER	22	Y	Номер счета на оплату
+PERSONA	TZACAZ	36	DATSCHOT	DATE	7	Y	Дата счета
+PERSONA	TZACAZ	37	ADR	NUMBER	22	Y	Признак опасного груза (ADR)
+PERSONA	TZACAZ	38	KPZAG	NUMBER	22	Y	Код координат загрузки
+PERSONA	TZACAZ	39	KPRAZ	NUMBER	22	Y	Код координат разгрузки
+PERSONA	TZACAZ	40	BITERMO	NUMBER	22	Y	Битермо
+PERSONA	TZACAZ	41	ZNACHENIEHOU	NUMBER	22	Y	Установленое значение ХОУ
+PERSONA	TZACAZ	42	REGIMHOU	NUMBER	22	Y	Режим ХОУ
+PERSONA	TZACAZ	43	MINTEMP	NUMBER	22	Y	Минимальная температаура
+PERSONA	TZACAZ	44	MAXTEMP	NUMBER	22	Y	Максимальная температура
+PERSONA	TZACAZ	45	ZNACHENIEHOU2	NUMBER	22	Y	Установленое значение ХОУ для 2го блока
+PERSONA	TZACAZ	46	MINTEMP2	NUMBER	22	Y	Минимальная температаура для 2го блока
+PERSONA	TZACAZ	47	MAXTEMP2	NUMBER	22	Y	Максимальная температура для 2го блока
+PERSONA	TZACAZ	48	KZACTYPE	NUMBER	22	Y	Код типа заказа
+PERSONA	TZACAZ	49	NUM_TRANS_ORDER	VARCHAR2	100	Y	№ транспортной заявки
+PERSONA	TZACAZ	50	USERCREATOR	VARCHAR2	100	Y	Пользователь создавший запись
+PERSONA	TZACAZ	51	USEREDITOR	VARCHAR2	100	Y	Пользовтаель , который редактировал запись последним
+PERSONA	TZACAZ	52	DATECREATE	DATE	7	Y	Дата создания записи
+PERSONA	TZACAZ	53	DATEEDIT	DATE	7	Y	Дата последнего изменения записи
+PERSONA	TZACAZ	54	CREATORID	NUMBER	22	Y	Код юзера создателя из sys.all_users
+PERSONA	TZACAZ	55	EDITORID	NUMBER	22	Y	Код юзера редактора из sys.all_users
+PERSONA	TZACAZ	56	PALLETS	NUMBER	22	Y	Количество паллет занимаемое грузом
+PERSONA	TZACAZ	57	FIRST_STAVKA	NUMBER	22	Y	Первая ставка (ставка при инсерте)
+PERSONA	TZACAZ	58	FIRST_KVALS	NUMBER	22	Y	Первая валюта ставки (валюта ставки при инсерте)
+PERSONA	TZACAZ	59	BUFF_ID	NUMBER	22	Y	Код записи из Таблице буфера заказов (поступивших от заказчиков)
+PERSONA	TZACAZ	60	IS_CANCELLED	NUMBER	22	Y	Заказ отменен
+PERSONA	TZACAZ	61	CANCELLED_REASON	VARCHAR2	150	Y	Причина отмены заказа
+PERSONA	TZACAZ	62	CANCELLED_AT	DATE	7	Y	Дата отмены заказа
+PERSONA	TZACAZ	63	VODITEL	NUMBER	22	Y	ID водителя
+PERSONA	TZACAZ	64	DAT_UNLOAD_PLAN	DATE	7	Y	Дата доставки -разгрузки планируемая
+PERSONA	TZACAZ	65	CODE_REF_LOADING	VARCHAR2	75	Y	Код-референс загрузки
+PERSONA	TZACAZ	66	CODE_REF_UNLOADING	VARCHAR2	75	Y	Код-референс  разгрузки
+PERSONA	TZACAZ	67	DAT_LOAD_PLAN	DATE	7	Y	Дата загрузки планируемая
+PERSONA	TZACAZ	68	FILE_NAME	VARCHAR2	254	Y	Имя файла заказа
+PERSONA	TZACAZ	69	FILE_URL	VARCHAR2	254	Y	Относительная ссылка на файл
+PERSONA	TZACAZREIS	1	KZAC	NUMBER	22	N	Код заказа
+PERSONA	TZACAZREIS	2	KIREIS	NUMBER	22	N	Код рейса (составляющей)
+PERSONA	TZACAZREIS	3	PROCENT	NUMBER	22	Y	Процентное отношение заказа к рейсу
+PERSONA	TZAKAZCHIKMONITORING	1	KMON	NUMBER	22	N	
+PERSONA	TZAKAZCHIKMONITORING	2	NMON	VARCHAR2	100	Y	

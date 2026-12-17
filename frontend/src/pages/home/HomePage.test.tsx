@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 
+import type { AlertsApi, AlertSummary } from "../../api/alerts";
 import type { HealthReady } from "../../api/client";
 import type { ConsoleSession, ConsoleUser } from "../../auth/session";
 import { HomePage } from "./HomePage";
@@ -14,7 +15,10 @@ function fakeSession(user: ConsoleUser | null): ConsoleSession & { signIn: Retur
   };
 }
 
-const degradedHealth: HealthReady = { status: "fail", checks: { database: "ok", broker: "fail", cache: "ok" } };
+const degradedHealth: HealthReady = {
+  status: "fail",
+  checks: { database: "ok", broker: "fail", cache: "ok" },
+};
 
 describe("HomePage", () => {
   it("предлагает войти, если пользователь не вошёл", async () => {
@@ -25,7 +29,10 @@ describe("HomePage", () => {
   });
 
   it("показывает пользователя, роли и недоступную зависимость", async () => {
-    const session = fakeSession({ name: "Оператор (тест)", roles: ["operator"] });
+    const session = fakeSession({
+      name: "Оператор (тест)",
+      roles: ["operator"],
+    });
     render(<HomePage session={session} loadHealth={() => Promise.resolve(degradedHealth)} />);
     expect(await screen.findByTestId("user-name")).toHaveTextContent("Оператор (тест)");
     expect(screen.getByTestId("user-roles")).toHaveTextContent("Оператор");
@@ -34,13 +41,63 @@ describe("HomePage", () => {
   });
 
   it("называет связь с PFT по-русски, а не ключом из ответа", async () => {
-    const session = fakeSession({ name: "Оператор (тест)", roles: ["operator"] });
+    const session = fakeSession({
+      name: "Оператор (тест)",
+      roles: ["operator"],
+    });
     const health: HealthReady = {
       status: "ok",
-      checks: { database: "ok", broker: "ok", cache: "ok", pft_heartbeat: "fail" },
+      checks: {
+        database: "ok",
+        broker: "ok",
+        cache: "ok",
+        pft_heartbeat: "fail",
+      },
     };
     render(<HomePage session={session} loadHealth={() => Promise.resolve(health)} />);
     expect(await screen.findByText("Связь с PFT")).toBeInTheDocument();
     expect(screen.queryByText("pft_heartbeat")).not.toBeInTheDocument();
+  });
+});
+
+describe("HomePage: сводка алертов", () => {
+  it("показывает открытые алерты и сводку за сутки из выборок API", async () => {
+    const session = fakeSession({
+      name: "Оператор (тест)",
+      roles: ["operator"],
+    });
+    const recent = new Date().toISOString();
+    const openAlert = (id: string, severity: string) =>
+      ({
+        id,
+        type_code: "FR-1",
+        severity,
+        status: "created",
+        late: false,
+        triggered_at: recent,
+      }) as AlertSummary;
+    const scanAlerts = vi.fn<AlertsApi["scanAlerts"]>((scan) =>
+      Promise.resolve({
+        kind: "ok",
+        data: {
+          items: scan.statuses ? [openAlert("a", "critical"), openAlert("b", "low")] : [openAlert("a", "critical")],
+          next_cursor: null,
+        },
+      }),
+    );
+    const alertsApi = { scanAlerts } as unknown as AlertsApi;
+    render(
+      <HomePage
+        session={session}
+        loadHealth={() => Promise.resolve(degradedHealth)}
+        alertsApi={alertsApi}
+        onOpenAlerts={() => undefined}
+        onNavigate={() => undefined}
+      />,
+    );
+    expect(await screen.findByTestId("open-total")).toHaveTextContent("2");
+    expect(await screen.findByTestId("day-total")).toHaveTextContent("1");
+    expect(screen.getByText("Ждут реакции")).toBeInTheDocument();
+    expect(scanAlerts).toHaveBeenCalledWith({ statuses: ["created", "notified", "acknowledged", "escalated"] }, null);
   });
 });

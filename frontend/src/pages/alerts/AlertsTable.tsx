@@ -1,8 +1,9 @@
 // Таблица алертов: вся строка кликабельна, первая колонка — ссылка (можно открыть в новой вкладке).
 import type { AlertSummary } from "../../api/alerts";
 import { AlertStatusBadge, SeverityBadge } from "../../components/AlertBadges";
-import { alertTypeTitle, formatTime } from "../../components/alertLabels";
+import { alertTypeTitle, formatTime, SEVERITY_SWATCH } from "../../components/alertLabels";
 import { Badge } from "../../components/ui/badge";
+import { cn } from "../../lib/utils";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
 
 interface AlertsTableProps {
@@ -18,7 +19,7 @@ export function AlertsTable({ items, onOpen }: AlertsTableProps) {
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead>Сработал</TableHead>
+          <TableHead className="pl-5">Сработал</TableHead>
           <TableHead>Что случилось</TableHead>
           <TableHead>Важность</TableHead>
           <TableHead>Статус</TableHead>
@@ -29,7 +30,8 @@ export function AlertsTable({ items, onOpen }: AlertsTableProps) {
       <TableBody>
         {items.map((alert) => (
           <TableRow key={alert.id} data-testid="alert-row" className="cursor-pointer" onClick={() => onOpen(alert.id)}>
-            <TableCell className="whitespace-nowrap">
+            <TableCell className="relative whitespace-nowrap pl-5">
+              <span aria-hidden className={cn("absolute inset-y-0 left-0 w-1", SEVERITY_SWATCH[alert.severity])} />
               <a
                 href={`/alerts/${alert.id}`}
                 className="text-primary hover:underline"

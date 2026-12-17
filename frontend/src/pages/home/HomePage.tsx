@@ -1,18 +1,20 @@
-// Обзор: кто вошёл, состояние сервиса (/health/ready), последние алерты и быстрый переход в разделы.
-import { ActivityIcon, ArrowRightIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+// Обзор: «самописец» алертов за сутки, открытые алерты, состояние сервиса (/health/ready) и разделы.
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import type { AlertsApi } from "../../api/alerts";
 import type { HealthReady } from "../../api/client";
 import { ROLE_LABELS } from "../../auth/roles";
 import type { ConsoleSession, ConsoleUser } from "../../auth/session";
-import { linksFor } from "../../components/adminLinks";
+import { linksFor, NAV_GROUPS } from "../../components/adminLinks";
+import { OPEN_ALERT_STATUSES } from "../../components/alertLabels";
 import { Loading } from "../../components/ListState";
 import { PageHeader } from "../../components/PageHeader";
 import { StatusBadge } from "../../components/StatusBadge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../../components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
 import { LoginScreen } from "../login/LoginScreen";
-import { RecentAlerts } from "./RecentAlerts";
+import { AlertStrip } from "./AlertStrip";
+import { OpenAlerts } from "./OpenAlerts";
+import { useAlertScan } from "./useAlertScan";
 
 interface HomePageProps {
   session: ConsoleSession;
@@ -54,15 +56,43 @@ export function HomePage({ session, loadHealth, onOpenAlerts, onNavigate, alerts
           </>
         }
       />
+      {alertsApi && onOpenAlerts && onNavigate ? (
+        <AlertsOverview api={alertsApi} onOpenAll={onOpenAlerts} onNavigate={onNavigate}>
+          <HealthCard loadHealth={loadHealth} />
+        </AlertsOverview>
+      ) : (
+        <div className="max-w-md">
+          <HealthCard loadHealth={loadHealth} />
+        </div>
+      )}
+      {onNavigate && <Sections user={user} onNavigate={onNavigate} />}
+    </>
+  );
+}
+
+interface AlertsOverviewProps {
+  api: AlertsApi;
+  onOpenAll: () => void;
+  onNavigate: (path: string) => void;
+  children: ReactNode;
+}
+
+/** Две выборки на весь обзор: открытые сейчас и сработавшие за сутки. Время «сейчас» фиксируется при открытии. */
+function AlertsOverview({ api, onOpenAll, onNavigate, children }: AlertsOverviewProps) {
+  const [now] = useState(() => Date.now());
+  const openScan = useMemo(() => ({ statuses: OPEN_ALERT_STATUSES }), []);
+  const dayScan = useMemo(() => ({ triggeredFrom: new Date(now - 24 * 3_600_000).toISOString() }), [now]);
+  const open = useAlertScan(api, openScan);
+  const day = useAlertScan(api, dayScan);
+  return (
+    <>
+      <AlertStrip open={open} day={day} now={now} />
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2">
-          {alertsApi && onOpenAlerts && onNavigate && (
-            <RecentAlerts api={alertsApi} onOpenAll={onOpenAlerts} onOpen={(id) => onNavigate(`/alerts/${id}`)} />
-          )}
+          <OpenAlerts open={open} now={now} onOpenAll={onOpenAll} onOpen={(id) => onNavigate(`/alerts/${id}`)} />
         </div>
-        <HealthCard loadHealth={loadHealth} />
+        <div className="flex flex-col gap-6">{children}</div>
       </div>
-      {onNavigate && <Sections user={user} onNavigate={onNavigate} />}
     </>
   );
 }
@@ -81,11 +111,9 @@ function HealthCard({ loadHealth }: { loadHealth: () => Promise<HealthReady> }) 
     loadHealth().then(setHealth, () => setFailed(true));
   }, [loadHealth]);
   return (
-    <Card className="self-start">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <ActivityIcon className="size-4 text-muted-foreground" /> Состояние сервиса
-        </CardTitle>
+    <Card>
+      <CardHeader className="py-4">
+        <CardTitle>Состояние сервиса</CardTitle>
       </CardHeader>
       <CardContent className="py-1">
         {failed && <p className="py-3 text-sm text-destructive">Не удалось получить состояние сервиса</p>}
@@ -105,24 +133,38 @@ function HealthCard({ loadHealth }: { loadHealth: () => Promise<HealthReady> }) 
 }
 
 function Sections({ user, onNavigate }: { user: ConsoleUser; onNavigate: (path: string) => void }) {
-  const links = linksFor(user.roles).filter((link) => link.path !== "/");
+  const links = linksFor(user.roles).filter((link) => link.group !== undefined);
+  const groups = NAV_GROUPS.map((group) => ({
+    group,
+    links: links.filter((link) => link.group === group),
+  })).filter((entry) => entry.links.length > 0);
   return (
-    <section aria-label="Разделы" className="mt-8">
-      <h2 className="mb-3 text-sm font-semibold">Разделы</h2>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {links.map((link) => {
-          const Icon = link.icon;
-          return (
-            <button key={link.path} onClick={() => onNavigate(link.path)} className="text-left">
-              <Card className="group flex items-center gap-3 px-4 py-3 transition-colors hover:border-primary/50 hover:bg-muted/40">
-                <Icon className="size-5 text-muted-foreground" />
-                <CardDescription className="flex-1 text-sm font-medium text-foreground">{link.label}</CardDescription>
-                <ArrowRightIcon className="size-4 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
-              </Card>
-            </button>
-          );
-        })}
-      </div>
+    <section aria-label="Разделы" className="mt-10 grid gap-x-8 gap-y-6 border-t pt-6 sm:grid-cols-2 lg:grid-cols-4">
+      {groups.map(({ group, links: groupLinks }) => (
+        <div key={group}>
+          <h2 className="mb-2 text-xs text-muted-foreground">{group}</h2>
+          <ul className="flex flex-col">
+            {groupLinks.map((link) => {
+              const Icon = link.icon;
+              return (
+                <li key={link.path}>
+                  <a
+                    href={link.path}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      onNavigate(link.path);
+                    }}
+                    className="-mx-2 flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50"
+                  >
+                    <Icon className="size-4 text-muted-foreground" />
+                    {link.label}
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
     </section>
   );
 }

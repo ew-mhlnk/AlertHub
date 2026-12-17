@@ -1,4 +1,4 @@
-// Боковое меню консоли: разделы по группам, активный пункт подсвечен. Ссылки — обычные <a>, переход без перезагрузки.
+// Боковое меню консоли («кабина», тёмное в обеих темах): разделы по группам, активный пункт отмечен полосой. Ссылки — обычные <a>, переход без перезагрузки.
 import { SirenIcon } from "lucide-react";
 
 import type { ConsoleRole } from "../../auth/roles";
@@ -23,21 +23,22 @@ export function Sidebar({ path, roles, onNavigate }: SidebarProps) {
           event.preventDefault();
           onNavigate("/");
         }}
-        className="flex h-14 items-center gap-2 px-4 font-semibold"
+        className="flex h-16 items-center gap-2.5 px-5 text-white outline-none focus-visible:ring-2 focus-visible:ring-primary"
       >
-        <span className="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground">
-          <SirenIcon className="size-4" />
+        <SirenIcon className="size-5 text-sev-medium" />
+        <span className="font-display text-[15px] font-semibold tracking-tight">
+          Alert
+          <span className="font-light text-sidebar-foreground/70">Hub</span>
         </span>
-        Alert Hub
       </a>
-      <nav aria-label="Разделы" className="flex flex-1 flex-col gap-4 overflow-y-auto px-2 py-2">
+      <nav aria-label="Разделы" className="flex flex-1 flex-col gap-5 overflow-y-auto px-3 pt-1 pb-4">
         <NavList links={top} active={active} onNavigate={onNavigate} />
         {NAV_GROUPS.map((group) => {
           const groupLinks = links.filter((link) => link.group === group);
           return (
             groupLinks.length > 0 && (
               <div key={group}>
-                <p className="px-2 pb-1 text-xs font-semibold text-muted-foreground">{group}</p>
+                <p className="px-3 pb-1.5 text-xs text-sidebar-foreground/50">{group}</p>
                 <NavList links={groupLinks} active={active} onNavigate={onNavigate} />
               </div>
             )
@@ -70,11 +71,12 @@ function NavList({ links, active, onNavigate }: NavListProps) {
                 onNavigate(link.path);
               }}
               className={cn(
-                "flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-sidebar-accent",
-                current && "bg-sidebar-accent font-semibold text-foreground",
+                "relative flex items-center gap-2.5 rounded-md px-3 py-1.5 text-sm outline-none transition-colors hover:bg-sidebar-accent hover:text-white focus-visible:ring-2 focus-visible:ring-primary",
+                current &&
+                  "bg-sidebar-accent font-medium text-white before:absolute before:inset-y-1.5 before:-left-3 before:w-[3px] before:rounded-r before:bg-primary",
               )}
             >
-              <Icon className="size-4 text-muted-foreground" />
+              <Icon className={cn("size-4", current ? "text-primary" : "text-sidebar-foreground/55")} />
               {link.label}
             </a>
           </li>

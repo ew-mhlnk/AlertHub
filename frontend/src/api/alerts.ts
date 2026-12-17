@@ -20,6 +20,13 @@ export interface AlertFilter {
   unit_id: string;
 }
 
+/** Выборка для обзора: несколько статусов сразу и/или начало периода (ТЗ 7.1: status, triggered_from). */
+export interface AlertScan {
+  statuses?: AlertStatus[];
+  /** UTC, ISO 8601; алерты, сработавшие начиная с этого момента. */
+  triggeredFrom?: string;
+}
+
 export const EMPTY_FILTER: AlertFilter = { status: "", type_code: "", tms_trip_id: "", unit_id: "" };
 
 /** Итог запроса: данные или ошибка с понятным текстом (401 — войти заново, 403 — нет прав). */
@@ -28,6 +35,8 @@ export type ApiResult<T> = { kind: "ok"; data: T } | { kind: "error"; status: nu
 /** То, что нужно страницам алертов от API. Интерфейс позволяет подменять API в тестах. */
 export interface AlertsApi {
   listAlerts(filter: AlertFilter, cursor: string | null): Promise<ApiResult<AlertPage>>;
+  /** Крупные страницы (по 200) для сводок обзора. */
+  scanAlerts(scan: AlertScan, cursor: string | null): Promise<ApiResult<AlertPage>>;
   getAlert(alertId: string): Promise<ApiResult<AlertDetails>>;
   getTimeline(alertId: string, cursor: string | null): Promise<ApiResult<TimelinePage>>;
   /** Ручное закрытие с причиной (оператор). */
@@ -37,6 +46,8 @@ export interface AlertsApi {
 }
 
 const PAGE_SIZE = "50";
+/** Максимум limit по контракту (components.parameters.Limit). */
+const SCAN_PAGE_SIZE = "200";
 
 const SIGN_IN_AGAIN = "Сессия входа истекла — войдите заново";
 
@@ -78,6 +89,15 @@ export function createAlertsApi(accessToken: () => Promise<string | null>): Aler
   return {
     listAlerts: (filter, cursor) =>
       get<AlertPage>(`/api/v1/alerts?${query({ ...filter, cursor, limit: PAGE_SIZE })}`),
+    scanAlerts: ({ statuses, triggeredFrom }, cursor) =>
+      get<AlertPage>(
+        `/api/v1/alerts?${query({
+          status: statuses?.join(",") ?? null,
+          triggered_from: triggeredFrom ?? null,
+          cursor,
+          limit: SCAN_PAGE_SIZE,
+        })}`,
+      ),
     getAlert: (alertId) => get<AlertDetails>(`/api/v1/alerts/${encodeURIComponent(alertId)}`),
     getTimeline: (alertId, cursor) =>
       get<TimelinePage>(`/api/v1/alerts/${encodeURIComponent(alertId)}/timeline?${query({ cursor, limit: PAGE_SIZE })}`),

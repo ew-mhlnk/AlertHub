@@ -25,9 +25,9 @@ interface TopbarProps {
 export function Topbar({ title, user, session }: TopbarProps) {
   const [dark, setDark] = useState(isDark);
   return (
-    <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b bg-background px-6">
+    <header className="flex h-16 shrink-0 items-center justify-between gap-4 border-b bg-background/80 px-8 backdrop-blur">
       <p className="text-sm text-muted-foreground">
-        Alert Hub <span className="px-1">/</span> <span className="font-medium text-foreground">{title}</span>
+        <span className="font-medium text-foreground">{title}</span>
       </p>
       <div className="flex items-center gap-1">
         <Button
@@ -58,7 +58,7 @@ function UserMenu({ user, session }: { user: ConsoleUser; session: ConsoleSessio
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="sm" className="gap-2 px-1.5">
-          <span className="flex size-7 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-primary">
+          <span className="flex size-7 items-center justify-center rounded-full bg-primary text-[11px] font-semibold text-primary-foreground">
             {initials}
           </span>
           <span className="hidden sm:inline">{user.name}</span>

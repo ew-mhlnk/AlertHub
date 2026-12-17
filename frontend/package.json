@@ -15,6 +15,8 @@
     "check": "npm run lint && npm run typecheck && npm run test && npm run api:check"
   },
   "dependencies": {
+    "@fontsource-variable/golos-text": "5.3.1",
+    "@fontsource-variable/unbounded": "5.3.1",
     "@tailwindcss/vite": "4.3.5",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",

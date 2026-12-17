@@ -18,6 +18,18 @@ export const SEVERITY_LABELS: Record<string, string> = {
   critical: "Критичная",
 };
 
+/** Важность от слабой к сильной: порядок слоёв в графиках и легенде. */
+export const SEVERITY_ORDER = ["low", "medium", "high", "critical"] as const;
+export type Severity = (typeof SEVERITY_ORDER)[number];
+
+/** Цвет шкалы «нагрева» для метки и графиков (токены --sev-* в index.css). */
+export const SEVERITY_SWATCH: Record<string, string> = {
+  low: "bg-sev-low",
+  medium: "bg-sev-medium",
+  high: "bg-sev-high",
+  critical: "bg-sev-critical",
+};
+
 export const ASSIGNMENT_STATUS_LABELS: Record<string, string> = {
   pending: "Ждём реакции",
   timed_out: "Не ответил вовремя",
@@ -51,6 +63,9 @@ export function formatTime(value: string | null | undefined): string {
   return value ? new Date(value).toLocaleString("ru-RU") : "—";
 }
 
+/** Статусы, при которых алерт ещё не закрыт (по ALERT_STATUS_LABELS из контракта). */
+export const OPEN_ALERT_STATUSES: AlertStatus[] = ["created", "notified", "acknowledged", "escalated"];
+
 /** Цвет метки статуса алерта: открытые — тревожные, закрытые — спокойные. */
 export const ALERT_STATUS_VARIANTS: Record<AlertStatus, BadgeVariant> = {
   created: "warning",
@@ -59,13 +74,6 @@ export const ALERT_STATUS_VARIANTS: Record<AlertStatus, BadgeVariant> = {
   escalated: "danger",
   resolved: "success",
   auto_resolved: "neutral",
-};
-
-export const SEVERITY_VARIANTS: Record<string, BadgeVariant> = {
-  low: "neutral",
-  medium: "warning",
-  high: "danger",
-  critical: "danger",
 };
 
 export const ASSIGNMENT_STATUS_VARIANTS: Record<string, BadgeVariant> = {

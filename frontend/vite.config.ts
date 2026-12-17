@@ -5,6 +5,10 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  // Алиас @/ — его ждёт shadcn CLI (components.json); старые относительные импорты тоже работают.
+  resolve: {
+    alias: { "@": "/src" },
+  },
   build: {
     // Консоль — внутренний инструмент: один файл ~150 КБ в gzip допустим.
     chunkSizeWarningLimit: 800,

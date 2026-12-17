@@ -1,68 +1,93 @@
-/* Тема консоли: спокойная, минималистичная, светлая и тёмная. Цвета — токены shadcn/ui. */
+/* Тема консоли: светлая и тёмная. Цвета — токены shadcn/ui плюс шкала важности и сетка самописца. */
 @import "tailwindcss";
 @import "tw-animate-css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Шрифты лежат в сборке (без внешних CDN): Golos Text — интерфейс, Unbounded — заголовки и крупные числа. */
+@import "@fontsource-variable/golos-text";
+@import "@fontsource-variable/unbounded";
+
+/*
+ * Направление: «самописец рефрижератора». Холодные нейтрали (иней, тёмная синева кабины),
+ * тёплый цвет появляется только там, где есть тревога: важность алерта — шкала «нагрева».
+ * Шкала важности проверена валидатором палитр dataviz (светлая и тёмная поверхности).
+ */
 :root {
-  --radius: 0.5rem;
-  --background: #ffffff;
-  --foreground: #28272d;
+  --radius: 0.625rem;
+  --background: #eef2f5;
+  --foreground: #12212e;
   --card: #ffffff;
-  --card-foreground: #28272d;
+  --card-foreground: #12212e;
   --popover: #ffffff;
-  --popover-foreground: #28272d;
-  --primary: #1f75cb;
+  --popover-foreground: #12212e;
+  --primary: #0e6a8a;
   --primary-foreground: #ffffff;
-  --secondary: #f0f0f2;
-  --secondary-foreground: #333238;
-  --muted: #f6f6f8;
-  --muted-foreground: #626168;
-  --accent: #ececef;
-  --accent-foreground: #28272d;
-  --destructive: #dd2b0e;
+  --secondary: #e3e9ee;
+  --secondary-foreground: #1d3040;
+  --muted: #e8edf1;
+  --muted-foreground: #566676;
+  --accent: #e1e8ed;
+  --accent-foreground: #12212e;
+  --destructive: #b4232a;
   --destructive-foreground: #ffffff;
-  --success: #108548;
-  --warning: #ab6100;
-  --border: #e4e3e7;
-  --input: #d6d5da;
-  --ring: #1f75cb;
-  --sidebar: #fbfafd;
-  --sidebar-foreground: #3a383f;
-  --sidebar-accent: #ececef;
-  --sidebar-border: #e9e8ec;
+  --success: #1e7f4f;
+  --warning: #a35f00;
+  --border: #d6dee4;
+  --input: #c5d0d8;
+  --ring: #0e6a8a;
+  /* Боковое меню — «кабина»: тёмное в обеих темах. */
+  --sidebar: #10202d;
+  --sidebar-foreground: #c9d6df;
+  --sidebar-accent: #1c3142;
+  --sidebar-border: #1c2e3c;
+  /* Важность алерта: от «фона» к «жару». */
+  --sev-low: #b7c3cc;
+  --sev-medium: #f2a65a;
+  --sev-high: #d9541e;
+  --sev-critical: #a8124e;
+  /* Сетка «бумаги самописца». */
+  --grid: #e3e9ee;
+  --grid-strong: #cfd9e0;
 }
 
 .dark {
-  --background: #18171d;
-  --foreground: #ececef;
-  --card: #1f1e24;
-  --card-foreground: #ececef;
-  --popover: #1f1e24;
-  --popover-foreground: #ececef;
-  --primary: #428fdc;
-  --primary-foreground: #ffffff;
-  --secondary: #2b2a30;
-  --secondary-foreground: #ececef;
-  --muted: #232228;
-  --muted-foreground: #a4a3a8;
-  --accent: #2f2e35;
-  --accent-foreground: #ececef;
-  --destructive: #ec5941;
-  --destructive-foreground: #ffffff;
-  --success: #2da160;
-  --warning: #e9be74;
-  --border: #333238;
-  --input: #434248;
-  --ring: #428fdc;
-  --sidebar: #1c1b21;
-  --sidebar-foreground: #dcdbe0;
-  --sidebar-accent: #2b2a30;
-  --sidebar-border: #2b2a30;
+  --background: #0d1923;
+  --foreground: #e2ebf1;
+  --card: #132230;
+  --card-foreground: #e2ebf1;
+  --popover: #132230;
+  --popover-foreground: #e2ebf1;
+  --primary: #5bb8d6;
+  --primary-foreground: #08202c;
+  --secondary: #1b2e3e;
+  --secondary-foreground: #e2ebf1;
+  --muted: #182a39;
+  --muted-foreground: #8fa3b3;
+  --accent: #1e3344;
+  --accent-foreground: #e2ebf1;
+  --destructive: #ef6a5e;
+  --destructive-foreground: #1a0a08;
+  --success: #3fb47a;
+  --warning: #e6b45e;
+  --border: #223646;
+  --input: #2c4355;
+  --ring: #5bb8d6;
+  --sidebar: #091520;
+  --sidebar-foreground: #c2d0da;
+  --sidebar-accent: #162839;
+  --sidebar-border: #14263a;
+  --sev-low: #4a5e6e;
+  --sev-medium: #e3a15e;
+  --sev-high: #dd5c28;
+  --sev-critical: #d0469a;
+  --grid: #192b3a;
+  --grid-strong: #23394b;
 }
 
 @theme inline {
-  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-sans: "Golos Text Variable", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Unbounded Variable", "Golos Text Variable", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, "SFMono-Regular", Menlo, monospace;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
@@ -93,6 +118,12 @@
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-accent: var(--sidebar-accent);
   --color-sidebar-border: var(--sidebar-border);
+  --color-sev-low: var(--sev-low);
+  --color-sev-medium: var(--sev-medium);
+  --color-sev-high: var(--sev-high);
+  --color-sev-critical: var(--sev-critical);
+  --color-grid: var(--grid);
+  --color-grid-strong: var(--grid-strong);
 }
 
 @layer base {
@@ -107,5 +138,16 @@
   }
   body {
     @apply bg-background text-foreground font-sans text-sm antialiased;
+    font-feature-settings: "tnum" 1;
+  }
+}
+
+@layer utilities {
+  /* Миллиметровка самописца: мелкая клетка и жирная линия каждые 3 часа задаются в самом графике. */
+  .recorder-paper {
+    background-image:
+      linear-gradient(to right, var(--grid) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+    background-size: calc(100% / 48) 12px;
   }
 }

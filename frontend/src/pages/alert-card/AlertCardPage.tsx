@@ -52,12 +52,15 @@ export function AlertCardPage({ api, alertId, canOperate = false, onBack }: Aler
       {card?.kind === "ok" && (
         <>
           <Header alert={card.data} api={api} canOperate={canOperate} onChanged={reload} />
-          <div className="grid gap-6 lg:grid-cols-3">
-            <div className="flex flex-col gap-6 lg:col-span-2">
+          {/* Верхний ряд — карточки одной высоты, журнал ниже на всю ширину. */}
+          <div className="grid gap-4 lg:grid-cols-3">
+            <div className="grid min-w-0 lg:col-span-2">
               <Recipients alert={card.data} api={api} canOperate={canOperate} onChanged={reload} />
-              <Timeline key={version} api={api} alertId={alertId} />
             </div>
             <Facts alert={card.data} />
+            <div className="min-w-0 lg:col-span-3">
+              <Timeline key={version} api={api} alertId={alertId} />
+            </div>
           </div>
         </>
       )}
@@ -119,7 +122,7 @@ function Facts({ alert }: { alert: AlertDetails }) {
     ["Датчик", alert.sensor ?? "—"],
   ];
   return (
-    <Card className="self-start">
+    <Card>
       <CardHeader>
         <CardTitle>Подробности</CardTitle>
       </CardHeader>

@@ -91,23 +91,23 @@ function TemplatesTable({ items, titles, canEdit, onEdit, onRemove }: TableProps
           <TableHead>Для алерта</TableHead>
           <TableHead>Когда</TableHead>
           <TableHead>Канал</TableHead>
-          <TableHead>Текст</TableHead>
+          <TableHead className="w-full">Текст</TableHead>
           <TableHead />
         </TableRow>
       </TableHeader>
       <TableBody>
         {items.map((template, index) => (
           <TableRow key={index} data-testid="template-row">
-            <TableCell>
+            <TableCell className="max-w-72 truncate">
               {template.alert_type_code ? (
                 titles.get(template.alert_type_code) ?? template.alert_type_code
               ) : (
                 <Badge variant="neutral">все типы</Badge>
               )}
             </TableCell>
-            <TableCell>{PURPOSE_LABELS[template.purpose ?? "alert"]}</TableCell>
+            <TableCell className="whitespace-nowrap">{PURPOSE_LABELS[template.purpose ?? "alert"]}</TableCell>
             <TableCell>{CHANNEL_LABELS[template.channel]}</TableCell>
-            <TableCell className="max-w-80 truncate text-muted-foreground">{template.subject || template.body}</TableCell>
+            <TableCell className="max-w-0 truncate text-muted-foreground">{template.subject || template.body}</TableCell>
             <TableCell className="text-right whitespace-nowrap">
               <Button variant="ghost" size="icon-sm" aria-label="Изменить" onClick={() => onEdit(index)}>
                 <PencilIcon />

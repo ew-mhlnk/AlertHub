@@ -4,91 +4,89 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Шрифты лежат в сборке (без внешних CDN): Golos Text — интерфейс, Unbounded — заголовки и крупные числа. */
-@import "@fontsource-variable/golos-text";
-@import "@fontsource-variable/unbounded";
-
 /*
- * Направление: «самописец рефрижератора». Холодные нейтрали (иней, тёмная синева кабины),
- * тёплый цвет появляется только там, где есть тревога: важность алерта — шкала «нагрева».
- * Шкала важности проверена валидатором палитр dataviz (светлая и тёмная поверхности).
+ * Рабочий интерфейс диспетчера: обычный системный шрифт, нейтральный фон, белые поля и карточки.
+ * Яркий цвет только у важности алерта, состояния и главной кнопки.
+ * Соседние цвета важности различимы и при дальтонизме (проверка палитры dataviz, обе темы).
  */
 :root {
-  --radius: 0.625rem;
-  --background: #eef2f5;
-  --foreground: #12212e;
+  --radius: 0.5rem;
+  --background: #f5f6f8;
+  --foreground: #1b2430;
   --card: #ffffff;
-  --card-foreground: #12212e;
+  --card-foreground: #1b2430;
   --popover: #ffffff;
-  --popover-foreground: #12212e;
+  --popover-foreground: #1b2430;
   --primary: #0e6a8a;
   --primary-foreground: #ffffff;
-  --secondary: #e3e9ee;
-  --secondary-foreground: #1d3040;
-  --muted: #e8edf1;
-  --muted-foreground: #566676;
-  --accent: #e1e8ed;
-  --accent-foreground: #12212e;
+  --secondary: #eceff2;
+  --secondary-foreground: #2a3644;
+  --muted: #f1f3f5;
+  --muted-foreground: #5a6675;
+  --accent: #e9eef2;
+  --accent-foreground: #1b2430;
   --destructive: #b4232a;
   --destructive-foreground: #ffffff;
   --success: #1e7f4f;
-  --warning: #a35f00;
-  --border: #d6dee4;
-  --input: #c5d0d8;
+  --warning: #8f5300;
+  --border: #dfe3e8;
+  --input: #c4ccd4;
   --ring: #0e6a8a;
-  /* Боковое меню — «кабина»: тёмное в обеих темах. */
-  --sidebar: #10202d;
-  --sidebar-foreground: #c9d6df;
-  --sidebar-accent: #1c3142;
-  --sidebar-border: #1c2e3c;
-  /* Важность алерта: от «фона» к «жару». */
-  --sev-low: #b7c3cc;
+  /* Боковое меню — в тон странице, чтобы не спорить с данными. */
+  --sidebar: #ffffff;
+  --sidebar-foreground: #3d4a59;
+  --sidebar-accent: #e6eff3;
+  --sidebar-accent-foreground: #0b5872;
+  --sidebar-border: #dfe3e8;
+  /* Важность алерта: от спокойного серого к красному. */
+  --sev-low: #a9b9c8;
   --sev-medium: #f2a65a;
   --sev-high: #d9541e;
   --sev-critical: #a8124e;
-  /* Сетка «бумаги самописца». */
-  --grid: #e3e9ee;
-  --grid-strong: #cfd9e0;
+  /* Линии сетки графика. */
+  --grid: #e6e9ed;
+  --grid-strong: #c4ccd4;
 }
 
 .dark {
-  --background: #0d1923;
-  --foreground: #e2ebf1;
-  --card: #132230;
-  --card-foreground: #e2ebf1;
-  --popover: #132230;
-  --popover-foreground: #e2ebf1;
+  --background: #11171e;
+  --foreground: #e3e8ed;
+  --card: #19212a;
+  --card-foreground: #e3e8ed;
+  --popover: #1d2630;
+  --popover-foreground: #e3e8ed;
   --primary: #5bb8d6;
   --primary-foreground: #08202c;
-  --secondary: #1b2e3e;
-  --secondary-foreground: #e2ebf1;
-  --muted: #182a39;
-  --muted-foreground: #8fa3b3;
-  --accent: #1e3344;
-  --accent-foreground: #e2ebf1;
-  --destructive: #ef6a5e;
+  --secondary: #26313c;
+  --secondary-foreground: #e3e8ed;
+  --muted: #202a34;
+  --muted-foreground: #98a5b3;
+  --accent: #26323e;
+  --accent-foreground: #e3e8ed;
+  --destructive: #f0776c;
   --destructive-foreground: #1a0a08;
-  --success: #3fb47a;
+  --success: #4cbd85;
   --warning: #e6b45e;
-  --border: #223646;
-  --input: #2c4355;
+  --border: #2a3541;
+  --input: #3a4856;
   --ring: #5bb8d6;
-  --sidebar: #091520;
-  --sidebar-foreground: #c2d0da;
-  --sidebar-accent: #162839;
-  --sidebar-border: #14263a;
+  --sidebar: #161d25;
+  --sidebar-foreground: #b9c4cf;
+  --sidebar-accent: #213340;
+  --sidebar-accent-foreground: #a5dcee;
+  --sidebar-border: #2a3541;
   --sev-low: #4a5e6e;
   --sev-medium: #e3a15e;
   --sev-high: #dd5c28;
   --sev-critical: #d0469a;
-  --grid: #192b3a;
-  --grid-strong: #23394b;
+  --grid: #26313c;
+  --grid-strong: #3a4856;
 }
 
 @theme inline {
-  --font-sans: "Golos Text Variable", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-display: "Unbounded Variable", "Golos Text Variable", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, "SFMono-Regular", Menlo, monospace;
+  /* Системные шрифты: чёткие на любом экране, ничего не загружается. На Windows это Segoe UI. */
+  --font-sans: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: Consolas, "SFMono-Regular", Menlo, "Liberation Mono", monospace;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -117,6 +115,7 @@
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sev-low: var(--sev-low);
   --color-sev-medium: var(--sev-medium);
@@ -137,17 +136,18 @@
     color-scheme: dark;
   }
   body {
-    @apply bg-background text-foreground font-sans text-sm antialiased;
-    font-feature-settings: "tnum" 1;
+    @apply bg-background text-foreground font-sans text-sm;
+    /* Цифры одной ширины: числа в колонках стоят ровно друг под другом. */
+    font-variant-numeric: tabular-nums;
   }
 }
 
 @layer utilities {
-  /* Миллиметровка самописца: мелкая клетка и жирная линия каждые 3 часа задаются в самом графике. */
-  .recorder-paper {
-    background-image:
-      linear-gradient(to right, var(--grid) 1px, transparent 1px),
-      linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
-    background-size: calc(100% / 48) 12px;
+  /* Стрелка для обычного select: одинаковые отступы и высота у всех полей. */
+  .select-chevron {
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%237a8795' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.5rem center;
   }
 }

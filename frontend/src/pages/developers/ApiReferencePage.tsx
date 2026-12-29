@@ -51,7 +51,7 @@ export function ApiReferencePage() {
       {error !== null && <ApiErrorView error={{ message: error }} />}
       {operations === null && error === null && <Loading />}
       {operations !== null && (
-        <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
+        <div className="grid gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]">
           <Card className="h-fit overflow-hidden p-2">
             <div className="relative mb-2">
               <SearchIcon className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
@@ -83,7 +83,7 @@ function OperationList({ items, selected, onSelect }: ListProps) {
     <nav className="max-h-[70vh] overflow-auto">
       {tags.map((tag) => (
         <div key={tag} className="mb-2">
-          <div className="px-2 py-1 text-xs font-semibold text-muted-foreground uppercase">{tag}</div>
+          <div className="px-2 py-1 text-xs font-semibold text-muted-foreground">{tag}</div>
           {items
             .filter((item) => item.tag === tag)
             .map((item) => (

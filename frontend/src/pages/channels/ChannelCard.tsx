@@ -20,20 +20,20 @@ interface ChannelCardProps {
 
 export function ChannelCard({ api, status, canTest }: ChannelCardProps) {
   return (
-    <Card data-testid="channel-card">
+    <Card data-testid="channel-card" className="flex flex-col">
       <CardHeader className="flex flex-row items-center justify-between">
         <CardTitle>{CHANNEL_LABELS[status.channel]}</CardTitle>
         <Badge variant={status.configured ? "success" : "neutral"}>
           {status.configured ? "Подключён" : "Не подключён"}
         </Badge>
       </CardHeader>
-      <CardContent className="grid gap-3 text-sm">
+      <CardContent className="flex flex-1 flex-col gap-3 text-sm">
         <div className="flex gap-6">
           <Stat label="Доставлено за сутки" value={status.delivered_24h} />
           <Stat label="Ошибок за сутки" value={status.failed_24h} danger={status.failed_24h > 0} />
         </div>
         {status.last_error !== null && (
-          <p className="rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive">
+          <p className="rounded-md bg-destructive/10 px-3 py-2 text-xs break-words text-destructive">
             {status.last_error_at !== null && `${formatTime(status.last_error_at)}: `}
             {status.last_error}
           </p>
@@ -47,7 +47,7 @@ export function ChannelCard({ api, status, canTest }: ChannelCardProps) {
 function Stat({ label, value, danger = false }: { label: string; value: number; danger?: boolean }) {
   return (
     <div>
-      <div className={danger ? "text-2xl font-semibold text-destructive" : "text-2xl font-semibold"}>{value}</div>
+      <div className={danger ? "text-xl font-semibold text-destructive" : "text-xl font-semibold"}>{value}</div>
       <div className="text-xs text-muted-foreground">{label}</div>
     </div>
   );
@@ -68,7 +68,7 @@ function TestSend({ api, status }: { api: AdminApi; status: ChannelStatus }) {
     setResult(response.data);
   };
   return (
-    <div className="grid gap-2 border-t pt-3">
+    <div className="mt-auto grid gap-2 border-t pt-3">
       <span className="text-xs font-medium text-muted-foreground">Пробное сообщение</span>
       <div className="flex gap-2">
         <div className="flex-1">

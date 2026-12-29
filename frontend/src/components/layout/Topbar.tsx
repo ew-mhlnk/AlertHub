@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { ROLE_LABELS } from "../../auth/roles";
 import type { ConsoleSession, ConsoleUser } from "../../auth/session";
+import type { AdminLink } from "../adminLinks";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import {
@@ -17,17 +18,18 @@ import {
 import { isDark, toggleTheme } from "./theme";
 
 interface TopbarProps {
-  title: string;
+  link: AdminLink | undefined;
   user: ConsoleUser;
   session: ConsoleSession;
 }
 
-export function Topbar({ title, user, session }: TopbarProps) {
+export function Topbar({ link, user, session }: TopbarProps) {
   const [dark, setDark] = useState(isDark);
   return (
-    <header className="flex h-16 shrink-0 items-center justify-between gap-4 border-b bg-background/80 px-8 backdrop-blur">
+    <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b bg-card px-6">
       <p className="text-sm text-muted-foreground">
-        <span className="font-medium text-foreground">{title}</span>
+        {link?.group !== undefined && <span>{link.group} / </span>}
+        <span className="text-foreground">{link?.label ?? "Alert Hub"}</span>
       </p>
       <div className="flex items-center gap-1">
         <Button
@@ -50,7 +52,7 @@ export function Topbar({ title, user, session }: TopbarProps) {
 function UserMenu({ user, session }: { user: ConsoleUser; session: ConsoleSession }) {
   const initials = user.name
     .split(/\s+/)
-    .map((part) => part[0] ?? "")
+    .map((part) => /\p{L}/u.exec(part)?.[0] ?? "")
     .join("")
     .slice(0, 2)
     .toUpperCase();
@@ -58,7 +60,7 @@ function UserMenu({ user, session }: { user: ConsoleUser; session: ConsoleSessio
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="sm" className="gap-2 px-1.5">
-          <span className="flex size-7 items-center justify-center rounded-full bg-primary text-[11px] font-semibold text-primary-foreground">
+          <span className="flex size-7 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
             {initials}
           </span>
           <span className="hidden sm:inline">{user.name}</span>

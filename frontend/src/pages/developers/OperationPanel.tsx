@@ -13,7 +13,7 @@ const METHOD_VARIANTS: Record<string, BadgeVariant> = {
 
 export function MethodBadge({ method }: { method: string }) {
   return (
-    <Badge variant={METHOD_VARIANTS[method] ?? "neutral"} className="w-14 justify-center font-mono text-[10px]">
+    <Badge variant={METHOD_VARIANTS[method] ?? "neutral"} className="w-16 justify-center font-mono text-xs">
       {method}
     </Badge>
   );

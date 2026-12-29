@@ -64,9 +64,13 @@ export function DirectoriesPage({ api, canEdit }: DirectoriesPageProps) {
       />
       <ApiErrorView error={error} />
       {heads === null && error === null && <Loading />}
-      <div className="grid gap-6 lg:grid-cols-[16rem_1fr]">
-        <DirectoryList heads={heads} selected={selected} onSelect={setSelected} />
-        {selected === null && <EmptyState icon={BookOpenIcon} title="Выберите справочник слева" />}
+      <div className="grid gap-4 lg:grid-cols-[18rem_minmax(0,1fr)]">
+        {heads !== null && <DirectoryList heads={heads} selected={selected} onSelect={setSelected} />}
+        {selected === null && heads !== null && (
+          <Card className="flex">
+            <EmptyState icon={BookOpenIcon} title="Выберите справочник слева" />
+          </Card>
+        )}
         {selected !== null && (
           <DirectoryEditor
             key={`${selected}:${version}`}
@@ -82,30 +86,35 @@ export function DirectoriesPage({ api, canEdit }: DirectoriesPageProps) {
 }
 
 interface ListProps {
-  heads: DirectoryHead[] | null;
+  heads: DirectoryHead[];
   selected: DirectoryName | null;
   onSelect: (name: DirectoryName) => void;
 }
 
 function DirectoryList({ heads, selected, onSelect }: ListProps) {
   return (
-    <nav aria-label="Справочники" className="flex flex-col gap-0.5 self-start">
-      {heads?.map((head) => (
-        <button
-          key={head.name}
-          data-testid="directory"
-          onClick={() => onSelect(head.name)}
-          aria-pressed={selected === head.name}
-          className="rounded-md px-3 py-2 text-left hover:bg-muted aria-pressed:bg-accent aria-pressed:font-medium"
-        >
-          {DIRECTORY_LABELS[head.name]}
-          <span className="block text-xs font-normal text-muted-foreground">
-            ревизия {head.revision}
-            {head.changed_at ? `, изменён ${formatTime(head.changed_at)}` : ", не менялся"}
-          </span>
-        </button>
-      ))}
-    </nav>
+    <Card className="self-start">
+      <CardHeader>
+        <CardTitle>Справочники</CardTitle>
+      </CardHeader>
+      <nav aria-label="Справочники" className="flex flex-col gap-0.5 p-2">
+        {heads.map((head) => (
+          <button
+            key={head.name}
+            data-testid="directory"
+            onClick={() => onSelect(head.name)}
+            aria-pressed={selected === head.name}
+            className="rounded-md px-2 py-1.5 text-left hover:bg-muted aria-pressed:bg-accent aria-pressed:font-medium"
+          >
+            {DIRECTORY_LABELS[head.name]}
+            <span className="block text-xs font-normal text-muted-foreground">
+              ревизия {head.revision}
+              {head.changed_at ? `, изменён ${formatTime(head.changed_at)}` : ", не менялся"}
+            </span>
+          </button>
+        ))}
+      </nav>
+    </Card>
   );
 }
 

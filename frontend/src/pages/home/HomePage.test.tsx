@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import type { AlertsApi, AlertSummary } from "../../api/alerts";
 import type { HealthReady } from "../../api/client";
@@ -95,7 +95,8 @@ describe("HomePage: сводка алертов", () => {
         onNavigate={() => undefined}
       />,
     );
-    expect(await screen.findByTestId("open-total")).toHaveTextContent("2");
+    // Плитка видна сразу с «…», число появляется после ответа API.
+    await waitFor(() => expect(screen.getByTestId("open-total")).toHaveTextContent("2"));
     expect(await screen.findByTestId("day-total")).toHaveTextContent("1");
     expect(screen.getByText("Ждут реакции")).toBeInTheDocument();
     expect(scanAlerts).toHaveBeenCalledWith({ statuses: ["created", "notified", "acknowledged", "escalated"] }, null);

@@ -8,7 +8,7 @@ interface StatusBadgeProps {
 
 export function StatusBadge({ label, healthy }: StatusBadgeProps) {
   return (
-    <li className="flex items-center justify-between gap-3 py-2">
+    <li className="flex flex-1 items-center justify-between gap-3 py-2">
       <span className="flex items-center gap-2">
         <span className={cn("size-2 rounded-full", healthy ? "bg-success" : "bg-destructive")} aria-hidden />
         {label}

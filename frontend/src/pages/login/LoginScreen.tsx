@@ -10,7 +10,7 @@ export function LoginScreen({ session }: { session: ConsoleSession }) {
     <main className="flex min-h-screen items-center justify-center bg-muted/40 p-6">
       <Card className="w-full max-w-sm">
         <CardContent className="flex flex-col items-center gap-4 py-10 text-center">
-          <span className="flex size-12 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+          <span className="flex size-12 items-center justify-center rounded-lg bg-primary text-primary-foreground">
             <SirenIcon className="size-6" />
           </span>
           <div>

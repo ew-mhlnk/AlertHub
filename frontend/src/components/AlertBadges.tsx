@@ -15,14 +15,14 @@ export function AlertStatusBadge({ status }: { status: AlertStatus }) {
   return <Badge variant={ALERT_STATUS_VARIANTS[status]}>{ALERT_STATUS_LABELS[status]}</Badge>;
 }
 
-/** Важность: столбик цвета шкалы «нагрева» и подпись; цвет никогда не единственный признак. */
+/** Важность: столбик цвета шкалы важности и подпись; цвет никогда не единственный признак. */
 export function SeverityBadge({ severity }: { severity: string }) {
   return (
     <span
       data-slot="severity"
       className={cn(
-        "inline-flex w-fit shrink-0 items-center gap-1.5 whitespace-nowrap text-xs",
-        severity === "critical" ? "font-semibold" : "font-medium",
+        "inline-flex w-fit shrink-0 items-center gap-1.5 whitespace-nowrap text-sm",
+        severity === "critical" ? "font-semibold" : "font-normal",
       )}
     >
       <span aria-hidden className={cn("h-3 w-1 rounded-[2px]", SEVERITY_SWATCH[severity] ?? "bg-sev-low")} />

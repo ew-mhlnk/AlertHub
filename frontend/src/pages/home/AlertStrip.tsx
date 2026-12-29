@@ -1,48 +1,75 @@
-// Главный блок обзора — «самописец»: сколько алертов открыто сейчас и как они шли по часам за сутки.
+// Верх обзора: плитки «сколько открыто сейчас» по важности и график, как алерты срабатывали по часам за сутки.
 // Столбец часа сложен из слоёв важности (снизу слабые, сверху критичные); подробности — при наведении или таблицей.
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 
 import { SEVERITY_LABELS, SEVERITY_ORDER, SEVERITY_SWATCH } from "../../components/alertLabels";
 import { Loading } from "../../components/ListState";
 import { Button } from "../../components/ui/button";
-import { Card } from "../../components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
 import { cn } from "../../lib/utils";
-import { bucketByHour, countBySeverity, hourLabel, type HourBucket } from "./alertStrip";
+import { axisMax, bucketByHour, countBySeverity, hourLabel, type HourBucket } from "./alertStrip";
 import { HourTable } from "./HourTable";
 import type { AlertScanState } from "./useAlertScan";
 
-interface AlertStripProps {
-  open: AlertScanState;
-  day: AlertScanState;
-  now: number;
+/** Плитки одной высоты: всего открыто и отдельно каждая важность. */
+export function OpenTiles({ open }: { open: AlertScanState }) {
+  const counts = countBySeverity(open.items);
+  const value = (count: number) => (open.loading ? "…" : open.error !== null ? "—" : count);
+  return (
+    <section aria-label="Открыто сейчас">
+      <ul className="grid grid-cols-2 gap-4 md:grid-cols-5">
+        <Tile label="Открыто сейчас">
+          <span data-testid="open-total">
+            {value(open.items.length)}
+            {open.truncated && "+"}
+          </span>
+        </Tile>
+        {[...SEVERITY_ORDER].reverse().map((severity) => (
+          <Tile key={severity} label={SEVERITY_LABELS[severity] ?? severity} swatch={SEVERITY_SWATCH[severity]}>
+            <span className={cn(counts[severity] === 0 && "text-muted-foreground")}>{value(counts[severity])}</span>
+          </Tile>
+        ))}
+      </ul>
+    </section>
+  );
 }
 
-export function AlertStrip({ open, day, now }: AlertStripProps) {
+function Tile({ label, swatch, children }: { label: string; swatch?: string | undefined; children: ReactNode }) {
+  return (
+    <li className="rounded-lg border bg-card px-4 py-3">
+      <p className="flex items-center gap-2 text-sm text-muted-foreground">
+        {swatch !== undefined && <span aria-hidden className={cn("h-3 w-1 rounded-[2px]", swatch)} />}
+        {label}
+      </p>
+      <p className="mt-1 text-2xl leading-8 font-semibold">{children}</p>
+    </li>
+  );
+}
+
+export function DayChart({ day, now }: { day: AlertScanState; now: number }) {
   const [asTable, setAsTable] = useState(false);
   const buckets = useMemo(() => bucketByHour(day.items, now), [day.items, now]);
   const dayTotal = buckets.reduce((sum, bucket) => sum + bucket.total, 0);
-
   return (
-    <Card className="mb-6 grid lg:grid-cols-[15rem_1fr]" aria-label="Сводка алертов">
-      <OpenNow state={open} />
-      <section aria-label="Алерты по часам" className="flex min-w-0 flex-col gap-4 p-6">
-        <div className="flex flex-wrap items-baseline justify-between gap-3">
-          <h2 className="text-sm font-semibold">
-            Сработали за 24 часа
-            {!day.loading && day.error === null && (
-              <span className="ml-2 font-normal text-muted-foreground" data-testid="day-total">
-                {day.truncated ? `не меньше ${dayTotal}` : dayTotal}
-              </span>
-            )}
-          </h2>
-          <div className="flex items-center gap-4">
-            <Legend />
-            <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setAsTable(!asTable)}>
-              {asTable ? "Графиком" : "Таблицей"}
-            </Button>
-          </div>
+    <Card className="flex min-w-0 flex-col">
+      <CardHeader className="flex-row flex-wrap items-center justify-between gap-x-4">
+        <CardTitle>
+          Сработали за 24 часа
+          {!day.loading && day.error === null && (
+            <span className="ml-2 font-normal text-muted-foreground" data-testid="day-total">
+              {day.truncated ? `не меньше ${dayTotal}` : dayTotal}
+            </span>
+          )}
+        </CardTitle>
+        <div className="flex items-center gap-4">
+          <Legend />
+          <Button variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={() => setAsTable(!asTable)}>
+            {asTable ? "Графиком" : "Таблицей"}
+          </Button>
         </div>
-        {day.error !== null && <p className="py-6 text-sm text-destructive">{day.error}</p>}
+      </CardHeader>
+      <CardContent className="flex min-h-60 flex-1 flex-col justify-center gap-3">
+        {day.error !== null && <p className="text-sm text-destructive">{day.error}</p>}
         {day.error === null && day.loading && <Loading />}
         {day.error === null &&
           !day.loading &&
@@ -52,46 +79,8 @@ export function AlertStrip({ open, day, now }: AlertStripProps) {
             За сутки алертов больше, чем обзор читает за раз: показаны {day.items.length} самых новых.
           </p>
         )}
-      </section>
+      </CardContent>
     </Card>
-  );
-}
-
-function OpenNow({ state }: { state: AlertScanState }) {
-  const counts = countBySeverity(state.items);
-  return (
-    <section
-      aria-label="Открыто сейчас"
-      className="flex flex-col justify-between gap-6 rounded-t-[calc(var(--radius-xl)-1px)] border-b bg-sidebar p-6 lg:rounded-tr-none lg:rounded-l-[calc(var(--radius-xl)-1px)] text-sidebar-foreground lg:border-r lg:border-b-0"
-    >
-      <div>
-        <h2 className="text-sm text-sidebar-foreground/70">Открыто сейчас</h2>
-        <p
-          className="mt-2 font-display text-5xl font-medium leading-none tracking-tight text-white"
-          data-testid="open-total"
-        >
-          {state.loading ? "…" : state.error !== null ? "—" : state.items.length}
-          {state.truncated && <span className="text-2xl text-sidebar-foreground/60">+</span>}
-        </p>
-        {state.error !== null && <p className="mt-2 text-xs text-sev-medium">{state.error}</p>}
-      </div>
-      <ul className="flex flex-col gap-2">
-        {[...SEVERITY_ORDER].reverse().map((severity) => (
-          <li key={severity} className="flex items-center gap-2.5 text-sm">
-            <span aria-hidden className={cn("h-3.5 w-1 rounded-[2px]", SEVERITY_SWATCH[severity])} />
-            <span className="flex-1">{SEVERITY_LABELS[severity]}</span>
-            <span
-              className={cn(
-                "tabular-nums",
-                counts[severity] > 0 ? "font-semibold text-white" : "text-sidebar-foreground/50",
-              )}
-            >
-              {state.loading ? "" : counts[severity]}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 }
 
@@ -108,42 +97,39 @@ function Legend() {
   );
 }
 
-const CHART_HEIGHT = 168;
+const CHART_HEIGHT = 176;
 
 function HourChart({ buckets }: { buckets: HourBucket[] }) {
-  const max = Math.max(1, ...buckets.map((bucket) => bucket.total));
+  const max = axisMax(Math.max(...buckets.map((bucket) => bucket.total)));
   const empty = buckets.every((bucket) => bucket.total === 0);
   return (
-    <div>
-      <div className="relative">
-        <span className="absolute -top-1 left-0 -translate-y-full text-[11px] text-muted-foreground">{max}</span>
-        <div
-          className="recorder-paper relative flex items-end gap-[3px] border-b border-grid-strong"
-          style={{ height: CHART_HEIGHT }}
-        >
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-x-0 top-0 border-t border-dashed border-grid-strong"
-          />
-          {buckets.map((bucket, index) => (
-            <HourColumn
-              key={bucket.start}
-              bucket={bucket}
-              max={max}
-              last={index === buckets.length - 1}
-              flip={index >= buckets.length / 2}
-            />
-          ))}
-          {empty && (
-            <p className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
-              За сутки алертов не было
-            </p>
-          )}
-        </div>
+    <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 text-xs text-muted-foreground">
+      <div aria-hidden className="relative w-6 text-right" style={{ height: CHART_HEIGHT }}>
+        {[max, max / 2, 0].map((tick) => (
+          <span key={tick} className="absolute right-0 translate-y-1/2" style={{ bottom: `${(tick / max) * 100}%` }}>
+            {tick}
+          </span>
+        ))}
       </div>
-      <div className="mt-1.5 flex gap-[3px] text-[11px] text-muted-foreground">
+      <div className="relative flex items-end gap-1 border-b border-grid-strong" style={{ height: CHART_HEIGHT }}>
+        <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 border-t border-grid" />
+        <div aria-hidden className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-grid" />
         {buckets.map((bucket, index) => (
-          <span key={bucket.start} className="flex-1 text-center whitespace-nowrap">
+          <HourColumn
+            key={bucket.start}
+            bucket={bucket}
+            max={max}
+            last={index === buckets.length - 1}
+            flip={index >= buckets.length / 2}
+          />
+        ))}
+        {empty && (
+          <p className="absolute inset-0 flex items-center justify-center text-sm">За сутки алертов не было</p>
+        )}
+      </div>
+      <div aria-hidden className="col-start-2 mt-1.5 flex h-4 gap-1">
+        {buckets.map((bucket, index) => (
+          <span key={bucket.start} className="flex min-w-0 flex-1 justify-center whitespace-nowrap">
             {index === buckets.length - 1 ? "сейчас" : index % 3 === 0 ? hourLabel(bucket.start) : ""}
           </span>
         ))}
@@ -177,8 +163,7 @@ function HourColumn({ bucket, max, last, flip }: HourColumnProps) {
         aria-hidden
         className="absolute inset-0 rounded-t-sm group-hover:bg-foreground/5 group-focus-visible:bg-foreground/5"
       />
-      {last && <div aria-hidden className="absolute inset-y-0 right-0 w-0.5 translate-x-[3px] bg-destructive/70" />}
-      <div className="flex flex-col-reverse gap-[2px]" style={{ height: `${(bucket.total / max) * 100}%` }}>
+      <div className="mx-auto flex w-full max-w-6 flex-col-reverse gap-[2px]" style={{ height: `${(bucket.total / max) * 100}%` }}>
         {SEVERITY_ORDER.map(
           (severity, index) =>
             bucket.counts[severity] > 0 && (
@@ -213,7 +198,7 @@ function Tooltip({ range, bucket, flip }: { range: string; bucket: HourBucket; f
         flip ? "right-full mr-2" : "left-full ml-2",
       )}
     >
-      <div className="rounded-lg border bg-popover p-2.5 text-xs text-popover-foreground shadow-lg">
+      <div className="rounded-md border bg-popover p-2.5 text-xs text-popover-foreground shadow-lg">
         <p className="mb-1.5 flex justify-between font-medium">
           <span>{range}</span>
           <span>{bucket.total}</span>

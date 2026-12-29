@@ -170,3 +170,23 @@ async def test_card_shows_current_deadline_and_next_levels(
     assert card["category"] == "service"
     [row] = (await api.get("/api/v1/alerts", params={"type_code": ladder.code})).json()["items"]
     assert row["response_deadline"] == card["response_deadline"]
+
+
+async def test_order_requests_have_own_group_and_manager_name(
+    api: httpx.AsyncClient, owner: asyncpg.Connection
+) -> None:
+    seed, suffix = await _seed(owner, "TECH-TRIP-DATES"), uuid4().hex[:8]
+    for level, role, status in ((0, "manager", "reassigned"), (0, "manager", "pending"), (1, "dispatcher", "pending")):
+        employee_id = await owner.fetchval(
+            "INSERT INTO employees (tabn_hash, full_name) VALUES ($1, $2) RETURNING id",
+            f"{role}-{status}-{suffix}", f"{role} {status}",
+        )  # fmt: skip
+        await owner.execute(
+            "INSERT INTO alert_assignments (alert_id, employee_id, level, required, status, sla_deadline, role, "
+            "sla_sec, channels) VALUES ($1, $2, $3, true, $4, now(), $5, 1800, '{mail}')",
+            seed.alert_id, employee_id, level, status, role,
+        )  # fmt: skip
+    response = await api.get("/api/v1/alerts", params={"unit_id": seed.unit_id, "category": "order"})
+    _assert_matches_contract(response.json(), "AlertPage")
+    [row] = response.json()["items"]
+    assert (row["category"], row["manager_name"]) == ("order", "manager pending")

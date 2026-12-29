@@ -43,6 +43,8 @@ class AlertListItem:
     deadline: ResponseDeadline | None
     title: str
     """Название типа из справочника: что случилось."""
+    manager_name: str | None = None
+    """Менеджер среди получателей: по нему консоль собирает просьбы заполнить заказ."""
 
 
 @dataclass(frozen=True, slots=True)

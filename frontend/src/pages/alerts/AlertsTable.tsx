@@ -25,6 +25,7 @@ export function AlertsTable({ items, onOpen }: AlertsTableProps) {
           <TableHead>Важность</TableHead>
           <TableHead>Статус</TableHead>
           <TableHead>Рейс</TableHead>
+          <TableHead>Заказ</TableHead>
           <TableHead>Трекер</TableHead>
         </TableRow>
       </TableHeader>
@@ -56,6 +57,7 @@ export function AlertsTable({ items, onOpen }: AlertsTableProps) {
               {alert.late && <Badge variant="outline">данные опоздали</Badge>}
             </TableCell>
             <TableCell className="whitespace-nowrap">{alert.tms_trip_id ?? "—"}</TableCell>
+            <TableCell className="whitespace-nowrap">{alert.tms_order_id ?? "—"}</TableCell>
             <TableCell className="whitespace-nowrap">{alert.unit_id ?? "—"}</TableCell>
           </TableRow>
         ))}

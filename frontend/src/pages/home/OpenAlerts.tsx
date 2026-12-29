@@ -1,5 +1,6 @@
-// Блок обзора «Ждут реакции»: открытые алерты таблицей, сначала самые важные, затем самые срочные. Клик открывает карточку.
+// Блок обзора «Горят сейчас»: открытые алерты по грузу, рейсу и связи, сначала самые важные, затем самые срочные. Клик открывает карточку.
 import { BellOffIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
 import type { AlertSummary } from "../../api/alerts";
 import { AlertStatusBadge, SeverityBadge } from "../../components/AlertBadges";
@@ -18,16 +19,18 @@ interface OpenAlertsProps {
   open: AlertScanState;
   onOpen: (alertId: string) => void;
   onOpenAll: () => void;
+  /** Строка под таблицей: что открыто в других группах. */
+  footer?: ReactNode;
   limit?: number;
 }
 
-export function OpenAlerts({ open, onOpen, onOpenAll, limit = 8 }: OpenAlertsProps) {
+export function OpenAlerts({ open, onOpen, onOpenAll, footer, limit = 8 }: OpenAlertsProps) {
   const items = byUrgency(open.items).slice(0, limit);
   const rest = open.items.length - items.length;
   return (
     <Card className="overflow-hidden">
       <CardHeader className="flex-row items-center justify-between">
-        <CardTitle>Ждут реакции</CardTitle>
+        <CardTitle>Горят сейчас</CardTitle>
         <Button variant="link" size="sm" className="h-auto p-0" onClick={onOpenAll}>
           Все алерты
         </Button>
@@ -35,7 +38,7 @@ export function OpenAlerts({ open, onOpen, onOpenAll, limit = 8 }: OpenAlertsPro
       {open.error !== null && <p className="p-4 text-sm text-destructive">{open.error}</p>}
       {open.loading && <Loading />}
       {!open.loading && open.error === null && items.length === 0 && (
-        <EmptyState icon={BellOffIcon} title="Открытых алертов нет">
+        <EmptyState icon={BellOffIcon} title="Сейчас ничего не горит">
           Новые появятся здесь, как только сработают.
         </EmptyState>
       )}
@@ -45,9 +48,10 @@ export function OpenAlerts({ open, onOpen, onOpenAll, limit = 8 }: OpenAlertsPro
           onClick={onOpenAll}
           className="w-full border-t px-4 py-2.5 text-left text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
         >
-          Ещё {open.truncated ? `не меньше ${rest}` : rest} открытых в списке алертов
+          Ещё {open.truncated ? `не меньше ${rest}` : rest} в списке «Горят сейчас»
         </button>
       )}
+      {footer}
     </Card>
   );
 }

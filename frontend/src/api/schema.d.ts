@@ -977,10 +977,11 @@ export interface components {
         Severity: "low" | "medium" | "high" | "critical";
         /**
          * @description Группа типа алерта из справочника alert_types: cargo — груз, рефустановка и безопасность рейса,
-         *     documents — документы рейса, link — связь с PFT и датчики, service — служебные (TECH-*)
+         *     documents — документы рейса, order — просьбы менеджеру заполнить заказ в TMS,
+         *     link — связь с PFT и датчики, service — служебные (TECH-*)
          * @enum {string}
          */
-        AlertCategory: "cargo" | "documents" | "link" | "service";
+        AlertCategory: "cargo" | "documents" | "order" | "link" | "service";
         /** @description Срок ответа, который идёт сейчас. Прошёл `due_at`, а ответа нет — алерт просрочен (FR-40) */
         ResponseDeadline: {
             /** @description Уровень */
@@ -1145,8 +1146,13 @@ export interface components {
                 distance_m: number;
             } | null;
         };
+        /** @description Строка GET /alerts. В списке сотрудника имени менеджера нет (D-19) */
+        AlertRow: components["schemas"]["AlertSummary"] & {
+            /** @description Менеджер среди получателей; null — его нет */
+            manager_name: string | null;
+        };
         AlertPage: {
-            items: components["schemas"]["AlertSummary"][];
+            items: components["schemas"]["AlertRow"][];
             next_cursor: string | null;
         };
         TimelineEntry: {

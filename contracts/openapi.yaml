@@ -1460,8 +1460,9 @@ components:
       type: string
       description: |
         Группа типа алерта из справочника alert_types: cargo — груз, рефустановка и безопасность рейса,
-        documents — документы рейса, link — связь с PFT и датчики, service — служебные (TECH-*)
-      enum: [cargo, documents, link, service]
+        documents — документы рейса, order — просьбы менеджеру заполнить заказ в TMS,
+        link — связь с PFT и датчики, service — служебные (TECH-*)
+      enum: [cargo, documents, order, link, service]
     ResponseDeadline:
       type: object
       description: Срок ответа, который идёт сейчас. Прошёл `due_at`, а ответа нет — алерт просрочен (FR-40)
@@ -1681,13 +1682,21 @@ components:
                 kind: { type: string, enum: [loading, unloading] }
                 distance_m: { type: integer, minimum: 0, description: По прямой до центра точки }
             - type: "null"
+    AlertRow:
+      description: Строка GET /alerts. В списке сотрудника имени менеджера нет (D-19)
+      allOf:
+        - $ref: "#/components/schemas/AlertSummary"
+        - type: object
+          required: [manager_name]
+          properties:
+            manager_name: { type: [string, "null"], description: "Менеджер среди получателей; null — его нет" }
     AlertPage:
       type: object
       required: [items, next_cursor]
       properties:
         items:
           type: array
-          items: { $ref: "#/components/schemas/AlertSummary" }
+          items: { $ref: "#/components/schemas/AlertRow" }
         next_cursor: { type: [string, "null"] }
     TimelineEntry:
       type: object

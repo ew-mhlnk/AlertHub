@@ -33,10 +33,16 @@ class AlertSummaryBody(BaseModel):
     response_deadline: ResponseDeadlineBody | None
 
 
+class AlertRowBody(AlertSummaryBody):
+    """Строка GET /alerts. Имени менеджера нет в списке сотрудника: в кабинете видна только своя часть (D-19)."""
+
+    manager_name: str | None
+
+
 class AlertPageBody(BaseModel):
     """Страница алертов."""
 
-    items: list[AlertSummaryBody]
+    items: list[AlertRowBody]
     next_cursor: str | None
 
 
@@ -61,7 +67,8 @@ class TimelinePageBody(BaseModel):
 def alert_page(page: Page[AlertListItem]) -> AlertPageBody:
     """Ответ AlertPage."""
     return AlertPageBody(
-        items=[alert_summary(item) for item in page.items], next_cursor=encode_cursor(page.next_cursor)
+        items=[AlertRowBody(**dict(alert_summary(item)), manager_name=item.manager_name) for item in page.items],
+        next_cursor=encode_cursor(page.next_cursor),
     )
 
 

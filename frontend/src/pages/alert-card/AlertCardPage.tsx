@@ -158,6 +158,7 @@ function Facts({ alert, evidence }: { alert: AlertDetails; evidence: AlertEviden
     ["Сработал", formatTime(alert.triggered_at)],
     ["Закрыт", formatTime(alert.resolved_at)],
     ["Рейс TMS", alert.tms_trip_id ?? "—"],
+    ["Заказ TMS", alert.criteria_snapshot.tms_order_id ?? "—"],
     ["Трекер", alert.unit_id ?? "—"],
     ["Камера", alert.compartment ?? "—"],
     ["Датчик", alert.sensor ?? "—"],

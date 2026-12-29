@@ -1,5 +1,5 @@
-// Значок группы типа алерта: груз, документы, связь, служебные. Название группы — в подсказке и для диктора.
-import { FileTextIcon, RadioTowerIcon, TruckIcon, WrenchIcon, type LucideIcon } from "lucide-react";
+// Значок группы типа алерта: груз, документы, заполнение заказа, связь, служебные. Название группы — в подсказке и для диктора.
+import { ClipboardPenIcon, FileTextIcon, RadioTowerIcon, TruckIcon, WrenchIcon, type LucideIcon } from "lucide-react";
 
 import type { AlertCategory } from "../api/alerts";
 import { cn } from "../lib/utils";
@@ -8,6 +8,7 @@ import { CATEGORY_LABELS } from "./alertLabels";
 const ICONS: Record<AlertCategory, LucideIcon> = {
   cargo: TruckIcon,
   documents: FileTextIcon,
+  order: ClipboardPenIcon,
   link: RadioTowerIcon,
   service: WrenchIcon,
 };

@@ -14,8 +14,10 @@ from alert_hub.application.use_cases.apply_trip_snapshot import ApplyTripSnapsho
 from alert_hub.application.use_cases.assign_recipients import AssignRecipients
 from alert_hub.application.use_cases.bind_waiting_trips import BindWaitingTrips, TripUnitAlerts
 from alert_hub.application.use_cases.cancel_order import CancelOrder
+from alert_hub.application.use_cases.cancel_trip import CancelTrip
 from alert_hub.application.use_cases.evaluate_rules import EvaluateRules
 from alert_hub.application.use_cases.open_alert import OpenAlert
+from alert_hub.application.use_cases.order_hygiene_alerts import OrderHygieneAlerts
 from alert_hub.application.use_cases.raise_technical_alert import RaiseTechnicalAlert
 from alert_hub.application.use_cases.record_alert_event import RecordAlertEvent
 from alert_hub.application.use_cases.reevaluate_trip import ReevaluateTrip
@@ -25,7 +27,6 @@ from alert_hub.application.use_cases.report_unrecoverable_gap import ReportUnrec
 from alert_hub.application.use_cases.run_rules_for_message import RunRulesForMessage
 from alert_hub.application.use_cases.sync_trip_employees import SyncTripEmployees
 from alert_hub.application.use_cases.track_leg_progress import TrackLegProgress
-from alert_hub.application.use_cases.trip_temperature_alerts import TripTemperatureAlerts
 from alert_hub.domain.rules.catalog import default_rules
 
 
@@ -38,6 +39,7 @@ class RulesServices:
     report_gap: ReportUnrecoverableGap
     apply_snapshot: ApplyTripSnapshot
     cancel_order: CancelOrder
+    cancel_trip: CancelTrip
     waiting_trips: BindWaitingTrips
     invalid_clock: ReportInvalidClock
 
@@ -62,10 +64,11 @@ def build_rules_services(
         apply_snapshot=ApplyTripSnapshot(
             parameters,
             reevaluate_trip,
-            TripSnapshotAlerts(trip_unit_alerts, TripTemperatureAlerts(technical_alerts)),
+            TripSnapshotAlerts(trip_unit_alerts, OrderHygieneAlerts(technical_alerts, parameters), journal),
             SyncTripEmployees(tokens, technical_alerts),
         ),
         cancel_order=CancelOrder(journal),
+        cancel_trip=CancelTrip(journal),
         waiting_trips=BindWaitingTrips(unit_of_work, reevaluate_trip, trip_unit_alerts),
         invalid_clock=ReportInvalidClock(technical_alerts),
     )

@@ -14,7 +14,7 @@ import structlog
 from alert_hub.application.ports.clock import Clock
 from alert_hub.application.ports.documents import DocumentsPort, DocumentsQuery, DocumentsUnavailableError
 from alert_hub.application.ports.documents_store import DocumentsParametersSource, DocumentsUnitOfWorkFactory
-from alert_hub.application.use_cases.raise_technical_alert import RaiseTechnicalAlert, TechnicalIssue
+from alert_hub.application.use_cases.raise_technical_alert import RaiseTechnicalAlert, Resolving, TechnicalIssue
 from alert_hub.application.use_cases.record_document_findings import (
     CheckTrigger,
     DocumentFindings,
@@ -89,7 +89,7 @@ class CheckTripDocuments:
         )
         async with self._deps.unit_of_work() as unit_of_work:
             # Источник снова ответил: технический алерт о его недоступности больше не нужен.
-            await self._deps.technical.resolve(unit_of_work, DedupValues(TECH_DOCS), SOURCE_RECOVERED)
+            await self._deps.technical.resolve(unit_of_work, DedupValues(TECH_DOCS), Resolving(SOURCE_RECOVERED))
             alert_id = await self._deps.record.execute(unit_of_work, findings)
             await unit_of_work.commit()
         logger.info("trip_documents_checked", trigger=request.trigger.value, tms_trip_id=request.tms_trip_id,

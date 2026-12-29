@@ -11,6 +11,7 @@ WEBHOOK_EVENT_TYPES: Mapping[str, str] = {
     AlertEvent.RESOLVED_BY_POLICY.value: "alert.resolved",
     AlertEvent.CLOSED_MANUALLY.value: "alert.resolved",
     AlertEvent.AUTO_RESOLVED.value: "alert.auto_resolved",
+    AlertEvent.CAUSE_FIXED.value: "alert.auto_resolved",
 }
 """Событие журнала → event_type webhook. Остальные события (повтор нарушения, SLA и т. п.) наружу не уходят."""
 

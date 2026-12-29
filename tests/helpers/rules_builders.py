@@ -143,7 +143,7 @@ def _tech_type(code: str, dedup_template: str) -> AlertType:
 
 
 def default_alert_types() -> dict[str, AlertType]:
-    """Типы с теми же значениями, что заводят миграции 0009, 0010, 0012, 0013 и 0017."""
+    """Типы с теми же значениями, что заводят миграции 0009, 0010, 0012, 0013, 0017 и 0028."""
     types = [
         alert_type("FR-1", settings(10, 10, hysteresis=1), dedup_template=COMPARTMENT_KEY),
         alert_type("FR-1a", settings(30, 0, setpoint_tolerance=1), dedup_template=COMPARTMENT_KEY),
@@ -156,6 +156,8 @@ def default_alert_types() -> dict[str, AlertType]:
         alert_type("TECH-GAP", settings(), auto_resolvable=False, dedup_template="TECH-GAP:unit:{unit_id}"),
         alert_type("TECH-TRIP-UNIT", settings(), dedup_template="TECH-TRIP-UNIT:trip:{trip_id}"),
         _tech_type("TECH-TRIP-TEMP", "TECH-TRIP-TEMP:trip:{trip_id}"),
+        _tech_type("TECH-TRIP-DATES", "TECH-TRIP-DATES:trip:{trip_id}"),
+        _tech_type("TECH-TRIP-POINT", "TECH-TRIP-POINT:point:{point}"),
         _tech_type(
             "TECH-DELIVERY", "TECH-DELIVERY:employee:{employee_id} || TECH-DELIVERY:recipients:{origin_type_code}"
         ),

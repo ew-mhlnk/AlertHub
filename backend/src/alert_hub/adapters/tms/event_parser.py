@@ -21,6 +21,8 @@ from alert_hub.domain.models.trip_event import (
     TripSnapshot,
 )
 
+_SNAPSHOT_KINDS = frozenset({TripEventKind.OPENED, TripEventKind.UPDATED, TripEventKind.CLOSED})
+
 
 class JsonSchemaTripEventParser:
     """Реализация TripEventParser. Битое или неизвестное событие — InvalidTelemetryError (уйдёт в DLQ)."""
@@ -49,8 +51,9 @@ class JsonSchemaTripEventParser:
             tms_trip_id=document["tms_trip_id"],
             snapshot_version=_time(document["snapshot_version"]),
             occurred_at=_time(document["occurred_at"]),
-            snapshot=None if kind is TripEventKind.ORDER_CANCELLED else _trip_snapshot(snapshot),
+            snapshot=_trip_snapshot(snapshot) if kind in _SNAPSHOT_KINDS else None,
             cancellation=_cancellation(snapshot) if kind is TripEventKind.ORDER_CANCELLED else None,
+            cancelled_at=_time(snapshot["cancelled_at"]) if kind is TripEventKind.CANCELLED else None,
         )
 
 
@@ -73,12 +76,12 @@ def _optional_time(value: str | None) -> datetime | None:
 
 
 def _trip_snapshot(snapshot: dict[str, Any]) -> TripSnapshot:
-    trailer = snapshot["trailer"]
+    trailer = snapshot["trailer"] or {}
     return TripSnapshot(
         planned_start=_time(snapshot["planned_start"]),
         planned_end=_optional_time(snapshot["planned_end"]),
         closed_at=_optional_time(snapshot.get("closed_at")),
-        tms_trailer_id=trailer["tms_trailer_id"],
+        tms_trailer_id=trailer.get("tms_trailer_id"),
         trailer_plate=trailer.get("plate"),
         legs=tuple(_leg(leg) for leg in snapshot["legs"]),
         employees=tuple(_employee(employee) for employee in snapshot.get("employees", ())),
@@ -98,6 +101,10 @@ def _employee(employee: dict[str, Any]) -> TmsEmployee:
     )
 
 
+_MANDATORY_DATES = ("planned_loading_at", "planned_unloading_at")
+"""null — менеджер не заполнил дату; поля нет вовсе — источник его не передаёт, просить не о чем."""
+
+
 def _leg(leg: dict[str, Any]) -> LegSnapshot:
     return LegSnapshot(
         tms_leg_id=leg["tms_leg_id"],
@@ -111,13 +118,23 @@ def _leg(leg: dict[str, Any]) -> LegSnapshot:
         ),
         loading_point=_point(leg["loading_point"]),
         unloading_point=_point(leg["unloading_point"]),
+        unloaded_at=_optional_time(leg.get("unloaded_at")),
+        cancelled=leg.get("cancelled"),
+        dates_missing=any(name in leg and leg[name] is None for name in _MANDATORY_DATES),
+        order_created_at=_optional_time(leg.get("order_created_at")),
     )
 
 
 def _point(point: dict[str, Any] | None) -> PointSnapshot | None:
     if point is None:
         return None
-    return PointSnapshot(point["tms_point_id"], float(point["lat"]), float(point["lon"]), float(point["radius_m"]))
+    return PointSnapshot(
+        point["tms_point_id"], _number(point["lat"]), _number(point["lon"]), _number(point["radius_m"])
+    )
+
+
+def _number(value: float | None) -> float | None:
+    return None if value is None else float(value)
 
 
 def _cancellation(snapshot: dict[str, Any]) -> OrderCancellation:

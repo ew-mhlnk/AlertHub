@@ -21,12 +21,18 @@ _ALLOWED: dict[AlertStatus, frozenset[AlertEvent]] = {
     | _OPEN_TO_MANUAL_CLOSE,
     AlertStatus.ESCALATED: frozenset({AlertEvent.ESCALATED, AlertEvent.ACKNOWLEDGED, AlertEvent.AUTO_RESOLVED})
     | _OPEN_TO_MANUAL_CLOSE,
-    AlertStatus.ACKNOWLEDGED: frozenset({AlertEvent.ACKNOWLEDGED, AlertEvent.RESOLVED_BY_POLICY, AlertEvent.ESCALATED})
+    AlertStatus.ACKNOWLEDGED: frozenset(
+        {AlertEvent.ACKNOWLEDGED, AlertEvent.RESOLVED_BY_POLICY, AlertEvent.ESCALATED, AlertEvent.CAUSE_FIXED}
+    )
     | _OPEN_TO_MANUAL_CLOSE,
     AlertStatus.RESOLVED: frozenset(),
     AlertStatus.AUTO_RESOLVED: frozenset(),
 }
-"""Разрешённые переходы. Из acknowledged авто-закрытия нет: по диаграмме 4.6 его закрывает политика закрытия."""
+"""Разрешённые переходы. Из acknowledged авто-закрытия нет: по диаграмме 4.6 его закрывает политика закрытия.
+
+Исключение — cause_fixed: просьба заполнить заказ закрывается, когда поле заполнили, даже если менеджер уже
+нажал «Принял» (D-14). На алерты по грузу это не распространяется.
+"""
 
 _TARGET: dict[AlertEvent, AlertStatus] = {
     AlertEvent.NOTIFIED: AlertStatus.NOTIFIED,
@@ -34,12 +40,14 @@ _TARGET: dict[AlertEvent, AlertStatus] = {
     AlertEvent.ESCALATED: AlertStatus.ESCALATED,
     AlertEvent.RESOLVED_BY_POLICY: AlertStatus.RESOLVED,
     AlertEvent.AUTO_RESOLVED: AlertStatus.AUTO_RESOLVED,
+    AlertEvent.CAUSE_FIXED: AlertStatus.AUTO_RESOLVED,
     AlertEvent.CLOSED_MANUALLY: AlertStatus.RESOLVED,
 }
 
 _RESOLUTION: dict[AlertEvent, Resolution] = {
     AlertEvent.RESOLVED_BY_POLICY: Resolution.POLICY,
     AlertEvent.AUTO_RESOLVED: Resolution.AUTO,
+    AlertEvent.CAUSE_FIXED: Resolution.AUTO,
     AlertEvent.CLOSED_MANUALLY: Resolution.MANUAL,
 }
 

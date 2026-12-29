@@ -32,12 +32,22 @@ class TechnicalIssue:
 
     trip_id — внутренний id рейса, если алерт о рейсе. record_repeat = False — проверка по расписанию:
     пока причина та же, повторять её в журнале открытого алерта каждые несколько минут незачем.
+    tms_order_id — заказ для текста уведомления: менеджеру нужно знать, какой заказ править.
     """
 
     values: DedupValues
     details: tuple[tuple[str, str], ...] = ()
     trip_id: UUID | None = None
     record_repeat: bool = True
+    tms_order_id: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Resolving:
+    """Почему причина ушла. even_acknowledged — закрывать и после «Принял» (просьбы заполнить заказ, D-14)."""
+
+    reason: str
+    even_acknowledged: bool = False
 
 
 class RaiseTechnicalAlert:
@@ -71,17 +81,22 @@ class RaiseTechnicalAlert:
             trip_id=issue.trip_id,
             unit_id=issue.values.unit_id,
             # Номер рейса TMS — в текст уведомления ({tms_trip_id}): менеджеру нужно знать, какой заказ править.
-            criteria_snapshot=CriteriaSnapshot(tms_trip_id=issue.values.trip_id),
+            criteria_snapshot=CriteriaSnapshot(tms_trip_id=issue.values.trip_id, tms_order_id=issue.tms_order_id),
         )
         await self._opener.execute(store, new_alert, issue.details)
 
-    async def resolve(self, store: TechnicalAlertStore, values: DedupValues, reason: str) -> None:
+    async def resolve(self, store: TechnicalAlertStore, values: DedupValues, resolving: Resolving) -> None:
         """Закрывает открытый технический алерт, когда его причина ушла (например, нашёлся трекер рейса)."""
         alert_type = (await store.alert_types.load_active()).get(values.type_code)
         if alert_type is None:
             return
         open_alert = await store.alerts.find_open_by_dedup_key(render_dedup_key(alert_type.dedup_template, values))
-        if open_alert is None or not can_apply(open_alert.status, AlertEvent.AUTO_RESOLVED):
+        if open_alert is None:
             return
-        change = AlertChange(open_alert, AlertEvent.AUTO_RESOLVED, self._clock.now(), (("reason", reason),))
+        event = AlertEvent.AUTO_RESOLVED
+        if resolving.even_acknowledged and not can_apply(open_alert.status, event):
+            event = AlertEvent.CAUSE_FIXED
+        if not can_apply(open_alert.status, event):
+            return
+        change = AlertChange(open_alert, event, self._clock.now(), (("reason", resolving.reason),))
         await self._journal.execute(store, change)

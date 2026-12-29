@@ -1,7 +1,7 @@
 """Порты модулей Rules и Alerts: показания, доказательства, параметры правил (ТЗ 6.1; AGENTS 4, пп. 16, 22)."""
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Protocol
 from uuid import UUID
@@ -59,6 +59,8 @@ class RulesParameters:
     lookback: timedelta
     reefer_mode_codes: Mapping[int, ReeferMode]
     rerun_lookback: timedelta
+    order_hygiene_from: Mapping[str, datetime] = field(default_factory=dict)
+    """Проверка заказа → с какой даты создания заказа она действует. Нет ключа — проверяются все заказы (D-14)."""
 
     def window_for(self, rerun: bool) -> timedelta:
         """Окно назад от показания: для повторного прогона — не меньше обычного."""

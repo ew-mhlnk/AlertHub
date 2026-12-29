@@ -67,3 +67,16 @@ def test_employee_without_tabn_is_accepted_for_tech_alert() -> None:
     message = copy.deepcopy(_trip_event())
     message["snapshot"]["employees"][0]["tabn"] = None  # type: ignore[index]
     assert errors(validator_for(SCHEMA), message) == []
+
+
+def test_trip_cancelled_is_valid() -> None:
+    message = trip_event("trip.cancelled", "900001", {"cancelled_at": "2026-11-30T09:59:00Z"}, changed_at=NOW)
+    assert errors(validator_for_routing_key(SCHEMA, "trip.cancelled"), message) == []
+    assert errors(validator_for(SCHEMA), message) == []
+
+
+def test_trip_without_trailer_and_point_without_coordinates_are_valid() -> None:
+    message = copy.deepcopy(_trip_event())
+    message["snapshot"]["trailer"] = None  # type: ignore[index]
+    message["snapshot"]["legs"][0]["loading_point"].update(lat=None, lon=None, radius_m=None)  # type: ignore[index]
+    assert errors(validator_for(SCHEMA), message) == []

@@ -17,7 +17,12 @@ from alert_hub.application.ports.parameters import IngestionParametersSource
 from alert_hub.application.ports.rules_store import TechnicalAlertStore
 from alert_hub.application.ports.scheduled_jobs import ClaimedJob, JobKind, NewJob
 from alert_hub.application.use_cases.lock_trip_units import lock_trip_units
-from alert_hub.application.use_cases.raise_technical_alert import TECH_TRIP_UNIT, RaiseTechnicalAlert, TechnicalIssue
+from alert_hub.application.use_cases.raise_technical_alert import (
+    TECH_TRIP_UNIT,
+    RaiseTechnicalAlert,
+    Resolving,
+    TechnicalIssue,
+)
 from alert_hub.application.use_cases.reevaluate_trip import ReevaluateTrip
 from alert_hub.domain.alerts.dedup import DedupValues
 from alert_hub.domain.binding.unit_periods import attach_found_unit, is_waiting_for_unit
@@ -44,7 +49,7 @@ class TripUnitAlerts:
 
     async def resolve(self, store: TechnicalAlertStore, trip: Trip) -> None:
         """Закрывает алерт рейса, если он был открыт."""
-        await self._technical_alerts.resolve(store, _values(trip), "unit_bound")
+        await self._technical_alerts.resolve(store, _values(trip), Resolving("unit_bound"))
 
 
 def _values(trip: Trip) -> DedupValues:

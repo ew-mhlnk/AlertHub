@@ -3,10 +3,10 @@
 import structlog
 
 from alert_hub.application.ports.tms import TripEventStore
+from alert_hub.application.use_cases.close_trip_alerts import AlertClosing, close_trip_alerts
 from alert_hub.application.use_cases.lock_trip_units import lock_trip_units
-from alert_hub.application.use_cases.record_alert_event import AlertChange, RecordAlertEvent
+from alert_hub.application.use_cases.record_alert_event import RecordAlertEvent
 from alert_hub.domain.alerts.events import AlertEvent
-from alert_hub.domain.alerts.lifecycle import can_apply
 from alert_hub.domain.binding.order_cancellation import cancel_order_legs
 from alert_hub.domain.models.trip_event import TripEvent
 
@@ -32,13 +32,18 @@ class CancelOrder:
         if trip is None:
             logger.warning("order_cancelled_for_unknown_trip", tms_order_id=cancellation.tms_order_id)
             return
+        orders = {leg.tms_order_id for leg in trip.legs if not leg.is_cancelled}
+        if trip.snapshot_version > event.snapshot_version and cancellation.tms_order_id in orders:
+            # Более новый снимок уже показал этот заказ действующим: отмену в TMS отменили.
+            logger.info("order_cancelled_outdated", tms_order_id=cancellation.tms_order_id)
+            return
         await lock_trip_units(store.units, trip, None)
         await store.trips.save_snapshot(cancel_order_legs(trip, cancellation))
         details = (("reason", "order_cancelled"), ("tms_order_id", cancellation.tms_order_id))
-        for alert in await store.alerts.list_open_by_trip(trip.id):
-            if alert.criteria_snapshot.tms_order_id != cancellation.tms_order_id:
-                continue
-            alert_event = AlertEvent.AUTO_RESOLVED
-            if not can_apply(alert.status, alert_event):
-                alert_event = AlertEvent.ORDER_CANCELLED
-            await self._journal.execute(store, AlertChange(alert, alert_event, cancellation.cancelled_at, details))
+        alerts = [
+            alert
+            for alert in await store.alerts.list_open_by_trip(trip.id)
+            if alert.criteria_snapshot.tms_order_id == cancellation.tms_order_id
+        ]
+        closing = AlertClosing(AlertEvent.ORDER_CANCELLED, cancellation.cancelled_at, details)
+        await close_trip_alerts(self._journal, store, alerts, closing)

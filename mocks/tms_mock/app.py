@@ -12,7 +12,7 @@ from typing import Literal
 
 from fastapi import FastAPI, HTTPException
 
-from shared.clock import utc_now
+from shared.clock import to_contract_time, utc_now
 from shared.publisher import ConfirmedPublisher
 from tms_mock.events import sample_trip_snapshot, trip_event
 
@@ -39,7 +39,9 @@ app = FastAPI(title="TmsBridge mock", lifespan=lifespan)
 async def _publish_sample(event: str) -> dict[str, object]:
     now = utc_now()
     snapshot = sample_trip_snapshot(planned_start=now - timedelta(hours=1))
-    if event == "trip.closed":
+    if event == "trip.cancelled":
+        snapshot = {"cancelled_at": to_contract_time(now)}
+    elif event == "trip.closed":
         snapshot = {**snapshot, "status": 2, "closed_at": snapshot["planned_end"]}
     body = trip_event(event, SAMPLE_TRIP_ID, snapshot, changed_at=now)
     await STATE["publisher"].publish(event, body)
@@ -54,7 +56,7 @@ async def health() -> dict[str, str]:
 
 @app.post("/trips/{tms_trip_id}/events/{event}")
 async def emit_trip_event(
-    tms_trip_id: str, event: Literal["trip.opened", "trip.updated", "trip.closed"]
+    tms_trip_id: str, event: Literal["trip.opened", "trip.updated", "trip.closed", "trip.cancelled"]
 ) -> dict[str, object]:
     """Ручная публикация события примерного рейса (для отладки и интеграционных тестов)."""
     if tms_trip_id != SAMPLE_TRIP_ID:

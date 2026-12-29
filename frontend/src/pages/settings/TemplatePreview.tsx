@@ -6,6 +6,7 @@ export const PLACEHOLDERS: { key: string; label: string; sample: string }[] = [
   { key: "alert_title", label: "Название", sample: "Температура в камере вне диапазона" },
   { key: "severity", label: "Важность", sample: "средняя" },
   { key: "tms_trip_id", label: "Рейс", sample: "T-10447" },
+  { key: "tms_order_id", label: "Номер заказа TMS", sample: "660001" },
   { key: "unit_id", label: "Трекер", sample: "U-118" },
   { key: "compartment", label: "Камера", sample: "1" },
   { key: "sensor", label: "Датчик", sample: "temp-1" },

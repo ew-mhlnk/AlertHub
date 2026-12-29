@@ -17,6 +17,7 @@ class DedupValues:
 
     employee_id, tms_employee_id, origin_type_code — для TECH-DELIVERY и TECH-EMPLOYEE (этап 3).
     crew — «водитель/тягач/прицеп» для проверки документов без номера рейса (FR-5, FR-6, этап 6).
+    point — точка TPOINTS или задание, у которого точка не выбрана (TECH-TRIP-POINT, D-14).
     """
 
     type_code: str
@@ -30,6 +31,7 @@ class DedupValues:
     tms_employee_id: str | None = None
     origin_type_code: str | None = None
     crew: str | None = None
+    point: str | None = None
 
     def as_mapping(self) -> Mapping[str, str]:
         """Только заполненные значения: пустое значение делает вариант шаблона неподходящим."""
@@ -45,6 +47,7 @@ class DedupValues:
             "tms_employee_id": self.tms_employee_id,
             "origin_type_code": self.origin_type_code,
             "crew": self.crew,
+            "point": self.point,
         }
         return {name: value for name, value in values.items() if value is not None}
 

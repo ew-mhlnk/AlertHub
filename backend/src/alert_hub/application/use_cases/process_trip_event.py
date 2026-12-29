@@ -1,4 +1,4 @@
-"""Сценарий приёма события TmsBridge: trip.opened / updated / closed и order.cancelled (ТЗ 5.7; AGENTS 4, п. 13; NFR-1).
+"""Сценарий приёма событий TmsBridge: trip.* и order.cancelled (ТЗ 5.7; AGENTS 4, п. 13; NFR-1).
 
 Как и телеметрия: дедупликация по message_id, ack только после коммита, битое — в DLQ с TECH-DLQ.
 """
@@ -12,6 +12,7 @@ from alert_hub.application.ports.telemetry import DeadLetter, InvalidTelemetryEr
 from alert_hub.application.ports.tms import TripEventParser
 from alert_hub.application.use_cases.apply_trip_snapshot import ApplyTripSnapshot
 from alert_hub.application.use_cases.cancel_order import CancelOrder
+from alert_hub.application.use_cases.cancel_trip import CancelTrip
 from alert_hub.application.use_cases.process_telemetry import IngestionOutcome
 from alert_hub.application.use_cases.reject_message import RejectMessage
 from alert_hub.domain.models.trip_event import TripEvent, TripEventKind
@@ -29,6 +30,7 @@ class ProcessTripEventDependencies:
     parser: TripEventParser
     apply_snapshot: ApplyTripSnapshot
     cancel_order: CancelOrder
+    cancel_trip: CancelTrip
     reject: RejectMessage
 
 
@@ -60,6 +62,8 @@ class ProcessTripEvent:
                 return IngestionOutcome.DUPLICATE
             if event.kind is TripEventKind.ORDER_CANCELLED:
                 await self._deps.cancel_order.execute(unit_of_work, event)
+            elif event.kind is TripEventKind.CANCELLED:
+                await self._deps.cancel_trip.execute(unit_of_work, event)
             else:
                 await self._deps.apply_snapshot.execute(unit_of_work, event)
             await unit_of_work.commit()

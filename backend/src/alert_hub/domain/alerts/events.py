@@ -12,9 +12,11 @@ class AlertEvent(StrEnum):
     ESCALATED = "escalated"
     RESOLVED_BY_POLICY = "resolved_by_policy"
     AUTO_RESOLVED = "auto_resolved"
+    CAUSE_FIXED = "cause_fixed"
     CLOSED_MANUALLY = "closed_manually"
     VIOLATION_REPEATED = "violation_repeated"
     ORDER_CANCELLED = "order_cancelled"
+    TRIP_CANCELLED = "trip_cancelled"
     REACTION = "reaction"
     NO_RECIPIENTS = "no_recipients"
     DELIVERY_FAILED = "delivery_failed"
@@ -27,6 +29,7 @@ INFORMATIONAL_EVENTS: frozenset[AlertEvent] = frozenset(
     {
         AlertEvent.VIOLATION_REPEATED,
         AlertEvent.ORDER_CANCELLED,
+        AlertEvent.TRIP_CANCELLED,
         AlertEvent.REACTION,
         AlertEvent.NO_RECIPIENTS,
         AlertEvent.DELIVERY_FAILED,

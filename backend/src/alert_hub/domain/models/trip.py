@@ -32,8 +32,10 @@ class TripCriteria:
 
     @property
     def setpoint_set(self) -> bool:
-        """Setpoint заполнен. 0 при пустом диапазоне — тот же незаполненный заказ, а не режим 0 °C (D-9)."""
-        return self.setpoint is not None and (self.setpoint != 0 or self.range_set)
+        """Setpoint заполнен. 0 вне диапазона — пустое поле TMS, а не режим 0 °C (D-9)."""
+        if self.setpoint is None or self.temp_min is None or self.temp_max is None:
+            return bool(self.setpoint)
+        return self.setpoint != 0 or (self.range_set and self.temp_min <= 0 <= self.temp_max)
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,10 +75,20 @@ class TripLeg:
 
     @property
     def temperature_missing(self) -> bool:
-        """Рефзадание в работе, а температуры в заказе нет ни по одной камере (D-9): правилам не с чем сравнивать."""
-        if not self.is_reefer or self.is_cancelled or self.completed_at is not None:
+        """В заказе в работе нет режима или диапазона (D-9, D-14). Одной уставки мало: FR-1 смотрит на диапазон."""
+        if not self.is_reefer or not self.is_active:
             return False
-        return not any(item.range_set or item.setpoint_set for item in self.criteria)
+        return self.reefer_mode is None or not any(item.range_set for item in self.criteria)
+
+    @property
+    def is_active(self) -> bool:
+        """Задание ещё выполняется или ждёт своей очереди: не отменено и не выполнено."""
+        return not self.is_cancelled and self.completed_at is None
+
+    @property
+    def points_known(self) -> bool:
+        """Есть геозоны и загрузки, и выгрузки: только тогда ясно, что дверь открыта в пути, а не на точке (D-13)."""
+        return {geofence.kind for geofence in self.geofences} == {GeofenceKind.LOADING, GeofenceKind.UNLOADING}
 
     @property
     def is_cancelled(self) -> bool:

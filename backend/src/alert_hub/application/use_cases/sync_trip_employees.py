@@ -15,7 +15,7 @@ import structlog
 from alert_hub.application.ports.employees import EmployeeCard, Responsible
 from alert_hub.application.ports.tms import TripEventStore
 from alert_hub.application.ports.tokens import TokenHasher
-from alert_hub.application.use_cases.raise_technical_alert import RaiseTechnicalAlert, TechnicalIssue
+from alert_hub.application.use_cases.raise_technical_alert import RaiseTechnicalAlert, Resolving, TechnicalIssue
 from alert_hub.domain.alerts.dedup import DedupValues
 from alert_hub.domain.alerts.technical_types import TECH_EMPLOYEE
 from alert_hub.domain.identity.tms_employee import IdentityProblem, TmsEmployee, has_usable_tabn
@@ -59,7 +59,7 @@ class SyncTripEmployees:
         if owner != employee_id:  # этот TSOTR.ID в тот же момент привязала другая транзакция
             await self._report(store, trip, employee, IdentityProblem.DUPLICATE_TABN)
             return None
-        await self._technical_alerts.resolve(store, _values(employee), "identity_fixed")
+        await self._technical_alerts.resolve(store, _values(employee), Resolving("identity_fixed"))
         return employee_id
 
     async def _is_duplicate(self, store: TripEventStore, tabn_hash: str, tms_employee_id: str) -> bool:

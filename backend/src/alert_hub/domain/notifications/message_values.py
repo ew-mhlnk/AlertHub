@@ -34,6 +34,7 @@ def alert_message_values(context: MessageContext) -> dict[str, str]:
         "alert_type": alert.type_code,
         "severity": SEVERITY_LABELS[alert.severity],
         "tms_trip_id": alert.criteria_snapshot.tms_trip_id or "",
+        "tms_order_id": alert.criteria_snapshot.tms_order_id or "",
         "unit_id": alert.unit_id or "",
         "compartment": "" if alert.compartment is None else str(alert.compartment),
         "sensor": alert.sensor or "",

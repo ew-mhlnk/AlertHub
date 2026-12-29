@@ -41,6 +41,11 @@ class FakeDocuments:
         return [{"SUBJECT_KIND": "tractor", "SUBJECT_ID": subjects["tractor"], "DOCUMENT_TYPE": "Страховка",
                  "VALID_UNTIL": until, "WARN_DAYS": 10}]  # fmt: skip
 
+    async def document_types(self) -> Sequence[Row]:
+        if self.is_down:
+            raise oracledb.OperationalError("DPY-4024: call timeout")
+        return [{"SUBJECT_KIND": "tractor", "DOCUMENT_TYPE": "Страховка"}]
+
 
 def _client(source: FakeDocuments, status: BridgeStatus) -> httpx.AsyncClient:
     app = FastAPI()
@@ -56,6 +61,15 @@ async def test_documents_follow_contract_and_failure_is_503() -> None:
         assert (await client.get("/documents", params={"tractor": "3 OR 1=1"})).status_code == 422
     async with _client(FakeDocuments(is_down=True), BridgeStatus(60)) as client:
         assert (await client.get("/documents", params={"driver": "1"})).status_code == 503
+
+
+async def test_document_types_follow_contract_and_failure_is_503() -> None:
+    async with _client(FakeDocuments(), BridgeStatus(60)) as client:
+        body = (await client.get("/document-types")).json()
+        assert problems("tms-document-types.schema.json", body) == []
+        assert body == {"items": [{"subject_kind": "tractor", "document_type": "Страховка"}]}
+    async with _client(FakeDocuments(is_down=True), BridgeStatus(60)) as client:
+        assert (await client.get("/document-types")).status_code == 503
 
 
 async def test_readiness_by_role() -> None:

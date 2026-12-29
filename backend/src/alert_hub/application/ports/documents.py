@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
-from alert_hub.domain.models.document import DocumentRecord
+from alert_hub.domain.models.document import DocumentRecord, DocumentType
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,4 +31,12 @@ class DocumentsPort(Protocol):
 
     async def find(self, query: DocumentsQuery) -> Sequence[DocumentRecord]:
         """Возвращает действующие (не архивные) документы. Недоступность — DocumentsUnavailableError."""
+        ...
+
+
+class DocumentTypesPort(Protocol):
+    """Какие типы документов есть в TMS (D-23)."""
+
+    async def list_types(self) -> Sequence[DocumentType]:
+        """Типы по владельцам. Недоступность — DocumentsUnavailableError."""
         ...

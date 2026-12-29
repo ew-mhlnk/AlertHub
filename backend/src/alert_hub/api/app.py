@@ -18,6 +18,7 @@ from alert_hub.api.v1.routers import (
     contract,
     directories,
     dlq,
+    document_types,
     employees,
     employees_admin,
     events,
@@ -94,6 +95,8 @@ def _include_admin(app: FastAPI, services: ApiServices) -> None:
             app.include_router(module.router)
         if webhooks_on:
             app.include_router(webhook_tools.router)
+        if services.console.document_types is not None:
+            app.include_router(document_types.router)
 
 
 def _lifespan(

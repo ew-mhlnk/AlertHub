@@ -194,6 +194,7 @@ async def test_trip_life_from_waybill_to_deletion(stand: Stand) -> None:
 async def test_employees_and_waiting_order(stand: Stand) -> None:
     first = [await stand.next_record() for _ in range(3)]
     staff = {body["tms_employee_id"]: body["snapshot"] for body in first if body["event"] == "employee.updated"}
+    assert staff["20"]["position_title"] == "главный бухгалтер"
     assert staff["20"]["position_code"] == "7" and "30" not in staff  # уволенного Alert Hub не узнаёт
     [order] = [body for body in first if body["event"] == "order.updated"]
     assert (order["tms_order_id"], order["snapshot"]["manager"]["tms_employee_id"]) == ("501", "20")
@@ -234,6 +235,8 @@ async def test_reader_sees_only_views_and_documents_are_fast(tms: oracledb.Async
             ("driver", "MED"),
             ("trailer", "Страховка"),
         ]
+        types = await OracleTms(pool, settings).document_types()
+        assert ("trailer", "Страховка") in [(row["SUBJECT_KIND"], row["DOCUMENT_TYPE"]) for row in types]
         async with pool.acquire() as connection:
             for forbidden in ("SELECT * FROM PERSONA.TSOTR", "DELETE FROM PERSONA.V_ALERT_TRIP"):
                 with pytest.raises(oracledb.DatabaseError):

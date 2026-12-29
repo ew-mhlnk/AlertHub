@@ -23,7 +23,9 @@ _CHANGES = (
     "SELECT SOURCE, LOG_ID, TRIP_ID FROM PERSONA.V_ALERT_CHANGE WHERE TRIP_ID IS NOT NULL AND "
     "CHANGED_AT >= CAST(SYSTIMESTAMP AS TIMESTAMP) - NUMTODSINTERVAL(:window_sec, 'SECOND')"
 )
-_EMPLOYEES = "SELECT EMPLOYEE_ID, TABN, FULL_NAME, EMAIL, PHONE, POSITION_CODE FROM PERSONA.V_ALERT_EMPLOYEE"
+_EMPLOYEES = (
+    "SELECT EMPLOYEE_ID, TABN, FULL_NAME, EMAIL, PHONE, POSITION_CODE, POSITION_TITLE FROM PERSONA.V_ALERT_EMPLOYEE"
+)
 _ORDERS = "SELECT o.* FROM PERSONA.V_ALERT_ORDER o WHERE "
 _WAITING = f"{_ORDERS} o.STARTED = 0 AND o.IS_CANCELLED = 0 AND o.ORDER_CREATED >= SYSDATE - :max_age_days"
 _DOCUMENTS = (
@@ -31,6 +33,7 @@ _DOCUMENTS = (
     "WHERE (SUBJECT_KIND = 'driver' AND SUBJECT_ID = :driver) OR (SUBJECT_KIND = 'tractor' AND SUBJECT_ID = :tractor) "
     "OR (SUBJECT_KIND = 'trailer' AND SUBJECT_ID = :trailer)"
 )
+_DOCUMENT_TYPES = "SELECT DISTINCT SUBJECT_KIND, DOCUMENT_TYPE FROM PERSONA.V_ALERT_DOCUMENT ORDER BY 1, 2"
 
 
 class OracleTms:
@@ -76,6 +79,10 @@ class OracleTms:
     async def documents(self, subjects: Mapping[str, int | None]) -> Sequence[Row]:
         """Документы водителя, тягача и прицепа (ключи driver, tractor, trailer). None — такого участника нет."""
         return await self._select(_DOCUMENTS, dict(subjects), self._settings.documents_timeout_ms)
+
+    async def document_types(self) -> Sequence[Row]:
+        """Типы документов, которые есть в TMS: из них в консоли выбирают, что проверять (D-23)."""
+        return await self._select(_DOCUMENT_TYPES, {})
 
     async def _trips(self, rows: Sequence[Row]) -> TripsRead:
         read_at = _utc(rows[0]["READ_AT"]) if rows else await self._now()

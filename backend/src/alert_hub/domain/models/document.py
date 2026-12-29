@@ -20,6 +20,14 @@ class ProblemKind(StrEnum):
     EXPIRING = "expiring"
 
 
+@dataclass(frozen=True, slots=True, order=True)
+class DocumentType:
+    """Тип документа вместе с владельцем: «Авто-каско» тягача и прицепа включаются и выключаются отдельно."""
+
+    subject_kind: SubjectKind
+    name: str
+
+
 @dataclass(frozen=True, slots=True)
 class DocumentRecord:
     """Действующий (не архивный) документ из TMS и его срок.

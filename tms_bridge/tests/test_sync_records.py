@@ -42,6 +42,7 @@ async def test_every_employee_is_sent_once_with_position(bridge: Bridge) -> None
     sent = await bridge.sent(bridge.staff)
     assert set(sent) == {"10", "20"}
     assert (sent["10"]["tabn"], sent["10"]["position_code"]) == ("1010", "0")  # 0 — тоже должность
+    assert sent["10"]["position_title"] == "бухгалтер"
     assert await bridge.sent(bridge.staff) == {}
 
 

@@ -45,13 +45,9 @@ SELECT g.KREIS                                   AS TRIP_ID,
            AND (s.KIREIS IS NULL OR s.KIREIS = i.KIREIS)
            AND UPPER(s.TASK_TYPE) = 'UNLOADING'
            AND UPPER(s.STATUS) = 'DEPARTED')     AS UNLOADED,
-       -- Менеджер: кто правил задание, а если это не сотрудник, то кто создал заказ.
-       COALESCE(
-         (SELECT MAX(NULLIF(r.IDSOTR, 0)) FROM ALL_USERS u JOIN PERSONA.RULES r ON r.ID = u.USER_ID
-           WHERE u.USERNAME = UPPER(TRIM(i.USEREDITOR))),
-         (SELECT MAX(NULLIF(r.IDSOTR, 0)) FROM ALL_USERS u JOIN PERSONA.RULES r ON r.ID = u.USER_ID
-           WHERE u.USERNAME = UPPER(TRIM(z.USERCREATOR)))
-       )                                         AS MANAGER_ID
+       -- Менеджер - кто создал заказ. Логин переводится в сотрудника так же, как в GET_SOTRFIO_BY_USER самой TMS.
+       (SELECT MAX(NULLIF(r.IDSOTR, 0)) FROM ALL_USERS u JOIN PERSONA.RULES r ON r.ID = u.USER_ID
+         WHERE u.USERNAME = UPPER(TRIM(z.USERCREATOR))) AS MANAGER_ID
   FROM PERSONA.TGREIS g
   JOIN PERSONA.TPUTLIST p ON p.KPUTLIST = g.KPUTLIST
   LEFT JOIN PERSONA.TPRICEP t ON t.KPRIC = p.KPRIC
@@ -90,12 +86,9 @@ SELECT z.KZAC                                    AS ORDER_ID,
        up.RADIUS                                 AS UNLOADING_RADIUS,
        z.DAT_LOAD_PLAN                           AS PLANNED_LOADING,
        z.DAT_UNLOAD_PLAN                         AS PLANNED_UNLOADING,
-       COALESCE(
-         (SELECT MAX(NULLIF(r.IDSOTR, 0)) FROM ALL_USERS u JOIN PERSONA.RULES r ON r.ID = u.USER_ID
-           WHERE u.USERNAME = UPPER(TRIM(z.USERCREATOR))),
-         (SELECT MAX(NULLIF(r.IDSOTR, 0)) FROM ALL_USERS u JOIN PERSONA.RULES r ON r.ID = u.USER_ID
-           WHERE u.USERNAME = UPPER(TRIM(z.USEREDITOR)))
-       )                                         AS MANAGER_ID
+       -- Менеджер - кто создал заказ. Логин переводится в сотрудника так же, как в GET_SOTRFIO_BY_USER самой TMS.
+       (SELECT MAX(NULLIF(r.IDSOTR, 0)) FROM ALL_USERS u JOIN PERSONA.RULES r ON r.ID = u.USER_ID
+         WHERE u.USERNAME = UPPER(TRIM(z.USERCREATOR))) AS MANAGER_ID
   FROM PERSONA.TZACAZ z
   LEFT JOIN PERSONA.TPOINTS lp ON lp.KP = z.KPZAG
   LEFT JOIN PERSONA.TPOINTS up ON up.KP = z.KPRAZ
@@ -116,13 +109,16 @@ WITH READ ONLY;
 
 -- Работающие сотрудники: только то, что нужно для уведомлений. Паролей, паспортов и зарплат здесь нет.
 CREATE OR REPLACE VIEW V_ALERT_EMPLOYEE AS
+WITH positions (CODE, TITLE) AS (SELECT * FROM PERSONA.TDOLPROF)  -- в таблице две колонки: код и название
 SELECT s.ID               AS EMPLOYEE_ID,
        NULLIF(s.TABN, 0)  AS TABN,
        TRIM(s.FIO)        AS FULL_NAME,
        TRIM(s.EMAIL)      AS EMAIL,
        NULLIF(s.MOBIL, 0) AS PHONE,
-       s.KDOL             AS POSITION_CODE  -- 0 — тоже должность: «бухгалтер» в TDOLPROF
+       s.KDOL             AS POSITION_CODE,  -- 0 — тоже должность: «бухгалтер»
+       TRIM(p.TITLE)      AS POSITION_TITLE
   FROM PERSONA.TSOTR s
+  LEFT JOIN positions p ON p.CODE = s.KDOL
  WHERE s.PRDEL IS NULL OR s.PRDEL > SYSDATE
 WITH READ ONLY;
 

@@ -10,6 +10,7 @@ import { Switch } from "../../components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
 import type { ParameterRecord } from "../settings/model";
 import { SaveBar } from "../settings/SaveBar";
+import { UNCHECKED_TYPES_KEY } from "../settings/documentTypes";
 import { WORKING_HOURS_KEY } from "../settings/schedule";
 import { useDirectoryDraft } from "../settings/useDirectoryDraft";
 
@@ -31,7 +32,7 @@ export function ParametersTab({ api, canEdit }: { api: AdminApi; canEdit: boolea
               </TableRow>
             </TableHeader>
             <TableBody>
-              {draft.items.filter((item) => item.key !== WORKING_HOURS_KEY).map((item) => (
+              {draft.items.filter((item) => !OWN_PAGE.includes(item.key)).map((item) => (
                 <TableRow key={item.key} data-testid="parameter-row">
                   <TableCell className="whitespace-normal">
                     <div>{item.description}</div>
@@ -50,6 +51,9 @@ export function ParametersTab({ api, canEdit }: { api: AdminApi; canEdit: boolea
     </>
   );
 }
+
+/** У этих параметров свои страницы: «Рабочие часы» и «Документы». */
+const OWN_PAGE = [WORKING_HOURS_KEY, UNCHECKED_TYPES_KEY];
 
 interface ValueFieldProps {
   value: unknown;

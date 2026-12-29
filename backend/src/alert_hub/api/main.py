@@ -1,7 +1,7 @@
 """Точка входа API: uvicorn alert_hub.api.main:app. Здесь собираются реальные адаптеры."""
 
 import os
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import timedelta
 
 import httpx
@@ -31,7 +31,13 @@ from alert_hub.adapters.db.metrics import SqlMetrics
 from alert_hub.adapters.db.pft_heartbeat_health import PftHeartbeatProbe
 from alert_hub.adapters.db.unit_of_work import SqlIngestionUnitOfWork
 from alert_hub.adapters.directories.json_schemas import JsonSchemaDirectories
-from alert_hub.adapters.documents.tms_bridge import TmsBridgeDocuments, build_documents_client, load_documents_validator
+from alert_hub.adapters.documents.tms_bridge import (
+    TYPES_SCHEMA_FILE,
+    TmsBridgeDocuments,
+    TmsBridgeDocumentTypes,
+    build_documents_client,
+    load_documents_validator,
+)
 from alert_hub.adapters.observability.logging import configure_logging
 from alert_hub.adapters.security.hmac_tokens import HmacTokenHasher
 from alert_hub.adapters.security.jwks_cache import JwksCache
@@ -44,6 +50,7 @@ from alert_hub.api.app import ShutdownHook, create_app
 from alert_hub.api.console_services import ConsolePorts
 from alert_hub.api.metrics_service import MetricsService
 from alert_hub.api.services import AdminPorts, ApiGuards, ApiPorts, ApiServices, MessengerSecrets, build_api_services
+from alert_hub.application.ports.documents import DocumentTypesPort
 from alert_hub.application.ports.health import HealthProbe
 from alert_hub.application.use_cases.check_readiness import InformationalProbe
 from alert_hub.application.use_cases.check_trip_documents import CheckTripDocuments
@@ -66,18 +73,18 @@ def build_app() -> FastAPI:
     configure_logging(settings.log_level)
     engine = build_engine(settings.database_url)
     redis = build_redis(settings.redis_url)
-    check_trip, close_documents = _check_trip(engine, DocumentsSettings.from_environment())
+    documents = _documents(engine, DocumentsSettings.from_environment())
     replayer = RabbitDlqReplayer(settings.rabbitmq_url)
     guards, close_oidc = _guards(engine, redis, OidcSettings.from_environment())
     queues = RabbitQueueMetrics(settings.rabbitmq_url)
     collect = CollectMetrics((SqlMetrics(engine), queues, RedisHeartbeatLog(redis)), settings.health_timeout_sec * 2)
     metrics = MetricsService(collect, os.environ.get("ALERTHUB_METRICS_TOKEN", "").strip() or None)
-    services, close_console = _services(engine, check_trip, guards, replayer)
+    services, close_console = _services(engine, documents, guards, replayer)
     return create_app(
         probes=_probes(settings, engine, redis),
         health_timeout_sec=settings.health_timeout_sec,
         on_shutdown=(
-            close_documents,
+            documents.close,
             close_oidc,
             close_console,
             replayer.close,
@@ -115,7 +122,16 @@ def _guards(engine: AsyncEngine, redis: Redis, oidc: OidcSettings | None) -> tup
     return guards, http.aclose
 
 
-def _check_trip(engine: AsyncEngine, settings: DocumentsSettings) -> tuple[CheckTripDocuments, ShutdownHook]:
+@dataclass(frozen=True, slots=True)
+class _Documents:
+    """Всё, что API берёт у TmsBridge через одно соединение: проверка рейса и список типов документов."""
+
+    check_trip: CheckTripDocuments
+    types: DocumentTypesPort
+    close: ShutdownHook
+
+
+def _documents(engine: AsyncEngine, settings: DocumentsSettings) -> _Documents:
     # Синхронная проверка перед рейсом (FR-20): TmsBridge с таймаутом 3 с (AGENTS 4, п. 9).
     http = build_documents_client(settings.tms_bridge_url, settings.timeout_sec)
     parts = DocumentsParts(
@@ -124,7 +140,8 @@ def _check_trip(engine: AsyncEngine, settings: DocumentsSettings) -> tuple[Check
         parameters=SqlDocumentsParameters(engine, settings.parameters_cache_ttl_sec),
         clock=SystemClock(),
     )
-    return build_documents_services(parts).check, http.aclose
+    types = TmsBridgeDocumentTypes(http, load_documents_validator(settings.contracts_dir, TYPES_SCHEMA_FILE))
+    return _Documents(build_documents_services(parts).check, types, http.aclose)
 
 
 def _admin_ports(engine: AsyncEngine, replayer: RabbitDlqReplayer) -> AdminPorts:
@@ -159,7 +176,7 @@ def _console_ports(engine: AsyncEngine) -> tuple[ConsolePorts, ShutdownHook]:
 
 
 def _services(
-    engine: AsyncEngine, check_trip: CheckTripDocuments, guards: ApiGuards, replayer: RabbitDlqReplayer
+    engine: AsyncEngine, documents: _Documents, guards: ApiGuards, replayer: RabbitDlqReplayer
 ) -> tuple[ApiServices, ShutdownHook]:
     security = SecuritySettings.from_environment()
     channels = ChannelSettings.from_environment()
@@ -172,9 +189,9 @@ def _services(
         maintenance_unit_of_work=lambda: SqlIngestionUnitOfWork(engine, API_WORKER_ID, API_JOB_LEASE),
         alert_queries=SqlAlertQueries(engine),
         events_unit_of_work=lambda: SqlIngestionUnitOfWork(engine, API_WORKER_ID, API_JOB_LEASE),
-        check_trip=check_trip,
+        check_trip=documents.check_trip,
         admin=_admin_ports(engine, replayer),
-        console=console,
+        console=replace(console, document_types=documents.types),
     )
     messengers = MessengerSecrets(
         telegram_secret_token=None if channels.telegram is None else channels.telegram.webhook_secret,

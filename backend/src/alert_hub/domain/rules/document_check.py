@@ -3,11 +3,11 @@
 Чистые функции без ввода-вывода: документы приносит адаптер TmsBridge, алерты открывает сценарий.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta, tzinfo
 
-from alert_hub.domain.models.document import DocumentProblem, DocumentRecord, ProblemKind, SubjectKind
+from alert_hub.domain.models.document import DocumentProblem, DocumentRecord, DocumentType, ProblemKind, SubjectKind
 from alert_hub.domain.rules.fr05_document_expired import DOCUMENT_EXPIRED_CODE, is_document_expired
 from alert_hub.domain.rules.fr06_document_expiring import DOCUMENT_EXPIRING_CODE, is_document_expiring
 
@@ -48,6 +48,11 @@ def check_date_for(
     today = now.astimezone(zone).date()
     planned = [moment.astimezone(zone).date() for moment in (planned_start, planned_end) if moment is not None]
     return max([today, *planned])
+
+
+def checked_records(records: Sequence[DocumentRecord], unchecked: Collection[DocumentType]) -> list[DocumentRecord]:
+    """Документы без типов, выключенных в консоли (D-23). Новый тип из TMS проверяется, пока его не выключат."""
+    return [record for record in records if DocumentType(record.subject_kind, record.document_type) not in unchecked]
 
 
 def find_document_problems(

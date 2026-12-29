@@ -18,6 +18,7 @@ def employee_row(number: int, **changes: Any) -> dict[str, Any]:
     row: dict[str, Any] = {
         "EMPLOYEE_ID": number, "TABN": number + 1000, "FULL_NAME": "Тест", "EMAIL": None, "PHONE": 375290000000,
         "POSITION_CODE": 0,
+        "POSITION_TITLE": "бухгалтер",
     }  # fmt: skip
     return {**row, **changes}
 

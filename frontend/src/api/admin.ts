@@ -18,6 +18,7 @@ export type ApiClientPage = Schemas["ApiClientPage"];
 export type ApiClientCreate = Schemas["ApiClientCreate"];
 export type ApiClientCreated = Schemas["ApiClientCreated"];
 export type ApiClientScope = Schemas["ApiClientScope"];
+export type DocumentType = Schemas["DocumentType"];
 export type WebhookSubscription = Schemas["WebhookSubscription"];
 export type WebhookPage = Schemas["WebhookSubscriptionPage"];
 export type WebhookCreate = Schemas["WebhookSubscriptionCreate"];
@@ -31,6 +32,7 @@ export interface AdminApi extends ConsoleApi {
   listDirectories(): Promise<ApiResponse<{ items: DirectoryHead[] }>>;
   getDirectory(name: DirectoryName): Promise<ApiResponse<Directory>>;
   replaceDirectory(name: DirectoryName, etag: string, reason: string, items: object[]): Promise<ApiResponse<Directory>>;
+  listDocumentTypes(): Promise<ApiResponse<{ items: DocumentType[] }>>;
   listDlq(status: DlqStatus | "", cursor: string | null, sort?: Sort<DlqSortField> | null): Promise<ApiResult<DlqPage>>;
   resolveDlq(id: string, action: "replay" | "discard", reason: string): Promise<ApiResponse<DlqMessage>>;
   listApiClients(cursor: string | null): Promise<ApiResult<ApiClientPage>>;
@@ -55,6 +57,7 @@ export function createAdminApi(accessToken: AccessToken): AdminApi {
         body: { reason, items },
         headers: { "If-Match": etag },
       }),
+    listDocumentTypes: () => apiRequest(accessToken, "/api/v1/document-types"),
     listDlq: async (status, cursor, sort) =>
       asPage(
         await apiRequest(

@@ -47,6 +47,7 @@ ACCESS_RULES: dict[str, Access] = {
     "listDlqMessages": Access("ops:manage", frozenset({OPERATOR, AUDITOR})),
     "replayDlqMessage": Access("ops:manage", frozenset({OPERATOR})),
     "discardDlqMessage": Access("ops:manage", frozenset({OPERATOR})),
+    "listDocumentTypes": Access("directories:manage", frozenset({ADMIN, AUDITOR})),
     # Консоль администрирования. console:* — права только для консоли: клиенту API их не выдать.
     "getConsoleProfile": Access("console:profile", _EVERYONE),
     "listConsoleUsers": Access("console_users:manage", frozenset({ADMIN, AUDITOR})),

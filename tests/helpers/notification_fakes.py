@@ -126,10 +126,15 @@ class FakeEmployees:
     async def get(self, employee_id: UUID) -> Employee | None:
         return self.store.employees.get(employee_id)
 
+    async def find_by_tabn(self, tabn_hash: str) -> Employee | None:
+        return next((item for item in self.store.employees.values() if item.tabn_hash == tabn_hash), None)
+
     async def upsert_card(self, card: EmployeeCard) -> UUID:
-        for employee in self.store.employees.values():
-            if employee.tabn_hash == card.tabn_hash:
-                return employee.id
+        known = await self.find_by_tabn(card.tabn_hash)
+        if known is not None:
+            updated = replace(known, full_name=card.full_name, email=card.email, phone=card.phone)
+            self.store.employees[known.id] = updated
+            return known.id
         employee_id = uuid4()
         self.store.employees[employee_id] = Employee(
             employee_id, card.tabn_hash, card.full_name, card.email, card.phone, None, True, ()

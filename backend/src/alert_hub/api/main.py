@@ -36,6 +36,7 @@ from alert_hub.adapters.observability.logging import configure_logging
 from alert_hub.adapters.security.hmac_tokens import HmacTokenHasher
 from alert_hub.adapters.security.jwks_cache import JwksCache
 from alert_hub.adapters.security.oidc_verifier import OidcExpectations, OidcTokenVerifier
+from alert_hub.adapters.security.sealed_idempotency import SealedIdempotencyStore
 from alert_hub.adapters.security.secret_cipher import AesGcmSecretCipher
 from alert_hub.adapters.security.webhook_url_guard import DnsWebhookUrlGuard
 from alert_hub.adapters.system_clock import SystemClock
@@ -105,7 +106,7 @@ def _guards(engine: AsyncEngine, redis: Redis, oidc: OidcSettings | None) -> tup
         expectations = OidcExpectations(oidc.issuer, oidc.audience, oidc.roles_claim)
         verifier = OidcTokenVerifier(JwksCache(http, oidc.jwks_url), expectations)
     guards = ApiGuards(
-        idempotency=SqlIdempotencyStore(engine),
+        idempotency=SealedIdempotencyStore(SqlIdempotencyStore(engine), SecuritySettings.from_environment().hash_key),
         request_counter=RedisRequestCounter(redis),
         parameters=SqlApiParameters(engine, PARAMETERS_CACHE_TTL_SEC),
         console_tokens=verifier,

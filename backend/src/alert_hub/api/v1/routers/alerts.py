@@ -5,12 +5,13 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request
 
+from alert_hub.api.alert_reads import AlertReads
 from alert_hub.api.auth import require_access
 from alert_hub.api.schemas.alert_pages import AlertPageBody, TimelinePageBody, alert_page, timeline_page
 from alert_hub.api.schemas.alerts import AcceptedBody, AlertDetailsBody, alert_details
 from alert_hub.api.schemas.list_queries import AlertListQuery, PageQuery
 from alert_hub.api.schemas.reactions import ReasonBody
-from alert_hub.api.services import AlertReads, ApiServices
+from alert_hub.api.services import ApiServices
 from alert_hub.application.ports.callers import Caller
 from alert_hub.application.use_cases.close_alert_manually import ManualClose
 from alert_hub.application.use_cases.resend_notification import ResendRequest

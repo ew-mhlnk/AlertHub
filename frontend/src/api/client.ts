@@ -48,16 +48,50 @@ export async function fetchReactionLink(token: string): Promise<LinkResponse<Rea
   return linkResponse<ReactionLinkCard>(response);
 }
 
-/** Подтверждение реакции кнопкой: тратит одноразовый токен. */
+// Ключи отправленных реакций, на которые ещё не пришёл окончательный ответ.
+const pendingKeys = new Map<string, string>();
+
+/** Тот же ключ, пока итог неизвестен: тогда повторное нажатие вернёт первый ответ, а не «ссылка использована». */
+function pendingKey(attempt: string): string {
+  const key = pendingKeys.get(attempt) ?? randomKey();
+  pendingKeys.set(attempt, key);
+  return key;
+}
+
+function randomKey(): string {
+  // Не randomUUID: он есть только на https, а страницу могут открыть и по внутреннему http-адресу.
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/** 5xx и request_in_progress не говорят, принята ли реакция: ключ ещё понадобится для повтора. */
+async function isFinal(response: Response): Promise<boolean> {
+  if (response.status === 409) {
+    const body = (await response.clone().json().catch(() => null)) as ApiError | null;
+    return body?.code !== "request_in_progress";
+  }
+  return response.status < 500;
+}
+
+/** Подтверждение реакции кнопкой: тратит одноразовый токен. Повтор после обрыва связи безопасен (NFR-2). */
 export async function postLinkReaction(
   token: string,
   reaction: ReactionKind,
 ): Promise<LinkResponse<ReactionLinkResult>> {
   const body: components["schemas"]["ReactionLinkReactionRequest"] = { reaction };
+  const attempt = `${token}:${reaction}`;
   const response = await fetch(`/api/v1/reaction-links/${encodeURIComponent(token)}/reactions`, {
     method: "POST",
-    headers: { Accept: "application/json", "Content-Type": "application/json" },
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "Idempotency-Key": pendingKey(attempt),
+    },
     body: JSON.stringify(body),
   });
-  return linkResponse<ReactionLinkResult>(response);
+  const result = await linkResponse<ReactionLinkResult>(response.clone());
+  // Ключ забываем, только когда ответ прочитан целиком: обрыв посреди тела — тоже потерянный ответ.
+  if (await isFinal(response)) {
+    pendingKeys.delete(attempt);
+  }
+  return result;
 }

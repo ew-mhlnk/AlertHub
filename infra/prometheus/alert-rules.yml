@@ -140,6 +140,18 @@ groups:
         annotations:
           summary: "Канал {{ $labels.channel }}: больше 10 % доставок за час не удались"
           runbook: docs/runbooks/delivery-failures.md
+      # Временный сбой (503, 429, таймаут) повторяется, и даже последняя попытка остаётся temporary_failure, поэтому
+      # правило выше полный отказ SMTP или API мессенджера не видит. Порог выше: единичные повторы — норма (FR-51).
+      - alert: AlertHubDeliveryTemporaryFailures
+        expr: |
+          sum by (channel) (alerthub_deliveries_last_hour{status="temporary_failure"})
+            / sum by (channel) (alerthub_deliveries_last_hour{status!="digested"}) > 0.3
+          and sum by (channel) (alerthub_deliveries_last_hour{status!="digested"}) >= 20
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "Канал {{ $labels.channel }}: {{ $value | humanizePercentage }} попыток за час — временные сбои, канал недоступен или ограничивает отправку"
+          runbook: docs/runbooks/delivery-failures.md
       - alert: AlertHubSlowReactions
         expr: alerthub_reaction_time_seconds{quantile="0.9"} > 3600
         for: 1h

@@ -45,8 +45,8 @@ class EmployeeAdmin(Protocol):
         """Связывает ID; возвращает владельца (другой сотрудник — ID занят)."""
         ...
 
-    async def unlink_identity(self, employee_id: UUID, system: IdentitySystem) -> int:
-        """Удаляет все ID сотрудника в системе; возвращает, сколько удалено."""
+    async def unlink_identity(self, employee_id: UUID, system: IdentitySystem, external_id: str | None) -> int:
+        """Удаляет один ID сотрудника в системе (None — все); возвращает, сколько удалено."""
         ...
 
 

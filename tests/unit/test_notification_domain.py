@@ -119,6 +119,13 @@ def test_template_rejects_unknown_fields_and_format_tricks(text: str) -> None:
         validate_template(text)
 
 
+def test_every_alert_value_can_be_used_in_template() -> None:
+    # Регрессия: {sensor} был в значениях, но не в белом списке, и письма FR-9 «Датчик молчит» не отправлялись.
+    values = alert_message_values(MessageContext(_alert(sensor="temp-1"), "Датчик молчит", UTC))
+    body = " ".join(f"{{{name}}}" for name in values)
+    assert "temp-1" in render_template(MessageTemplate(None, body), values).body
+
+
 def _alert(**changes: object) -> Alert:
     alert = Alert(uuid4(), "FR-1", "k", Severity.HIGH, AlertStatus.CREATED, datetime(2026, 1, 5, 21, 30, tzinfo=UTC), 1,
                   unit_id="U-7", compartment=2, criteria_snapshot=CriteriaSnapshot(tms_trip_id="T-9"))  # fmt: skip

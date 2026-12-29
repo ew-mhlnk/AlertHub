@@ -10,7 +10,7 @@
 | Растёт DLQ | [dlq-growing.md](dlq-growing.md) | `AlertHubDlqNotEmpty`, `AlertHubDlqGrowing` |
 | Массовые late-алерты после простоя, шторм алертов, очередь копится | [late-alerts-after-outage.md](late-alerts-after-outage.md) | `AlertHubAlertStorm`, `AlertHubQueueBacklog`, `AlertHubProcessingSlow` |
 | Отстают таймеры эскалации и другие задачи | [jobs-lag.md](jobs-lag.md) | `AlertHubScheduledJobsLag`, `AlertHubScheduledJobsFailed` |
-| Не доходят уведомления | [delivery-failures.md](delivery-failures.md) | `AlertHubDeliveryFailures`, `AlertHubSlowReactions`, `TECH-DELIVERY` |
+| Не доходят уведомления | [delivery-failures.md](delivery-failures.md) | `AlertHubDeliveryFailures`, `AlertHubDeliveryTemporaryFailures`, `AlertHubSlowReactions`, `TECH-DELIVERY` |
 | Потерян Redis | [redis-lost.md](redis-lost.md) | `AlertHubMetricsSourceDown{source="redis"}` |
 | Восстановление из бэкапа | [backup-restore.md](backup-restore.md) | — |
 | Ротация ключей и секретов | [key-rotation.md](key-rotation.md) | — |
@@ -25,7 +25,7 @@
 | `TECH-GAP` | дозапрос пропусков у PFT не удался | [pft-unavailable.md](pft-unavailable.md) |
 | `TECH-DOCS` | TmsBridge недоступен для проверки документов | [tms-bridge-unavailable.md](tms-bridge-unavailable.md) |
 | `TECH-DELIVERY` | у сотрудника не сработал ни основной, ни резервный канал | [delivery-failures.md](delivery-failures.md) |
-| `TECH-EMPLOYEE` | у сотрудника в TMS нет надёжного табельного номера | исправить данные сотрудника в TMS |
+| `TECH-EMPLOYEE` | у сотрудника в TMS нет табельного номера, или номер уже занят другим `TSOTR.ID` | исправить данные в TMS; если верный — новый ID, отвязать прежний в карточке сотрудника в консоли, следующий снимок рейса привяжет верный |
 | `TECH-TRIP-UNIT`, `TECH-TRIP-TEMP` | рейс без трекера или без температурного режима | проверить рейс и сопоставление прицепа (справочник `unit_mappings`) |
 
 ## Общие команды

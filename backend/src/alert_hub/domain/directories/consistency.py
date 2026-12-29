@@ -2,7 +2,9 @@
 
 JSON Schema проверяет каждую запись отдельно (типы, диапазоны, обязательные поля). Здесь — то, что видно только
 по нескольким полям или нескольким записям: резервный канал среди основных, рост порогов молчания по уровням,
-порядок дат назначения. Каждая проблема — понятная администратору строка.
+порядок дат назначения, — и содержимое полей со своим синтаксисом: шаблоны текстов, ключ дедупликации, график
+дежурств. Без этой проверки ошибка нашлась бы только при отправке или срабатывании правила.
+Каждая проблема — понятная администратору строка.
 """
 
 from collections.abc import Callable, Mapping, Sequence
@@ -10,7 +12,11 @@ from datetime import datetime
 from itertools import pairwise
 from typing import Any
 
+from alert_hub.domain.alerts.dedup import validate_dedup_template
+from alert_hub.domain.alerts.errors import InvalidDedupTemplateError
 from alert_hub.domain.directories.names import DirectoryName
+from alert_hub.domain.notifications.duty_schedule import DutyScheduleError, parse_duty_schedule
+from alert_hub.domain.notifications.template import TemplateRenderError, validate_template
 
 Item = Mapping[str, Any]
 
@@ -19,6 +25,27 @@ def consistency_problems(name: DirectoryName, items: Sequence[Item]) -> list[str
     """Проблемы справочника целиком; пустой список — можно сохранять."""
     check = _CHECKS.get(name)
     return [] if check is None else check(items)
+
+
+def _alert_types(items: Sequence[Item]) -> list[str]:
+    problems: list[str] = []
+    for index, item in enumerate(items):
+        try:
+            validate_dedup_template(item["dedup_template"])
+        except InvalidDedupTemplateError as error:
+            problems.append(f"Запись {index} ({item['code']}), dedup_template: {error}")
+    return problems
+
+
+def _notification_templates(items: Sequence[Item]) -> list[str]:
+    problems: list[str] = []
+    for index, item in enumerate(items):
+        for field in ("subject", "body"):
+            try:
+                validate_template(item.get(field) or "")
+            except TemplateRenderError as error:
+                problems.append(f"Запись {index}, {field}: {error}")
+    return problems
 
 
 def _recipient_rules(items: Sequence[Item]) -> list[str]:
@@ -47,6 +74,23 @@ def _liveness_thresholds(items: Sequence[Item]) -> list[str]:
 
 
 def _role_assignments(items: Sequence[Item]) -> list[str]:
+    return [*_assignment_dates(items), *_duty_schedules(items)]
+
+
+def _duty_schedules(items: Sequence[Item]) -> list[str]:
+    problems: list[str] = []
+    for index, item in enumerate(items):
+        schedule = item.get("duty_schedule")
+        if schedule is None:
+            continue
+        try:
+            parse_duty_schedule(schedule)
+        except DutyScheduleError as error:
+            problems.append(f"Запись {index}, duty_schedule: {error}")
+    return problems
+
+
+def _assignment_dates(items: Sequence[Item]) -> list[str]:
     # Даты приходят строками ISO 8601 в UTC, поэтому сравниваются как время, а не как текст.
     return [
         f"Запись {index}: valid_from должен быть раньше valid_to"
@@ -58,6 +102,8 @@ def _role_assignments(items: Sequence[Item]) -> list[str]:
 
 
 _CHECKS: dict[DirectoryName, Callable[[Sequence[Item]], list[str]]] = {
+    DirectoryName.ALERT_TYPES: _alert_types,
+    DirectoryName.NOTIFICATION_TEMPLATES: _notification_templates,
     DirectoryName.RECIPIENT_RULES: _recipient_rules,
     DirectoryName.LIVENESS_THRESHOLDS: _liveness_thresholds,
     DirectoryName.ROLE_ASSIGNMENTS: _role_assignments,

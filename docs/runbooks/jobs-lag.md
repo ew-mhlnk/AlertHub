@@ -32,4 +32,6 @@ SLO: эскалация срабатывает не позже 60 с после 
 SELECT kind, count(*), max(updated_at), left(max(last_error), 200)
 FROM scheduled_jobs WHERE status = 'failed' GROUP BY kind;
 ```
+Завершённые задачи (выполненные, отменённые, проваленные) хранятся 30 дней: срок `scheduled_jobs` в справочнике `retention_policies`.
+
 Периодические задачи (сверка, проверка молчания, retention) не бросаются после лимита: цепочка запусков не обрывается. Проваленная эскалация — повод проверить алерт вручную и при необходимости повторить уведомление: `POST /api/v1/alerts/{id}/assignments/{id}/resend`.

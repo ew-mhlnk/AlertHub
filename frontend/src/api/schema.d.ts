@@ -288,6 +288,7 @@ export interface paths {
         /**
          * Подтверждение реакции кнопкой на странице ссылки (тратит токен)
          * @description Токен одноразовый и привязан к `AlertAssignment`; повторное использование — `410` (FR-34).
+         *     Повтор с тем же `Idempotency-Key` возвращает первый ответ вместе с `next_token`: ответ мог потеряться в сети.
          */
         post: operations["postReactionLinkReaction"];
         delete?: never;
@@ -695,7 +696,11 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Отвязать все ID сотрудника в системе */
+        /**
+         * Отвязать ID сотрудника в системе — один или все
+         * @description С `external_id` отвязывается только этот ID: так разбирают дубль табельного номера (`TECH-EMPLOYEE`, ТЗ 5.9),
+         *     не трогая верную привязку. Без него отвязываются все ID сотрудника в системе. Нет такого ID — `404`.
+         */
         delete: operations["unlinkEmployeeIdentity"];
         options?: never;
         head?: never;
@@ -1932,6 +1937,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             410: components["responses"]["Gone"];
+            422: components["responses"]["Unprocessable"];
             429: components["responses"]["TooManyRequests"];
         };
     };
@@ -2614,7 +2620,9 @@ export interface operations {
     };
     unlinkEmployeeIdentity: {
         parameters: {
-            query?: never;
+            query?: {
+                external_id?: string;
+            };
             header?: never;
             path: {
                 employee_id: string;

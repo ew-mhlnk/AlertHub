@@ -32,7 +32,10 @@ _LINK = text(
     "ON CONFLICT (system, external_id) DO NOTHING"
 )
 _OWNER = text("SELECT employee_id FROM external_identities WHERE system = :system AND external_id = :external_id")
-_UNLINK = text("DELETE FROM external_identities WHERE employee_id = :id AND system = :system")
+_UNLINK = text(
+    "DELETE FROM external_identities WHERE employee_id = :id AND system = :system "
+    "AND (CAST(:external_id AS text) IS NULL OR external_id = :external_id)"
+)
 _ADD_CODE = text(
     "INSERT INTO messenger_link_codes (code_hash, employee_id, system, expires_at) "
     "VALUES (:code_hash, :employee_id, :system, :expires_at)"
@@ -76,9 +79,10 @@ class SqlEmployeeAdmin:
         owner: UUID = (await self._connection.execute(_OWNER, values)).one().employee_id
         return owner
 
-    async def unlink_identity(self, employee_id: UUID, system: IdentitySystem) -> int:
-        """Удаляет ID сотрудника в системе."""
-        result = await self._connection.execute(_UNLINK, {"id": employee_id, "system": system.value})
+    async def unlink_identity(self, employee_id: UUID, system: IdentitySystem, external_id: str | None) -> int:
+        """Удаляет один ID сотрудника в системе или все (external_id = None)."""
+        values = {"id": employee_id, "system": system.value, "external_id": external_id}
+        result = await self._connection.execute(_UNLINK, values)
         return int(getattr(result, "rowcount", 0) or 0)
 
 

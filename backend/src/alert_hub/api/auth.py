@@ -33,7 +33,7 @@ def require_access(operation_id: str) -> Callable[..., Awaitable[Caller]]:
         services: ApiServices = request.app.state.services
         caller = await _authenticate(services, access, x_api_key, authorization)
         await services.rate_limit.execute(caller.key)
-        await claim_idempotency_key(request, caller, services.begin_idempotent)
+        await claim_idempotency_key(request, caller.key, services.begin_idempotent)
         request.state.caller = caller
         return caller
 

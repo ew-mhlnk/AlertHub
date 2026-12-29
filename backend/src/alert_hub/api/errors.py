@@ -141,7 +141,8 @@ async def _replay(_request: Request, error: Exception) -> Response:
     if not isinstance(error, IdempotentReplay):
         return error_response(500, "internal_error", "Неожиданная ошибка")
     stored = error.response
-    headers = {"Idempotent-Replayed": "true"}
+    # В повторе может быть секрет (next_token, ключ клиента API): ни браузер, ни прокси его не кэшируют.
+    headers = {"Idempotent-Replayed": "true", "Cache-Control": "no-store"}
     if stored.body is None:
         return Response(status_code=stored.status_code, headers=headers)
     return JSONResponse(status_code=stored.status_code, content=stored.body, headers=headers)

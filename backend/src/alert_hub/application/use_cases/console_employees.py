@@ -78,17 +78,21 @@ class LinkEmployeeIdentity:
 
 
 class UnlinkEmployeeIdentity:
-    """Отвязывает все ID сотрудника в системе."""
+    """Отвязывает ID сотрудника в системе: один ошибочный (дубль табельного номера, TECH-EMPLOYEE) или все сразу."""
 
     def __init__(self, unit_of_work: ConsoleUnitOfWorkFactory) -> None:
         self._unit_of_work = unit_of_work
 
-    async def execute(self, employee_id: UUID, system: IdentitySystem, actor: Actor) -> Employee:
-        """Ошибка: EmployeeNotFoundError (404)."""
+    async def execute(
+        self, employee_id: UUID, system: IdentitySystem, actor: Actor, external_id: str | None = None
+    ) -> Employee:
+        """external_id = None — все ID в системе. Ошибка: EmployeeNotFoundError (404) — нет сотрудника или такого ID."""
         async with self._unit_of_work() as store:
             if await store.employee_admin.get(employee_id) is None:
                 raise EmployeeNotFoundError("Сотрудник не найден")
-            removed = await store.employee_admin.unlink_identity(employee_id, system)
+            removed = await store.employee_admin.unlink_identity(employee_id, system, external_id)
+            if external_id is not None and removed == 0:
+                raise EmployeeNotFoundError("У сотрудника нет такого ID в этой системе")
             details = (("system", system.value), ("removed", str(removed)))
             await store.audit.append(AuditRecord(actor, "employee.identity_unlinked", "employee", str(employee_id),
                                                  details=details))  # fmt: skip

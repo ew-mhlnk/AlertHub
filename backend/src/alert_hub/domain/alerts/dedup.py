@@ -2,7 +2,7 @@
 
 import string
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from datetime import datetime
 
 from alert_hub.domain.alerts.errors import InvalidDedupTemplateError
@@ -47,6 +47,25 @@ class DedupValues:
             "crew": self.crew,
         }
         return {name: value for name, value in values.items() if value is not None}
+
+
+DEDUP_FIELDS: frozenset[str] = frozenset(field.name for field in fields(DedupValues))
+"""Поля, которые можно использовать в dedup_template."""
+
+
+def validate_dedup_template(template: str) -> None:
+    """Проверяет шаблон до сохранения в справочник (AGENTS 4, п. 22). Ошибка — InvalidDedupTemplateError."""
+    for variant in template.split(TEMPLATE_SEPARATOR):
+        pattern = variant.strip()
+        if not pattern:
+            raise InvalidDedupTemplateError(f"В шаблоне «{template}» есть пустой вариант")
+        try:
+            parsed = list(string.Formatter().parse(pattern))
+        except ValueError as error:
+            raise InvalidDedupTemplateError(f"Шаблон «{template}» не разобран: {error}") from error
+        for _text, name, spec, conversion in parsed:
+            if name is not None and (name not in DEDUP_FIELDS or spec or conversion):
+                raise InvalidDedupTemplateError(f"Недопустимое поле в шаблоне «{template}»: {{{name}}}")
 
 
 def render_dedup_key(template: str, values: DedupValues) -> str:

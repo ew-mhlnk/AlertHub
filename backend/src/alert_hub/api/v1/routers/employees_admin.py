@@ -1,5 +1,6 @@
 """Сотрудники в консоли: поиск, отключение каналов, привязка ID и ссылка привязки Telegram (ТЗ 5.9)."""
 
+from dataclasses import dataclass
 from typing import Annotated
 from uuid import UUID
 
@@ -59,15 +60,24 @@ async def link_employee_identity(
     return employee_body(await service.execute(employee_id, body.system, body.external_id.strip(), caller.actor))
 
 
+@dataclass(frozen=True, slots=True)
+class UnlinkTarget:
+    """Что отвязать: сотрудник и система из пути, необязательный external_id из запроса."""
+
+    employee_id: UUID
+    system: IdentitySystem
+    external_id: Annotated[str | None, Query(min_length=1, max_length=128)] = None
+
+
 @router.delete(f"{Path}/identities/{{system}}", response_model=EmployeeBody, operation_id="unlinkEmployeeIdentity")
 async def unlink_employee_identity(
-    employee_id: UUID,
-    system: IdentitySystem,
+    target: Annotated[UnlinkTarget, Depends()],
     request: Request,
     caller: Annotated[Caller, Depends(require_access("unlinkEmployeeIdentity"))],
 ) -> EmployeeBody:
-    """Отвязывает все ID сотрудника в системе."""
-    return employee_body(await console(request).employees.unlink_identity.execute(employee_id, system, caller.actor))
+    """Отвязывает один ID сотрудника (external_id) или, без параметра, все его ID в системе."""
+    service = console(request).employees.unlink_identity
+    return employee_body(await service.execute(target.employee_id, target.system, caller.actor, target.external_id))
 
 
 @router.post(f"{Path}/messenger-links", response_model=MessengerLinkBody, status_code=201,

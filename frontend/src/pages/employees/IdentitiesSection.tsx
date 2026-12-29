@@ -31,7 +31,7 @@ export function IdentitiesSection({ api, employee, canEdit, onChanged }: Section
       {employee.identities.length === 0 && <p className="text-sm text-muted-foreground">Привязок нет</p>}
       <ul className="grid gap-1.5">
         {employee.identities.map((identity) => (
-          <li key={identity.system} className="flex items-center gap-2 text-sm">
+          <li key={`${identity.system}:${identity.external_id}`} className="flex items-center gap-2 text-sm">
             <Badge variant="outline" className="w-28 justify-center">
               {SYSTEM_LABELS[identity.system]}
             </Badge>
@@ -40,8 +40,10 @@ export function IdentitiesSection({ api, employee, canEdit, onChanged }: Section
               <Button
                 variant="ghost"
                 size="icon-sm"
-                aria-label={`Отвязать ${SYSTEM_LABELS[identity.system]}`}
-                onClick={() => void apply(api.unlinkIdentity(employee.id, identity.system), "Привязка удалена")}
+                aria-label={`Отвязать ${SYSTEM_LABELS[identity.system]} ${identity.external_id}`}
+                onClick={() =>
+                  void apply(api.unlinkIdentity(employee.id, identity.system, identity.external_id), "Привязка удалена")
+                }
               >
                 <XIcon />
               </Button>

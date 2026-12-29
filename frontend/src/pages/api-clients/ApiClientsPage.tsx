@@ -1,7 +1,7 @@
 // Клиенты API: кто и с какими правами ходит в /api/v1, выдача и отключение ключей (ТЗ 7.2; AGENTS 4, п. 21).
 // Ключ показывается один раз — сразу после выдачи; в БД хранится только его хэш.
 import { KeyRoundIcon } from "lucide-react";
-import { useCallback, useState } from "react";
+import { useMemo, useState } from "react";
 
 import type { AdminApi, ApiClient, ApiClientCreated } from "../../api/admin";
 import { formatTime } from "../../components/alertLabels";
@@ -13,7 +13,10 @@ import { Badge } from "../../components/ui/badge";
 import { Card } from "../../components/ui/card";
 import { toast } from "../../components/ui/sonner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
-import { usePagedList } from "../../components/usePagedList";
+import { SortHead } from "../../components/SortHead";
+import { NothingFound, TableSearch } from "../../components/TableSearch";
+import { useTableView } from "../../components/useTableView";
+import { allPages, usePagedList } from "../../components/usePagedList";
 import { NewClientDialog } from "./NewClientDialog";
 import { IDENTITY_SYSTEMS } from "./scopes";
 
@@ -26,7 +29,7 @@ interface ApiClientsPageProps {
 export function ApiClientsPage({ api, canManage }: ApiClientsPageProps) {
   const [version, setVersion] = useState(0);
   const [issued, setIssued] = useState<ApiClientCreated | null>(null);
-  const load = useCallback((cursor: string | null) => api.listApiClients(cursor), [api, version]); // eslint-disable-line react-hooks/exhaustive-deps
+  const load = useMemo(() => allPages<ApiClient>(api.listApiClients), [api, version]); // eslint-disable-line react-hooks/exhaustive-deps
   const list = usePagedList<ApiClient>(load);
 
   const deactivate = async (client: ApiClient) => {
@@ -88,57 +91,89 @@ interface TableProps {
   onDeactivate: (client: ApiClient) => void;
 }
 
+function systemLabel(value: string | null | undefined): string | undefined {
+  return IDENTITY_SYSTEMS.find((item) => item.value === value)?.label;
+}
+
 function ClientsTable({ items, canManage, onDeactivate }: TableProps) {
+  const view = useTableView(items, {
+    columns: {
+      name: (client) => client.name,
+      scopes: (client) => client.scopes.join(" "),
+      system: (client) => systemLabel(client.identity_system),
+      created: (client) => client.created_at,
+      active: (client) => (client.active ? 0 : 1),
+    },
+    search: (client) => [client.name, ...client.scopes, systemLabel(client.identity_system)].join(" "),
+  });
   if (items.length === 0) {
     return null;
   }
-  const system = (value: string | null | undefined) =>
-    IDENTITY_SYSTEMS.find((item) => item.value === value)?.label ?? "—";
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Название</TableHead>
-          <TableHead>Права</TableHead>
-          <TableHead>От имени системы</TableHead>
-          <TableHead>Создан</TableHead>
-          <TableHead>Состояние</TableHead>
-          {canManage && <TableHead />}
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {items.map((client) => (
-          <TableRow key={client.id} data-testid="api-client-row">
-            <TableCell className="font-medium">{client.name}</TableCell>
-            <TableCell>
-              <div className="flex max-w-md flex-wrap gap-1">
-                {client.scopes.map((scope) => (
-                  <Badge key={scope} variant="neutral" className="font-mono">
-                    {scope}
-                  </Badge>
-                ))}
-              </div>
-            </TableCell>
-            <TableCell>{system(client.identity_system)}</TableCell>
-            <TableCell className="text-xs text-muted-foreground">{formatTime(client.created_at)}</TableCell>
-            <TableCell>
-              <Badge variant={client.active ? "success" : "neutral"}>{client.active ? "активен" : "отключён"}</Badge>
-            </TableCell>
-            {canManage && (
-              <TableCell className="text-right">
-                {client.active && (
-                  <ConfirmButton
-                    label="Отключить"
-                    title={`Отключить ключ «${client.name}»?`}
-                    description="Система с этим ключом сразу перестанет получать доступ. Отменить нельзя: понадобится новый ключ."
-                    onConfirm={() => onDeactivate(client)}
-                  />
-                )}
-              </TableCell>
-            )}
+    <>
+      <TableSearch placeholder="Название, право или система" value={view.query} onChange={view.onQuery} />
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <SortHead field="name" sorting={view}>
+              Название
+            </SortHead>
+            <SortHead field="scopes" sorting={view}>
+              Права
+            </SortHead>
+            <SortHead field="system" sorting={view}>
+              От имени системы
+            </SortHead>
+            <SortHead field="created" sorting={view} descFirst>
+              Создан
+            </SortHead>
+            <SortHead field="active" sorting={view}>
+              Состояние
+            </SortHead>
+            {canManage && <TableHead />}
           </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+        </TableHeader>
+        <TableBody>
+          {view.rows.map(({ item: client }) => (
+            <ClientRow key={client.id} client={client} canManage={canManage} onDeactivate={onDeactivate} />
+          ))}
+        </TableBody>
+      </Table>
+      {view.rows.length === 0 && <NothingFound />}
+    </>
+  );
+}
+
+function ClientRow({ client, canManage, onDeactivate }: Omit<TableProps, "items"> & { client: ApiClient }) {
+  return (
+    <TableRow data-testid="api-client-row">
+      <TableCell className="font-medium">{client.name}</TableCell>
+      <TableCell>
+        <div className="flex max-w-md flex-wrap gap-1">
+          {client.scopes.map((scope) => (
+            <Badge key={scope} variant="neutral" className="font-mono">
+              {scope}
+            </Badge>
+          ))}
+        </div>
+      </TableCell>
+      <TableCell>{systemLabel(client.identity_system) ?? "—"}</TableCell>
+      <TableCell className="text-xs text-muted-foreground">{formatTime(client.created_at)}</TableCell>
+      <TableCell>
+        <Badge variant={client.active ? "success" : "neutral"}>{client.active ? "активен" : "отключён"}</Badge>
+      </TableCell>
+      {canManage && (
+        <TableCell className="text-right">
+          {client.active && (
+            <ConfirmButton
+              label="Отключить"
+              title={`Отключить ключ «${client.name}»?`}
+              description="Система с этим ключом сразу перестанет получать доступ. Отменить нельзя: понадобится новый ключ."
+              onConfirm={() => onDeactivate(client)}
+            />
+          )}
+        </TableCell>
+      )}
+    </TableRow>
   );
 }

@@ -6,8 +6,12 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, Request
 
 from alert_hub.api.auth import require_access
-from alert_hub.api.schemas.console import TestResultBody, WebhookDeliveryPageBody, webhook_delivery_page
-from alert_hub.api.schemas.list_queries import PageQuery
+from alert_hub.api.schemas.console import (
+    TestResultBody,
+    WebhookDeliveryListQuery,
+    WebhookDeliveryPageBody,
+    webhook_delivery_page,
+)
 from alert_hub.api.v1.routers.console_access import console
 from alert_hub.application.ports.callers import Caller
 from alert_hub.application.ports.webhooks import WebhookSubscriptionNotFoundError
@@ -18,7 +22,7 @@ router = APIRouter(prefix="/api/v1/webhooks/subscriptions/{subscription_id}", ta
 @router.get("/deliveries", response_model=WebhookDeliveryPageBody, operation_id="listWebhookDeliveries")
 async def list_webhook_deliveries(
     subscription_id: UUID,
-    query: Annotated[PageQuery, Query()],
+    query: Annotated[WebhookDeliveryListQuery, Query()],
     request: Request,
     _caller: Annotated[Caller, Depends(require_access("listWebhookDeliveries"))],
 ) -> WebhookDeliveryPageBody:

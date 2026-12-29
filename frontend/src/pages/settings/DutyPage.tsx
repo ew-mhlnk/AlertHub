@@ -11,6 +11,9 @@ import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { Card } from "../../components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
+import { SortHead } from "../../components/SortHead";
+import { NothingFound, TableSearch } from "../../components/TableSearch";
+import { useTableView } from "../../components/useTableView";
 import { DutyDialog } from "./DutyDialog";
 import { type RoleAssignmentRecord } from "./model";
 import { SaveBar } from "./SaveBar";
@@ -28,7 +31,9 @@ export function DutyPage({ api, canEdit }: { api: AdminApi; canEdit: boolean }) 
   const [editing, setEditing] = useState<Editing | null>(null);
   const apply = (record: RoleAssignmentRecord) => {
     duty.setItems((items) =>
-      editing?.index == null ? [...items, record] : items.map((item, index) => (index === editing.index ? record : item)),
+      editing?.index == null
+        ? [...items, record]
+        : items.map((item, index) => (index === editing.index ? record : item)),
     );
     setEditing(null);
   };
@@ -83,42 +88,60 @@ interface TableProps {
 }
 
 function DutyTable({ items, names, roles, canEdit, onEdit, onRemove }: TableProps) {
+  const role = (item: RoleAssignmentRecord) => roles[item.role] ?? item.role;
+  const employee = (item: RoleAssignmentRecord) => names.get(item.employee_id) ?? item.employee_id;
+  const view = useTableView(items, {
+    columns: { role, employee, schedule: describeSchedule, branch: (item) => item.branch },
+    search: (item) => [role(item), employee(item), describeSchedule(item), item.branch].join(" "),
+  });
   if (items.length === 0) {
     return null;
   }
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Роль</TableHead>
-          <TableHead>Сотрудник</TableHead>
-          <TableHead>График</TableHead>
-          <TableHead>Филиал</TableHead>
-          <TableHead />
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {items.map((item, index) => (
-          <TableRow key={`${item.role}:${item.employee_id}:${index}`} data-testid="duty-row">
-            <TableCell>
-              <Badge variant="default">{roles[item.role] ?? item.role}</Badge>
-            </TableCell>
-            <TableCell className="font-medium">{names.get(item.employee_id) ?? item.employee_id}</TableCell>
-            <TableCell className="text-muted-foreground">{describeSchedule(item)}</TableCell>
-            <TableCell>{item.branch ?? "—"}</TableCell>
-            {canEdit && (
-              <TableCell className="text-right whitespace-nowrap">
-                <Button variant="ghost" size="icon-sm" aria-label="Изменить" onClick={() => onEdit(index)}>
-                  <PencilIcon />
-                </Button>
-                <Button variant="ghost" size="icon-sm" aria-label="Снять" onClick={() => onRemove(index)}>
-                  <Trash2Icon />
-                </Button>
-              </TableCell>
-            )}
+    <>
+      <TableSearch placeholder="Роль, сотрудник, график или филиал" value={view.query} onChange={view.onQuery} />
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <SortHead field="role" sorting={view}>
+              Роль
+            </SortHead>
+            <SortHead field="employee" sorting={view}>
+              Сотрудник
+            </SortHead>
+            <SortHead field="schedule" sorting={view}>
+              График
+            </SortHead>
+            <SortHead field="branch" sorting={view}>
+              Филиал
+            </SortHead>
+            <TableHead />
           </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+        </TableHeader>
+        <TableBody>
+          {view.rows.map(({ item, index }) => (
+            <TableRow key={`${item.role}:${item.employee_id}:${index}`} data-testid="duty-row">
+              <TableCell>
+                <Badge variant="default">{role(item)}</Badge>
+              </TableCell>
+              <TableCell className="font-medium">{employee(item)}</TableCell>
+              <TableCell className="text-muted-foreground">{describeSchedule(item)}</TableCell>
+              <TableCell>{item.branch ?? "—"}</TableCell>
+              {canEdit && (
+                <TableCell className="text-right whitespace-nowrap">
+                  <Button variant="ghost" size="icon-sm" aria-label="Изменить" onClick={() => onEdit(index)}>
+                    <PencilIcon />
+                  </Button>
+                  <Button variant="ghost" size="icon-sm" aria-label="Снять" onClick={() => onRemove(index)}>
+                    <Trash2Icon />
+                  </Button>
+                </TableCell>
+              )}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+      {view.rows.length === 0 && <NothingFound />}
+    </>
   );
 }

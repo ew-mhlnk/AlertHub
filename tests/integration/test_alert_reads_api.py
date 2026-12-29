@@ -85,6 +85,8 @@ async def test_alert_list_filters_and_cursor_pages(scene: Scene, owner: asyncpg.
 
     pages = await _all_pages(scene.api, f"/api/v1/alerts?type_code={ladder.code}", reader)
     assert pages == [str(second), str(first)]  # от новых к старым, без дублей и пропусков
+    oldest_first = f"/api/v1/alerts?type_code={ladder.code}&sort=triggered_at&order=asc"
+    assert await _all_pages(scene.api, oldest_first, reader) == [str(first), str(second)]
     resolved = await scene.api.get("/api/v1/alerts", params={"type_code": ladder.code, "status": "resolved"},
                                    headers=reader)  # fmt: skip
     assert [item["id"] for item in resolved.json()["items"]] == [str(first)]
@@ -95,7 +97,7 @@ async def test_alert_list_filters_and_cursor_pages(scene: Scene, owner: asyncpg.
 
 async def test_bad_filters_and_cursor_are_400(scene: Scene, owner: asyncpg.Connection) -> None:
     reader = await _key(owner, ["alerts:read"])
-    for params in ({"status": "lost"}, {"cursor": "garbage"}, {"limit": "500"}):
+    for params in ({"status": "lost"}, {"cursor": "garbage"}, {"sort": "lost"}, {"limit": "500"}):
         response = await scene.api.get("/api/v1/alerts", params=params, headers=reader)
         assert response.status_code == 400 and response.json()["code"] == "invalid_request", params
     assert (await scene.api.get("/api/v1/alerts", headers=await _key(owner, ["events:write"]))).status_code == 403

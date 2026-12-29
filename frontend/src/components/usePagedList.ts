@@ -22,6 +22,16 @@ export interface PagedList<Item> {
   stale: boolean;
 }
 
+/** Короткий список целиком, одной страницей: его ищут и сортируют на месте. load запоминайте через useMemo. */
+export function allPages<Item>(load: Loader<Item>): Loader<Item> {
+  return async () => {
+    const response = await readPages(load, null, Infinity);
+    return response.kind === "error"
+      ? { ...response, status: 0 }
+      : { kind: "ok", data: { items: response.items, next_cursor: null } };
+  };
+}
+
 interface PageState<Item> {
   load: Loader<Item> | null;
   items: Item[];

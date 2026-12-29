@@ -4,7 +4,7 @@ import { SearchIcon, Settings2Icon, UsersIcon } from "lucide-react";
 import { useCallback, useState } from "react";
 
 import type { AdminApi } from "../../api/admin";
-import type { Employee } from "../../api/console";
+import type { Employee, EmployeeSortField } from "../../api/console";
 import { EmptyState, LoadMore } from "../../components/ListState";
 import { PageHeader } from "../../components/PageHeader";
 import { Badge } from "../../components/ui/badge";
@@ -12,16 +12,23 @@ import { Button } from "../../components/ui/button";
 import { Card } from "../../components/ui/card";
 import { Input } from "../../components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
+import { SortHead } from "../../components/SortHead";
+import type { Sorting } from "../../components/sorting";
 import { usePagedList } from "../../components/usePagedList";
+import { useUrlSort, useUrlState } from "../../components/useUrlState";
 import { CHANNEL_LABELS } from "../settings/model";
 import { EmployeeDialog, SYSTEM_LABELS } from "./EmployeeDialog";
 
+const SORT_FIELDS: EmployeeSortField[] = ["full_name", "identities", "muted_channels"];
+
 export function EmployeesPage({ api, canEdit }: { api: AdminApi; canEdit: boolean }) {
-  const [search, setSearch] = useState("");
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useUrlState("q");
+  const [search, setSearch] = useState(query);
+  const sorting = useUrlSort(SORT_FIELDS);
+  const { sort } = sorting;
   const [changed, setChanged] = useState<Map<string, Employee>>(new Map());
   const [open, setOpen] = useState<Employee | null>(null);
-  const load = useCallback((cursor: string | null) => api.listEmployees({ query, cursor }), [api, query]);
+  const load = useCallback((cursor: string | null) => api.listEmployees({ query, cursor, sort }), [api, query, sort]);
   const list = usePagedList<Employee>(load);
   const items = list.items.map((employee) => changed.get(employee.id) ?? employee);
   const update = (employee: Employee) => {
@@ -56,7 +63,7 @@ export function EmployeesPage({ api, canEdit }: { api: AdminApi; canEdit: boolea
             {list.error}
           </p>
         )}
-        {items.length > 0 && <EmployeesTable items={items} onOpen={setOpen} />}
+        {(list.loading || items.length > 0) && <EmployeesTable items={items} sorting={sorting} onOpen={setOpen} />}
         {!list.loading && list.error === null && items.length === 0 && (
           <EmptyState icon={UsersIcon} title="Никого не нашли" />
         )}
@@ -69,14 +76,26 @@ export function EmployeesPage({ api, canEdit }: { api: AdminApi; canEdit: boolea
   );
 }
 
-function EmployeesTable({ items, onOpen }: { items: Employee[]; onOpen: (employee: Employee) => void }) {
+interface TableProps {
+  items: Employee[];
+  sorting: Sorting<EmployeeSortField>;
+  onOpen: (employee: Employee) => void;
+}
+
+function EmployeesTable({ items, sorting, onOpen }: TableProps) {
   return (
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead>Сотрудник</TableHead>
-          <TableHead>Привязки</TableHead>
-          <TableHead>Отключённые каналы</TableHead>
+          <SortHead field="full_name" sorting={sorting}>
+            Сотрудник
+          </SortHead>
+          <SortHead field="identities" sorting={sorting} descFirst>
+            Привязки
+          </SortHead>
+          <SortHead field="muted_channels" sorting={sorting} descFirst>
+            Отключённые каналы
+          </SortHead>
           <TableHead />
         </TableRow>
       </TableHeader>

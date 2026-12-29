@@ -1,6 +1,5 @@
 // Какой трекер PFT стоит на каком прицепе TMS: без этого алерт не знает госномер и рейс.
 import { PlusIcon, Trash2Icon, TruckIcon } from "lucide-react";
-import { useState } from "react";
 
 import type { AdminApi } from "../../api/admin";
 import { ApiErrorView } from "../../components/ApiErrorView";
@@ -9,6 +8,9 @@ import { Button } from "../../components/ui/button";
 import { Card } from "../../components/ui/card";
 import { Input } from "../../components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
+import { SortHead } from "../../components/SortHead";
+import { TableSearch } from "../../components/TableSearch";
+import { useTableView, type TableView } from "../../components/useTableView";
 import { SaveBar } from "../settings/SaveBar";
 import { useDirectoryDraft } from "../settings/useDirectoryDraft";
 
@@ -24,45 +26,58 @@ const FIELDS: { key: keyof UnitMapping; label: string }[] = [
   { key: "tms_trailer_id", label: "ID прицепа в TMS" },
 ];
 
+/** Больше полей ввода сразу страница рисует медленно. */
+const MAX_ROWS = 200;
+
 export function UnitMappingsTab({ api, canEdit }: { api: AdminApi; canEdit: boolean }) {
   const draft = useDirectoryDraft<UnitMapping>(api, "unit_mappings");
-  const [filter, setFilter] = useState("");
   const change = (index: number, key: keyof UnitMapping, value: string) =>
     draft.setItems((items) =>
       items.map((item, position) =>
         position === index ? { ...item, [key]: key === "unit_id" || value.trim() !== "" ? value : null } : item,
       ),
     );
-  const needle = filter.trim().toLowerCase();
-  const visible = (draft.items ?? [])
-    .map((item, index) => ({ item, index }))
-    .filter(({ item }) => needle === "" || FIELDS.some(({ key }) => (item[key] ?? "").toLowerCase().includes(needle)));
+  const items = draft.items ?? [];
+  const view = useTableView<UnitMapping, keyof UnitMapping>(items, {
+    columns: {
+      unit_id: (item) => item.unit_id,
+      plate: (item) => item.plate,
+      tms_trailer_id: (item) => item.tms_trailer_id,
+    },
+    search: (item) => FIELDS.map(({ key }) => item[key] ?? "").join(" "),
+    heldBy: `${draft.revision}:${items.length}`,
+  });
+  const add = () => {
+    view.clear(); // иначе новая строка могла бы оказаться не видна
+    draft.setItems((current) => [{ unit_id: "", plate: "" }, ...current]);
+  };
   return (
     <>
-      <div className="mb-3 flex gap-2">
-        <Input
-          placeholder="Найти по трекеру, номеру или прицепу"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-        />
-        {canEdit && (
-          <Button variant="outline" onClick={() => draft.setItems((items) => [{ unit_id: "", plate: "" }, ...items])}>
+      {canEdit && (
+        <div className="mb-3 flex justify-end">
+          <Button variant="outline" onClick={add}>
             <PlusIcon /> Добавить
           </Button>
-        )}
-      </div>
+        </div>
+      )}
       <ApiErrorView error={draft.loadError} />
       {draft.items === null && <Loading />}
       {draft.items !== null && (
         <Card className="overflow-hidden">
-          {visible.length === 0 && <EmptyState icon={TruckIcon} title="Ничего не найдено" />}
-          {visible.length > 0 && (
+          <TableSearch placeholder="Трекер, госномер или прицеп" value={view.query} onChange={view.onQuery} />
+          {view.rows.length === 0 && <EmptyState icon={TruckIcon} title="Ничего не найдено" />}
+          {view.rows.length > 0 && (
             <MappingsTable
-              rows={visible.slice(0, 200)}
+              view={view}
               canEdit={canEdit}
               onChange={change}
               onRemove={(index) => draft.setItems((items) => items.filter((_, position) => position !== index))}
             />
+          )}
+          {view.rows.length > MAX_ROWS && (
+            <p className="border-t px-4 py-2.5 text-xs text-muted-foreground">
+              Показано {MAX_ROWS} из {view.rows.length}. Остальные найдутся поиском.
+            </p>
           )}
         </Card>
       )}
@@ -72,25 +87,27 @@ export function UnitMappingsTab({ api, canEdit }: { api: AdminApi; canEdit: bool
 }
 
 interface TableProps {
-  rows: { item: UnitMapping; index: number }[];
+  view: TableView<UnitMapping, keyof UnitMapping>;
   canEdit: boolean;
   onChange: (index: number, key: keyof UnitMapping, value: string) => void;
   onRemove: (index: number) => void;
 }
 
-function MappingsTable({ rows, canEdit, onChange, onRemove }: TableProps) {
+function MappingsTable({ view, canEdit, onChange, onRemove }: TableProps) {
   return (
     <Table>
       <TableHeader>
         <TableRow>
           {FIELDS.map(({ key, label }) => (
-            <TableHead key={key}>{label}</TableHead>
+            <SortHead key={key} field={key} sorting={view}>
+              {label}
+            </SortHead>
           ))}
           <TableHead />
         </TableRow>
       </TableHeader>
       <TableBody>
-        {rows.map(({ item, index }) => (
+        {view.rows.slice(0, MAX_ROWS).map(({ item, index }) => (
           <TableRow key={index}>
             {FIELDS.map(({ key, label }) => (
               <TableCell key={key}>

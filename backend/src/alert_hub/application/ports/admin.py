@@ -39,6 +39,15 @@ class ApiClientRecord:
     created_at: datetime
 
 
+class DlqSort(StrEnum):
+    """Поля сортировки сообщений DLQ."""
+
+    RECEIVED_AT = "received_at"
+    SOURCE = "source"
+    ERROR = "error"
+    STATUS = "status"
+
+
 class DlqStatus(StrEnum):
     """Состояние сообщения в dlq_messages."""
 

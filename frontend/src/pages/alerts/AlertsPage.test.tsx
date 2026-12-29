@@ -35,4 +35,25 @@ describe("страница «Алерты»", () => {
     fireEvent.click(link);
     expect(onOpen).toHaveBeenCalledExactlyOnceWith("a1");
   });
+
+  it("щелчок по заголовку сортирует через API и попадает в адрес, «Найти» порядок не сбрасывает", async () => {
+    window.history.replaceState(null, "", "/alerts");
+    const listAlerts = vi.fn<AlertsApi["listAlerts"]>(() =>
+      Promise.resolve({ kind: "ok", data: { items: [ALERT], next_cursor: null } }),
+    );
+    render(<AlertsPage api={{ listAlerts } as unknown as AlertsApi} onOpen={vi.fn()} />);
+    const header = () => screen.getByRole("button", { name: "Важность" });
+    fireEvent.click(header());
+    expect(window.location.search).toBe("?sort=severity.desc");
+    expect(listAlerts.mock.lastCall?.[0].sort).toEqual({ field: "severity", desc: true });
+    expect(screen.getByRole("columnheader", { name: "Важность" })).toHaveAttribute("aria-sort", "descending");
+    fireEvent.change(screen.getByLabelText("Заказ"), { target: { value: "77" } });
+    fireEvent.click(screen.getByRole("button", { name: "Найти" }));
+    await waitFor(() =>
+      expect(listAlerts.mock.lastCall?.[0]).toMatchObject({ tms_order_id: "77", sort: { field: "severity" } }),
+    );
+    fireEvent.click(header());
+    fireEvent.click(header());
+    expect(window.location.search).toBe("?tms_order_id=77");
+  });
 });

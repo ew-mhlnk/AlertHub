@@ -1,5 +1,6 @@
 // Консоль администрирования: сотрудники, каналы, доступ, инструменты webhooks (этапы 3–6 консоли).
-import type { components } from "./schema";
+import { sortParams, type Sort } from "../components/sorting";
+import type { components, operations } from "./schema";
 
 import type { ApiResult } from "./alerts";
 import { apiRequest, asPage, query, type AccessToken, type ApiResponse } from "./http";
@@ -22,7 +23,13 @@ export interface EmployeeSearch {
   query: string;
   ids?: string[];
   cursor: string | null;
+  sort?: Sort<EmployeeSortField> | null;
 }
+
+export type EmployeeSortField = NonNullable<NonNullable<operations["listEmployees"]["parameters"]["query"]>["sort"]>;
+export type DeliverySortField = NonNullable<
+  NonNullable<operations["listWebhookDeliveries"]["parameters"]["query"]>["sort"]
+>;
 
 export interface ConsoleApi {
   listEmployees(search: EmployeeSearch): Promise<ApiResult<EmployeePage>>;
@@ -40,7 +47,11 @@ export interface ConsoleApi {
   ): Promise<ApiResponse<ConsoleUser>>;
   listChannels(): Promise<ApiResponse<{ items: ChannelStatus[] }>>;
   sendTestNotification(channel: Channel, employeeId: string): Promise<ApiResponse<TestResult>>;
-  listWebhookDeliveries(id: string, cursor: string | null): Promise<ApiResult<WebhookDeliveryPage>>;
+  listWebhookDeliveries(
+    id: string,
+    cursor: string | null,
+    sort?: Sort<DeliverySortField> | null,
+  ): Promise<ApiResult<WebhookDeliveryPage>>;
   testWebhook(id: string): Promise<ApiResponse<TestResult>>;
 }
 
@@ -64,9 +75,12 @@ export function createConsoleApi(accessToken: AccessToken): ConsoleApi {
         method: "POST",
         body: { employee_id: employeeId },
       }),
-    listWebhookDeliveries: async (subscriptionId, cursor) =>
+    listWebhookDeliveries: async (subscriptionId, cursor, sort) =>
       asPage(
-        await apiRequest(accessToken, `${webhook(subscriptionId)}/deliveries?${query({ cursor, limit: PAGE_SIZE })}`),
+        await apiRequest(
+          accessToken,
+          `${webhook(subscriptionId)}/deliveries?${query({ cursor, ...sortParams(sort), limit: PAGE_SIZE })}`,
+        ),
       ),
     testWebhook: (subscriptionId) =>
       apiRequest(accessToken, `${webhook(subscriptionId)}/test`, {
@@ -83,11 +97,12 @@ type EmployeesApi = Pick<
 function employeesApi(accessToken: AccessToken): EmployeesApi {
   const employee = (employeeId: string) => `/api/v1/employees/${encodeURIComponent(employeeId)}`;
   return {
-    listEmployees: async ({ query: q, ids, cursor }) => {
+    listEmployees: async ({ query: q, ids, cursor, sort }) => {
       const params = query({
         q,
         ids: ids?.join(",") ?? "",
         cursor,
+        ...sortParams(sort),
         limit: PAGE_SIZE,
       });
       return asPage(await apiRequest(accessToken, `/api/v1/employees?${params}`));

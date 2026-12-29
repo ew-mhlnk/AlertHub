@@ -6,6 +6,7 @@
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from enum import StrEnum
 from typing import Protocol
 from uuid import UUID
 
@@ -15,6 +16,23 @@ from alert_hub.application.ports.unit_of_work import UnitOfWork
 from alert_hub.domain.identity.console_roles import ConsoleRole
 from alert_hub.domain.identity.employee import Employee
 from alert_hub.domain.models.enums import Channel, IdentitySystem
+
+
+class EmployeeSort(StrEnum):
+    """Поля сортировки сотрудников: имя, сколько привязок и сколько каналов отключено."""
+
+    FULL_NAME = "full_name"
+    IDENTITIES = "identities"
+    MUTED_CHANNELS = "muted_channels"
+
+
+class WebhookDeliverySort(StrEnum):
+    """Поля сортировки отправок webhook."""
+
+    CREATED_AT = "created_at"
+    EVENT_TYPE = "event_type"
+    ATTEMPTS = "attempts"
+    STATUS = "status"
 
 
 @dataclass(frozen=True, slots=True)

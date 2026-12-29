@@ -7,6 +7,7 @@ import type { ApiFailure } from "../../api/http";
 import { ApiErrorView } from "../../components/ApiErrorView";
 import { EmptyState, Loading } from "../../components/ListState";
 import { PageHeader } from "../../components/PageHeader";
+import { useUrlState } from "../../components/useUrlState";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
 import { Input } from "../../components/ui/input";
 import { Switch } from "../../components/ui/switch";
@@ -21,7 +22,7 @@ const OWNERS = Object.keys(DOCUMENT_OWNERS) as DocumentOwner[];
 export function DocumentsPage({ api, canEdit }: { api: AdminApi; canEdit: boolean }) {
   const parameters = useDirectoryDraft<ParameterRecord>(api, "parameters");
   const { types, error } = useDocumentTypes(api);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useUrlState("q");
   const parameter = parameters.items?.find((item) => item.key === UNCHECKED_TYPES_KEY);
   const unchecked = (parameter?.value ?? {}) as UncheckedTypes;
   const change = (value: UncheckedTypes) =>
@@ -95,9 +96,9 @@ function OwnerCard({ title, names, search, unchecked, disabled, onChange }: Owne
   const checkedCount = names.length - unchecked.length;
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className="flex-row items-center justify-between">
         <CardTitle>{title}</CardTitle>
-        <span className="ml-auto text-xs text-muted-foreground">
+        <span className="text-xs text-muted-foreground">
           проверяется {checkedCount} из {names.length}
         </span>
       </CardHeader>

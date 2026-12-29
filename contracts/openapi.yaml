@@ -207,6 +207,10 @@ paths:
         - name: tms_trip_id
           in: query
           schema: { type: string }
+        - name: tms_order_id
+          in: query
+          description: Номер заказа в TMS, к которому относится алерт
+          schema: { type: string }
         - name: unit_id
           in: query
           schema: { type: string }
@@ -221,6 +225,11 @@ paths:
           in: query
           description: Конец периода по `triggered_at`, не включительно
           schema: { $ref: "#/components/schemas/UtcDateTime" }
+        - name: sort
+          in: query
+          description: Поле сортировки; пустые значения всегда в конце. Без `sort` — от новых к старым
+          schema: { type: string, enum: [triggered_at, title, severity, status, tms_trip_id, tms_order_id, unit_id] }
+        - $ref: "#/components/parameters/SortOrder"
         - $ref: "#/components/parameters/Cursor"
         - $ref: "#/components/parameters/Limit"
       responses:
@@ -862,6 +871,11 @@ paths:
         - name: status
           in: query
           schema: { $ref: "#/components/schemas/DlqStatus" }
+        - name: sort
+          in: query
+          description: Поле сортировки; пустые значения всегда в конце. Без `sort` — от новых к старым
+          schema: { type: string, enum: [received_at, source, error, status] }
+        - $ref: "#/components/parameters/SortOrder"
         - $ref: "#/components/parameters/Cursor"
         - $ref: "#/components/parameters/Limit"
       responses:
@@ -1074,6 +1088,11 @@ paths:
           in: query
           description: Точный список ID через запятую
           schema: { type: string }
+        - name: sort
+          in: query
+          description: Поле сортировки; пустые значения всегда в конце. Без `sort` — от новых к старым
+          schema: { type: string, enum: [full_name, identities, muted_channels] }
+        - $ref: "#/components/parameters/SortOrder"
         - $ref: "#/components/parameters/Cursor"
         - $ref: "#/components/parameters/Limit"
       responses:
@@ -1266,7 +1285,7 @@ paths:
     get:
       tags: [webhooks]
       operationId: listWebhookDeliveries
-      summary: Отправки событий подписчику, новые первыми
+      summary: Отправки событий подписчику
       x-scope: webhooks:manage
       x-console-roles: [admin]
       parameters:
@@ -1274,6 +1293,11 @@ paths:
           in: path
           required: true
           schema: { type: string, format: uuid }
+        - name: sort
+          in: query
+          description: Поле сортировки; пустые значения всегда в конце. Без `sort` — от новых к старым
+          schema: { type: string, enum: [created_at, event_type, attempts, status] }
+        - $ref: "#/components/parameters/SortOrder"
         - $ref: "#/components/parameters/Cursor"
         - $ref: "#/components/parameters/Limit"
       responses:
@@ -1355,6 +1379,11 @@ components:
       in: query
       description: Непрозрачный курсор из `next_cursor` предыдущей страницы
       schema: { type: string }
+    SortOrder:
+      name: order
+      in: query
+      description: Направление сортировки, действует вместе с `sort`. `cursor` годится только для той же сортировки
+      schema: { type: string, enum: [asc, desc], default: asc }
     Limit:
       name: limit
       in: query

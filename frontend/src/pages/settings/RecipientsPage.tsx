@@ -10,6 +10,7 @@ import { PageHeader } from "../../components/PageHeader";
 import { Button } from "../../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
 import { EscalationSteps } from "../../components/EscalationSteps";
+import { RoleIcon } from "../../components/RoleIcon";
 import { LevelCard } from "./LevelCard";
 import { escalationPlan, type AlertTypeRecord, type RecipientRuleRecord } from "./model";
 import { SaveBar } from "./SaveBar";
@@ -121,13 +122,17 @@ function Levels({ type, code, rules, roles, setRules, canEdit }: LevelsProps) {
 
 /** Название типа, цепочка уровней и пояснение, как она работает. */
 function LevelsSummary({ type, code, rules, roles }: Pick<LevelsProps, "type" | "code" | "rules" | "roles">) {
+  const steps = escalationPlan(rules, type?.notify_all_levels ?? false, roles).map(({ role, ...step }) => ({
+    ...step,
+    icon: <RoleIcon role={role} />,
+  }));
   return (
     <Card>
       <CardHeader>
         <CardTitle>{type?.title ?? code}</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
-        {rules.length > 0 && <EscalationSteps steps={escalationPlan(rules, type?.notify_all_levels ?? false, roles)} />}
+        {steps.length > 0 && <EscalationSteps steps={steps} />}
         <p className="text-muted-foreground">
           {type?.notify_all_levels
             ? "Для этого типа все уровни получают уведомление сразу, не дожидаясь ответа."

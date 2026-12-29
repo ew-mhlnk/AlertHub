@@ -44,6 +44,15 @@ class EmployeeQuery:
     page: PageRequest
 
 
+@dataclass(frozen=True, slots=True)
+class TmsPosition:
+    """Должность TMS, на которой сейчас кто-то работает. title = None — TMS ещё не прислала название."""
+
+    code: str
+    title: str | None
+    employees: int
+
+
 class EmployeeAdmin(Protocol):
     """Сотрудники для администратора."""
 
@@ -53,6 +62,10 @@ class EmployeeAdmin(Protocol):
 
     async def get(self, employee_id: UUID) -> Employee | None:
         """Сотрудник или None."""
+        ...
+
+    async def positions(self) -> Sequence[TmsPosition]:
+        """Должности работающих сотрудников по названию."""
         ...
 
     async def set_muted_channels(self, employee_id: UUID, channels: frozenset[Channel]) -> bool:

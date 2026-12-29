@@ -34,7 +34,7 @@ _UPSERT = text(
 )
 _ID_BY_TABN = text("SELECT id FROM employees WHERE tabn_hash = :tabn_hash")
 _SAVE_EMPLOYMENT = text(
-    "UPDATE employees SET position_code = :position_code, active = :active, "
+    "UPDATE employees SET position_code = :position_code, position_title = :position_title, active = :active, "
     "tms_version = :version, updated_at = now() WHERE id = :id"
 )
 _EXTERNAL_IDS = text(
@@ -95,6 +95,7 @@ class SqlEmployees:
         parameters = {
             "id": employee_id,
             "position_code": employment.position_code,
+            "position_title": employment.position_title,
             "active": employment.active,
             "version": employment.version,
         }

@@ -1085,6 +1085,23 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
 
+  /api/v1/positions:
+    get:
+      tags: [employees]
+      operationId: listPositions
+      summary: Должности TMS, на которых сейчас работают сотрудники (для ролей, D-16)
+      x-scope: directories:manage
+      x-console-roles: [admin, auditor]
+      responses:
+        "200":
+          description: Все должности по названию
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PositionList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
   /api/v1/employees/{employee_id}/notifications:
     put:
       tags: [employees]
@@ -2109,6 +2126,18 @@ components:
         active: { type: boolean }
         identities: { type: array, items: { $ref: "#/components/schemas/Identity" } }
         muted_channels: { type: array, items: { $ref: "#/components/schemas/Channel" } }
+    Position:
+      type: object
+      required: [code, title, employees]
+      properties:
+        code: { type: string, description: TSOTR.KDOL }
+        title: { type: [string, "null"], description: "null — TMS ещё не прислала название" }
+        employees: { type: integer, minimum: 1, description: Сколько сотрудников сейчас работает }
+    PositionList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Position" } }
     EmployeePage:
       type: object
       required: [items, next_cursor]

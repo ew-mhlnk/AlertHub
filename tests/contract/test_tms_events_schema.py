@@ -96,7 +96,8 @@ def test_waiting_order_without_fields_is_rejected() -> None:
 
 def test_employee_updated_is_valid_and_dismissed_needs_no_personal_data() -> None:
     working = {"active": True, "tabn": "1", "full_name": "Тест", "email": None, "phone": None, "position_code": "22"}
-    for snapshot in (working, {"active": False}):
+    titled = {**working, "position_title": "Бухгалтер"}
+    for snapshot in (working, titled, {"active": False}):
         message = employee_event("3003", snapshot, NOW)
         assert errors(validator_for_routing_key(SCHEMA, "employee.updated"), message) == []
     assert errors(validator_for(SCHEMA), employee_event("3003", {"active": True}, NOW))

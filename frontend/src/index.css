@@ -43,6 +43,12 @@
   --sev-medium: #f2a65a;
   --sev-high: #d9541e;
   --sev-critical: #a8124e;
+  /* Группы типов алертов: только холодные цвета, тёплые заняты важностью. */
+  --cat-cargo: #1f74c4;
+  --cat-documents: #a04fae;
+  --cat-order: #0f8f6a;
+  --cat-link: #5b50c9;
+  --cat-service: #5f6b7a;
   /* Линии сетки графика. */
   --grid: #e6e9ed;
   --grid-strong: #c4ccd4;
@@ -79,6 +85,11 @@
   --sev-medium: #e3a15e;
   --sev-high: #dd5c28;
   --sev-critical: #d0469a;
+  --cat-cargo: #4d9de6;
+  --cat-documents: #c27ad8;
+  --cat-order: #2fa57c;
+  --cat-link: #8688ee;
+  --cat-service: #98a5b3;
   --grid: #26313c;
   --grid-strong: #3a4856;
 }
@@ -109,6 +120,11 @@
   --color-destructive-foreground: var(--destructive-foreground);
   --color-success: var(--success);
   --color-warning: var(--warning);
+  --color-cat-cargo: var(--cat-cargo);
+  --color-cat-documents: var(--cat-documents);
+  --color-cat-order: var(--cat-order);
+  --color-cat-link: var(--cat-link);
+  --color-cat-service: var(--cat-service);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);

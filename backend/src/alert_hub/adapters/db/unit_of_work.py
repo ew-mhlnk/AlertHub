@@ -26,6 +26,7 @@ from alert_hub.adapters.db.recipients import SqlRecipients
 from alert_hub.adapters.db.scheduled_jobs import SqlScheduledJobs
 from alert_hub.adapters.db.silence_watch import SqlSilenceWatch
 from alert_hub.adapters.db.templates import SqlTemplates
+from alert_hub.adapters.db.tms_orders import SqlTmsOrders
 from alert_hub.adapters.db.trips import SqlTrips
 from alert_hub.adapters.db.units import SqlUnits
 from alert_hub.adapters.db.webhook_subscriptions import SqlWebhookSubscriptions
@@ -165,6 +166,11 @@ class SqlIngestionUnitOfWork:
     def trip_responsibles(self) -> SqlTripResponsibles:
         """Ответственные по рейсу."""
         return SqlTripResponsibles(self._active())
+
+    @property
+    def tms_orders(self) -> SqlTmsOrders:
+        """Заказы вне открытых рейсов."""
+        return SqlTmsOrders(self._active())
 
     @property
     def deliveries(self) -> SqlDeliveries:

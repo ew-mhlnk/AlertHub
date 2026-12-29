@@ -59,16 +59,16 @@ def change_of(previous: PublishedTrip | None, current: CurrentTrip) -> TripChang
     """
     was_open = previous is not None and previous.state is TripState.OPEN
     state = current.trip.state
-    content_hash = _hash(current.snapshot)
+    fingerprint = content_hash(current.snapshot)
     if not was_open and state is not TripState.OPEN:
         return None
-    if previous is not None and was_open and state is TripState.OPEN and previous.content_hash == content_hash:
+    if previous is not None and was_open and state is TripState.OPEN and previous.content_hash == fingerprint:
         return None
     if state is TripState.CANCELLED and previous is not None:
         return cancellation_of(previous, current.trip.read_at)
-    version = _next_version(previous, current.trip.read_at)
+    version = next_version(None if previous is None else previous.version, current.trip.read_at)
     cancelled = {str(int(leg["ORDER_ID"])): leg["CANCELLED_AT"] for leg in current.trip.legs if is_cancelled(leg)}
-    published = PublishedTrip(current.trip.trip_id, state, content_hash, frozenset(cancelled), version)
+    published = PublishedTrip(current.trip.trip_id, state, fingerprint, frozenset(cancelled), version)
     known = previous.cancelled_orders if previous is not None and was_open else frozenset(cancelled)
     events = [
         _order_cancelled(published, order_id, local_to_contract(cancelled_at, current.zone))
@@ -82,7 +82,7 @@ def change_of(previous: PublishedTrip | None, current: CurrentTrip) -> TripChang
 
 def cancellation_of(previous: PublishedTrip, read_at: datetime) -> TripChange:
     """trip.cancelled: открытый рейс удалили или водитель отменил старт (D-11)."""
-    version = _next_version(previous, read_at)
+    version = next_version(previous.version, read_at)
     published = PublishedTrip(previous.trip_id, TripState.CANCELLED, "", frozenset(), version)
     event = _event(published, "trip.cancelled", {"cancelled_at": to_contract(version)})
     return TripChange((event,), published)
@@ -100,25 +100,41 @@ def _order_cancelled(trip: PublishedTrip, order_id: str, cancelled_at: str | Non
 
 
 def _event(trip: PublishedTrip, name: str, snapshot: Snapshot, order_id: str | None = None) -> BridgeEvent:
-    version = to_contract(trip.version)
-    parts = [trip.trip_id, name, version, *([order_id] if order_id else [])]
+    return build_event(EventHead(name, "tms_trip_id", trip.trip_id, trip.version), snapshot, order_id)
+
+
+@dataclass(frozen=True, slots=True)
+class EventHead:
+    """О чём событие: имя, поле с номером, сам номер и версия снимка."""
+
+    name: str
+    id_field: str
+    subject_id: str
+    version: datetime
+
+
+def build_event(head: EventHead, snapshot: Snapshot, extra_id: str | None = None) -> BridgeEvent:
+    """Сообщение по контракту. extra_id различает события одной версии (два отменённых заказа рейса)."""
+    moment = to_contract(head.version)
+    parts = [head.subject_id, head.name, moment, *([extra_id] if extra_id else [])]
     body = {
         "schema_version": SCHEMA_VERSION,
         "message_id": str(uuid.uuid5(MESSAGE_ID_NAMESPACE, "|".join(parts))),
-        "event": name,
-        "tms_trip_id": trip.trip_id,
-        "snapshot_version": version,
-        "occurred_at": version,
+        "event": head.name,
+        head.id_field: head.subject_id,
+        "snapshot_version": moment,
+        "occurred_at": moment,
         "snapshot": snapshot,
     }
-    return BridgeEvent(name, body)
+    return BridgeEvent(head.name, body)
 
 
-def _next_version(previous: PublishedTrip | None, read_at: datetime) -> datetime:
-    # Часы Oracle могли перевести назад: версия всё равно должна расти, иначе Alert Hub отбросит событие.
-    return read_at if previous is None else max(read_at, previous.version + VERSION_STEP)
+def next_version(previous: datetime | None, read_at: datetime) -> datetime:
+    """Часы Oracle могли перевести назад: версия всё равно должна расти, иначе Alert Hub отбросит событие."""
+    return read_at if previous is None else max(read_at, previous + VERSION_STEP)
 
 
-def _hash(snapshot: Snapshot) -> str:
+def content_hash(snapshot: Snapshot) -> str:
+    """Отпечаток снимка: по нему видно, что изменилось, а личных данных в памяти моста нет."""
     canonical = json.dumps(snapshot, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(canonical.encode()).hexdigest()

@@ -14,7 +14,7 @@ from alert_hub.domain.alerts.statuses import LatePolicy
 from alert_hub.domain.models.alert import Alert, AlertAssignment
 from alert_hub.domain.models.enums import AlertCategory
 
-_TYPES = text("SELECT code, category, late_policy FROM alert_types WHERE code = ANY(:codes)")
+_TYPES = text("SELECT code, title, category, late_policy FROM alert_types WHERE code = ANY(:codes)")
 _ASSIGNMENTS = text(f"SELECT {ASSIGNMENT_COLUMNS} FROM alert_assignments WHERE alert_id = ANY(:alert_ids)")
 
 
@@ -23,7 +23,7 @@ async def with_context(connection: AsyncConnection, alerts: Sequence[Alert]) -> 
     if not alerts:
         return []
     types = {
-        row.code: (AlertCategory(row.category), LatePolicy(row.late_policy))
+        row.code: (AlertCategory(row.category), LatePolicy(row.late_policy), row.title)
         for row in await connection.execute(_TYPES, {"codes": list({alert.type_code for alert in alerts})})
     }
     assignments: dict[UUID, list[AlertAssignment]] = {alert.id: [] for alert in alerts}
@@ -31,7 +31,7 @@ async def with_context(connection: AsyncConnection, alerts: Sequence[Alert]) -> 
         assignments[row.alert_id].append(assignment_from_row(row))
     items = []
     for alert in alerts:
-        category, policy = types[alert.type_code]
+        category, policy, title = types[alert.type_code]
         deadline = current_deadline(alert.status, assignments[alert.id], routing_by_policy(policy, alert.late))
-        items.append(AlertListItem(alert, category, deadline))
+        items.append(AlertListItem(alert, category, deadline, title))
     return items

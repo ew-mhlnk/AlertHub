@@ -5,15 +5,24 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from tms_bridge.events import BridgeEvent, PublishedTrip
-from tms_bridge.ports import AuditRecord, TripsRead
+from tms_bridge.ports import AuditRecord, RowsRead, TripsRead
+from tms_bridge.records import PublishedRecord
 from tms_bridge.tms_rows import Row, TripState, group_trips
 
 NOW = datetime(2026, 12, 29, 9, 0, tzinfo=UTC)
 START = datetime(2026, 12, 29, 8, 0)  # noqa: DTZ001 — в TMS местное время без пояса
-EMPLOYEES: dict[int, Row] = {
-    number: {"EMPLOYEE_ID": number, "TABN": number + 1000, "FULL_NAME": "Тест", "EMAIL": None, "PHONE": 375290000000}
-    for number in (10, 20)
-}
+
+
+def employee_row(number: int, **changes: Any) -> dict[str, Any]:
+    """Работающий сотрудник из V_ALERT_EMPLOYEE."""
+    row: dict[str, Any] = {
+        "EMPLOYEE_ID": number, "TABN": number + 1000, "FULL_NAME": "Тест", "EMAIL": None, "PHONE": 375290000000,
+        "POSITION_CODE": 0,
+    }  # fmt: skip
+    return {**row, **changes}
+
+
+EMPLOYEES: dict[int, Row] = {number: employee_row(number) for number in (10, 20)}
 
 
 def trip_row(**changes: Any) -> dict[str, Any]:
@@ -31,11 +40,21 @@ def trip_row(**changes: Any) -> dict[str, Any]:
     return {**row, **changes}
 
 
+def order_row(number: int = 501, **changes: Any) -> dict[str, Any]:
+    """Заказ из V_ALERT_ORDER, который ждёт рейса."""
+    names = ("REEFER_MODE", "PLANNED_LOADING", "PLANNED_UNLOADING", "ORDER_CREATED", "IS_CANCELLED", "MANAGER_ID")
+    prefixes = ("SETPOINT_", "TEMP_", "LOADING_", "UNLOADING_")
+    fields = {key: value for key, value in trip_row().items() if key in names or key.startswith(prefixes)}
+    return {**fields, "ORDER_ID": number, "STARTED": 0, **changes}
+
+
 class FakeTms:
     """TmsSource над списком строк."""
 
     def __init__(self, *rows: Row) -> None:
         self.rows: list[Row] = list(rows)
+        self.staff: list[Row] = list(EMPLOYEES.values())
+        self.orders: list[Row] = []
 
     async def recent_changes(self, window_sec: float) -> Sequence[AuditRecord]:
         return []
@@ -50,6 +69,18 @@ class FakeTms:
 
     async def employees(self, employee_ids: Iterable[int]) -> Mapping[int, Row]:
         return {number: EMPLOYEES[number] for number in employee_ids if number in EMPLOYEES}
+
+    async def all_employees(self) -> RowsRead:
+        return RowsRead(self.staff, NOW)
+
+    async def waiting_orders(self, max_age_days: int) -> RowsRead:
+        oldest = START - timedelta(days=max_age_days)
+        waiting = [row for row in self.orders if not row["STARTED"] and not row["IS_CANCELLED"]]
+        return RowsRead([row for row in waiting if row["ORDER_CREATED"] >= oldest], NOW)
+
+    async def orders_by_ids(self, order_ids: Iterable[str]) -> RowsRead:
+        wanted = set(order_ids)
+        return RowsRead([row for row in self.orders if str(row["ORDER_ID"]) in wanted], NOW)
 
 
 class FakePublisher:
@@ -85,3 +116,19 @@ class FakePublished:
 
     async def save(self, trip: PublishedTrip) -> None:
         self.trips[trip.trip_id] = trip
+
+
+class FakeRecords:
+    """PublishedRecords в памяти."""
+
+    def __init__(self) -> None:
+        self.records: dict[str, PublishedRecord] = {}
+
+    async def get(self, record_ids: Iterable[str]) -> Mapping[str, PublishedRecord]:
+        return {key: self.records[key] for key in record_ids if key in self.records}
+
+    async def tracked_ids(self) -> frozenset[str]:
+        return frozenset(key for key, record in self.records.items() if record.tracked)
+
+    async def save(self, record: PublishedRecord) -> None:
+        self.records[record.record_id] = record

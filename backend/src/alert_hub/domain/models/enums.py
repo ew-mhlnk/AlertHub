@@ -1,6 +1,7 @@
 """Общие перечисления предметной области: критичность, режим установки, роли, каналы (ТЗ 4.1, 4.1.1, 5.9, FR-50)."""
 
 from enum import StrEnum
+from typing import ClassVar
 
 
 class Severity(StrEnum):
@@ -39,15 +40,34 @@ class GeofenceKind(StrEnum):
     UNLOADING = "unloading"
 
 
-class RecipientRole(StrEnum):
-    """Роли получателей из матрицы FR-30 (ТЗ 10.1; AGENTS 4, п. 11)."""
+class RecipientRole(str):
+    """Код роли получателя из справочника recipient_roles (FR-30; ТЗ 10.1; AGENTS 4, п. 11; D-16).
 
-    DRIVER = "driver"
-    MANAGER = "manager"
-    DISPATCHER = "dispatcher"
-    SECURITY = "security"
-    TECH = "tech"
-    ADMIN = "admin"
+    Не перечисление: новую роль администратор добавляет в справочнике без правки кода. Ниже — роли, которые
+    есть сразу; код опирается только на driver, manager и admin.
+    """
+
+    __slots__ = ()
+
+    DRIVER: ClassVar["RecipientRole"]
+    MANAGER: ClassVar["RecipientRole"]
+    DISPATCHER: ClassVar["RecipientRole"]
+    SECURITY: ClassVar["RecipientRole"]
+    TECH: ClassVar["RecipientRole"]
+    ADMIN: ClassVar["RecipientRole"]
+
+    @property
+    def value(self) -> str:
+        """Код роли строкой — как у остальных перечислений предметной области."""
+        return str(self)
+
+
+RecipientRole.DRIVER = RecipientRole("driver")
+RecipientRole.MANAGER = RecipientRole("manager")
+RecipientRole.DISPATCHER = RecipientRole("dispatcher")
+RecipientRole.SECURITY = RecipientRole("security")
+RecipientRole.TECH = RecipientRole("tech")
+RecipientRole.ADMIN = RecipientRole("admin")
 
 
 class IdentitySystem(StrEnum):
@@ -67,4 +87,6 @@ class Channel(StrEnum):
     VIBER = "viber"
     TELEGRAM = "telegram"
     TRUCKOFFICE = "truckoffice"
+    CABINET = "cabinet"
+    """Личный кабинет: алерт показывает сама страница, отправлять ничего не нужно (D-17)."""
     WEBHOOK = "webhook"

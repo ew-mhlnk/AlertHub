@@ -1,7 +1,7 @@
 // Уровни эскалации карточки: те, до кого алерт уже дошёл, и следующие из матрицы. Только раскладка для показа.
 import type { AlertDetails, Assignment, RecipientRole } from "../../api/alerts";
 import type { StepTone } from "../../components/EscalationSteps";
-import { formatClock, ROLE_SHORT_LABELS } from "../../components/alertLabels";
+import { formatClock, roleShortLabel } from "../../components/alertLabels";
 
 export interface ReachedLevel {
   level: number;
@@ -82,6 +82,6 @@ function groupByLevel<Item extends { level: number }>(items: Item[]): [number, I
 }
 
 function rolesTitle(roles: (RecipientRole | null)[], level: number): string {
-  const names = [...new Set(roles.flatMap((role) => (role === null ? [] : [ROLE_SHORT_LABELS[role]])))];
+  const names = [...new Set(roles.flatMap((role) => (role === null ? [] : [roleShortLabel(role)])))];
   return names.length > 0 ? names.join(", ") : `Уровень ${level}`;
 }

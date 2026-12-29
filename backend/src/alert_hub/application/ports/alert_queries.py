@@ -1,4 +1,4 @@
-"""Порт чтения алертов для API: списки с фильтрами, карточка, журнал, «мои алерты» (ТЗ 7.1).
+"""Порт чтения алертов для API: списки с фильтрами, карточка, журнал, доказательства (ТЗ 7.1).
 
 Чтение отдельно от репозиториев записи: здесь нет блокировок и транзакций изменения, только выборки.
 """
@@ -11,10 +11,10 @@ from uuid import UUID
 
 from alert_hub.application.ports.pages import Page, PageRequest
 from alert_hub.domain.alerts.response_deadline import ResponseDeadline
-from alert_hub.domain.alerts.statuses import AlertStatus, AssignmentStatus
+from alert_hub.domain.alerts.statuses import AlertStatus
 from alert_hub.domain.journal.timeline import TimelineEntry
 from alert_hub.domain.models.alert import Alert, AlertAssignment
-from alert_hub.domain.models.enums import AlertCategory, GeofenceKind, IdentitySystem, Severity
+from alert_hub.domain.models.enums import AlertCategory, GeofenceKind, Severity
 from alert_hub.domain.models.trip import GeoPoint
 from alert_hub.domain.notifications.recipient_rule import RecipientRule
 
@@ -41,6 +41,8 @@ class AlertListItem:
     alert: Alert
     category: AlertCategory
     deadline: ResponseDeadline | None
+    title: str
+    """Название типа из справочника: что случилось."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,14 +112,4 @@ class AlertQueries(Protocol):
 
     async def timeline(self, alert_id: UUID, page: PageRequest) -> Page[TimelineEntry]:
         """Страница журнала алерта (пустая, если алерта нет — существование проверяет сценарий)."""
-        ...
-
-    async def employee_alerts(
-        self, employee_id: UUID, statuses: frozenset[AssignmentStatus], page: PageRequest
-    ) -> Page[AlertListItem]:
-        """Алерты, где сотрудник — получатель; statuses — фильтр по статусу его назначения."""
-        ...
-
-    async def find_employee(self, system: IdentitySystem, external_id: str) -> UUID | None:
-        """id сотрудника по его ID во внешней системе (ТЗ 5.9)."""
         ...

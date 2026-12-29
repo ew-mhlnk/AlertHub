@@ -13,6 +13,11 @@ READ_ALL_SCOPE = "alerts:read:all"
 """Scope «видеть алерты сотрудников любой системы» (AGENTS 4, п. 21)."""
 
 
+READ_SCOPE = "alerts:read"
+READ_OWN_SCOPE = "alerts:read:own"
+"""Только «мои алерты» сотрудников своей системы: личный кабинет (D-19). alerts:read его включает."""
+
+
 class UnauthenticatedError(Exception):
     """Нет учётных данных, они неверны или клиент выключен: ответ 401."""
 
@@ -35,9 +40,13 @@ class AuthenticateApiClient:
         client = await self._directory.find_active_by_key_hash(self._tokens.hash(api_key))
         if client is None:
             raise UnauthenticatedError("Ключ API не принят")
-        if scope not in client.scopes:
+        if scope not in client.scopes and not _implied(scope, client.scopes):
             raise ScopeMissingError(f"Нужен scope {scope}")
         reads_all = READ_ALL_SCOPE in client.scopes
         return Caller(
             Actor(ActorType.API_CLIENT, str(client.id)), client.identity_system, reads_all_employees=reads_all
         )
+
+
+def _implied(scope: str, granted: frozenset[str]) -> bool:
+    return scope == READ_OWN_SCOPE and READ_SCOPE in granted

@@ -1,5 +1,5 @@
 // Русские названия статусов, важности и событий журнала для страниц алертов. Без бизнес-логики.
-import type { AlertCategory, AlertStatus, RecipientRole } from "../api/alerts";
+import type { AlertCategory, AlertStatus } from "../api/alerts";
 import type { BadgeVariant } from "./ui/badge";
 
 export const ALERT_STATUS_LABELS: Record<AlertStatus, string> = {
@@ -41,7 +41,7 @@ export const CATEGORY_LABELS: Record<AlertCategory, string> = {
 };
 
 /** Короткие названия ролей для цепочки эскалации. */
-export const ROLE_SHORT_LABELS: Record<RecipientRole, string> = {
+const ROLE_SHORT_LABELS: Record<string, string> = {
   driver: "Водитель",
   manager: "Менеджер",
   dispatcher: "Диспетчер",
@@ -49,6 +49,11 @@ export const ROLE_SHORT_LABELS: Record<RecipientRole, string> = {
   tech: "Техслужба",
   admin: "Администратор",
 };
+
+/** Роль коротко. Добавленная в справочник роль берёт название оттуда (titles), а где справочника нет — показывается кодом. */
+export function roleShortLabel(role: string, titles: Record<string, string> = {}): string {
+  return ROLE_SHORT_LABELS[role] ?? titles[role] ?? role;
+}
 
 export const ASSIGNMENT_STATUS_LABELS: Record<string, string> = {
   pending: "Ждём реакции",

@@ -166,7 +166,7 @@ async def test_mail_server_down_is_temporary() -> None:
 async def test_only_configured_channels_are_built() -> None:
     async with httpx.AsyncClient() as client:
         none = build_channels(ChannelSettings(None, None, None, None), client)
-        assert none == {}
+        assert set(none) == {Channel.CABINET}  # кабинету внешняя система не нужна (D-17)
         settings = ChannelSettings(MailSettings("h", 25, "s"), BOT, BOT, TruckOfficeSettings("u", "k"))
         built = build_channels(settings, client)
     assert set(built) == set(Channel) - {Channel.WEBHOOK}  # webhooks — отдельный модуль (этап 5)

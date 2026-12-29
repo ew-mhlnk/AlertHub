@@ -10,12 +10,13 @@ from uuid import UUID
 from sqlalchemy import Row, text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from alert_hub.application.ports.employees import EmployeeCard, Responsible
+from alert_hub.application.ports.employees import EmployeeCard, Employment, Responsible
 from alert_hub.domain.identity.employee import Employee, ExternalIdentity
 from alert_hub.domain.models.enums import Channel, IdentitySystem
 
 _COLUMNS = (
-    "e.id, e.tabn_hash, e.full_name, e.email, e.phone, e.supervisor_id, e.active, e.pseudonymized_at, e.muted_channels"
+    "e.id, e.tabn_hash, e.full_name, e.email, e.phone, e.supervisor_id, e.active, e.pseudonymized_at, "
+    "e.muted_channels, e.tms_version"
 )
 _GET = text(f"SELECT {_COLUMNS} FROM employees e WHERE e.id = :id")
 _FIND_BY_EXTERNAL = text(
@@ -32,6 +33,10 @@ _UPSERT = text(
     "phone = EXCLUDED.phone, updated_at = now() WHERE employees.pseudonymized_at IS NULL RETURNING id"
 )
 _ID_BY_TABN = text("SELECT id FROM employees WHERE tabn_hash = :tabn_hash")
+_SAVE_EMPLOYMENT = text(
+    "UPDATE employees SET position_code = :position_code, active = :active, "
+    "tms_version = :version, updated_at = now() WHERE id = :id"
+)
 _EXTERNAL_IDS = text(
     "SELECT external_id FROM external_identities WHERE employee_id = :id AND system = :system ORDER BY external_id"
 )
@@ -85,6 +90,16 @@ class SqlEmployees:
         employee_id: UUID = row.id
         return employee_id
 
+    async def save_employment(self, employee_id: UUID, employment: Employment) -> None:
+        """Должность и признак «работает» из последнего события TMS."""
+        parameters = {
+            "id": employee_id,
+            "position_code": employment.position_code,
+            "active": employment.active,
+            "version": employment.version,
+        }
+        await self._connection.execute(_SAVE_EMPLOYMENT, parameters)
+
     async def external_ids(self, employee_id: UUID, system: IdentitySystem) -> Sequence[str]:
         """ID сотрудника во внешней системе."""
         rows = await self._connection.execute(_EXTERNAL_IDS, {"id": employee_id, "system": system.value})
@@ -110,6 +125,7 @@ class SqlEmployees:
             identities=tuple(ExternalIdentity(IdentitySystem(item.system), item.external_id) for item in identities),
             pseudonymized_at=row.pseudonymized_at,
             muted_channels=frozenset(Channel(channel) for channel in row.muted_channels),
+            tms_version=row.tms_version,
         )
 
 

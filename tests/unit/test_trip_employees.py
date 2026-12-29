@@ -3,6 +3,7 @@
 from dataclasses import replace
 
 from alert_hub.application.use_cases.assign_recipients import AssignRecipients
+from alert_hub.application.use_cases.identify_tms_employee import IdentifyTmsEmployee
 from alert_hub.application.use_cases.open_alert import OpenAlert
 from alert_hub.application.use_cases.raise_technical_alert import RaiseTechnicalAlert
 from alert_hub.application.use_cases.record_alert_event import RecordAlertEvent
@@ -25,7 +26,7 @@ async def _sync(store: InMemoryIngestion, *employees: TmsEmployee) -> list[Recip
     journal = RecordAlertEvent(clock)
     technical = RaiseTechnicalAlert(OpenAlert(clock, AssignRecipients(clock), journal), journal, clock)
     async with store.unit_of_work() as unit:
-        await SyncTripEmployees(FakeTokenHasher(), technical).execute(unit, TRIP, employees)
+        await SyncTripEmployees(IdentifyTmsEmployee(FakeTokenHasher(), technical)).execute(unit, TRIP, employees)
         await unit.commit()
     return [item.role for item in store.notifications.responsibles[TRIP.id]]
 

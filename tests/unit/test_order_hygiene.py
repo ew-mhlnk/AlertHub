@@ -45,7 +45,7 @@ async def test_missing_date_asks_manager_and_names_the_order() -> None:
     store = InMemoryIngestion()
     await process_trip_event(store).execute(_event(-60, _no_dates))
     [alert] = store.rules.alerts
-    assert alert.dedup_key == "TECH-TRIP-DATES:trip:T-100"
+    assert alert.dedup_key == "TECH-TRIP-DATES:order:660001"
     assert alert.criteria_snapshot.tms_order_id == "660001"
     await process_trip_event(store).execute(_event(-50, _no_change))
     assert store.rules.alerts[0].status is AlertStatus.AUTO_RESOLVED
@@ -93,7 +93,7 @@ async def test_unselected_point_is_asked_until_trip_is_closed() -> None:
 
     store = InMemoryIngestion()
     await process_trip_event(store).execute(_event(-60, unselected))
-    assert store.rules.alerts[0].dedup_key == "TECH-TRIP-POINT:point:880001:loading"
+    assert store.rules.alerts[0].dedup_key == "TECH-TRIP-POINT:point:660001:loading"
     await process_trip_event(store).execute(_event(-50, closed))
     assert store.rules.alerts[0].status is AlertStatus.AUTO_RESOLVED
 

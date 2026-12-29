@@ -2,11 +2,10 @@
 
 from dataclasses import dataclass
 
-from alert_hub.api.alert_reads import AlertReads, build_alert_reads
+from alert_hub.api.alert_reads import AlertReads, AllAlertQueries, build_alert_reads
 from alert_hub.api.console_services import ConsolePorts, ConsoleServices, build_console_services
 from alert_hub.api.metrics_service import MetricsService
 from alert_hub.application.ports.admin import AdminUnitOfWorkFactory, DeadLetterReplayer
-from alert_hub.application.ports.alert_queries import AlertQueries
 from alert_hub.application.ports.api_clients import ApiClientDirectory
 from alert_hub.application.ports.clock import Clock
 from alert_hub.application.ports.console_admin import ConsoleAccess
@@ -72,7 +71,7 @@ class ApiPorts:
     tokens: TokenHasher
     clock: Clock
     maintenance_unit_of_work: MaintenanceUnitOfWorkFactory
-    alert_queries: AlertQueries
+    alert_queries: AllAlertQueries
     events_unit_of_work: ExternalEventUnitOfWorkFactory
     check_trip: CheckTripDocuments | None = None
     """Проверка документов (этап 6). None — роутер /checks/trip не подключается (тесты других этапов)."""

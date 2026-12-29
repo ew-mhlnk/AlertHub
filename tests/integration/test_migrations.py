@@ -13,6 +13,8 @@ SPEC_AND_D5_TABLES = {
     "trip_legs", "trip_unit_periods", "unit_sequences", "alert_evidence", "directory_revisions", "directory_heads",
     "audit_log", "scheduled_jobs", "idempotency_keys", "role_assignments", "retention_policies", "dlq_messages",
     "notification_templates", "liveness_thresholds", "parameters",
+    # D-16, D-18
+    "recipient_roles", "tms_orders",
 }  # fmt: skip
 
 
@@ -101,3 +103,13 @@ async def test_order_hygiene_seed(owner: asyncpg.Connection) -> None:
     assert [tuple(row) for row in rows] == [("TECH-TRIP-DATES", "manager"), ("TECH-TRIP-POINT", "manager")]
     bodies = await owner.fetch("SELECT body FROM notification_templates WHERE alert_type_code = 'TECH-TRIP-TEMP'")
     assert len(bodies) == 2 and all("{tms_order_id}" in row["body"] for row in bodies)
+
+
+async def test_roles_and_urgent_types_seed(owner: asyncpg.Connection) -> None:
+    # 0029: прежние роли стали справочником; 0030: срочным типам одного кабинета мало (D-16, D-17).
+    roles = await owner.fetch("SELECT code, position_codes FROM recipient_roles ORDER BY code")
+    assert [row["code"] for row in roles] == ["admin", "dispatcher", "driver", "manager", "security", "tech"]
+    urgent = await owner.fetch("SELECT code FROM alert_types WHERE urgent ORDER BY code")
+    assert [row["code"] for row in urgent] == ["FR-1", "FR-1c", "FR-2", "FR-3", "FR-4"]
+    keys = await owner.fetch("SELECT dedup_template FROM alert_types WHERE code = 'TECH-TRIP-TEMP'")
+    assert keys[0]["dedup_template"] == "TECH-TRIP-TEMP:order:{order_id}"

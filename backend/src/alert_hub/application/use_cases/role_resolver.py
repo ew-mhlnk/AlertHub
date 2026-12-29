@@ -1,8 +1,9 @@
 """RoleResolver: роль из матрицы → конкретные сотрудники на момент назначения (FR-30, FR-40; AGENTS 4, п. 11).
 
-driver и manager — ответственные рейса из TMS; dispatcher, security, tech, admin — справочник role_assignments
-с графиком дежурств. Если по роли никого не нашли, при эскалации берётся руководитель того, кто не ответил
-(Employee.supervisor_id) — только как запасной вариант.
+driver и manager — ответственные рейса или заказа из TMS; остальные роли — справочник role_assignments с графиком
+дежурств и сотрудники, чья должность указана у роли (D-16).
+Если по роли никого не нашли, при эскалации берётся руководитель того, кто не ответил (Employee.supervisor_id) —
+только как запасной вариант.
 """
 
 from collections.abc import Sequence
@@ -47,10 +48,19 @@ class RoleResolver:
     async def _by_role(self, directory: RecipientDirectory, query: RoleQuery) -> Sequence[UUID]:
         if query.role in TRIP_ROLES:
             if query.alert.trip_id is None:
-                return ()
+                return await _order_manager(directory, query)
             return await directory.trip_members(query.alert.trip_id, query.role)
         members = await directory.role_members(query.role, query.at)
         return _on_duty(members, query)
+
+
+async def _order_manager(directory: RecipientDirectory, query: RoleQuery) -> Sequence[UUID]:
+    # Заказ ещё не в рейсе: водителя у него нет, а менеджер известен из самого заказа (D-18).
+    order_id = query.alert.criteria_snapshot.tms_order_id
+    if order_id is None or query.role != RecipientRole.MANAGER:
+        return ()
+    manager = await directory.order_manager(order_id)
+    return () if manager is None else (manager,)
 
 
 def _on_duty(members: Sequence[RoleMember], query: RoleQuery) -> tuple[UUID, ...]:

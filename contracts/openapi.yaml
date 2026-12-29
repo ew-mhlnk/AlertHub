@@ -458,8 +458,8 @@ paths:
       summary: «Мои алерты» для встраивания в приложения
       description: |
         `employee_id` — ID сотрудника во внешней системе `system`. Клиент видит только сотрудников своей `identity_system`,
-        если у него нет scope `alerts:read:all` (AGENTS 4, п. 21).
-      x-scope: alerts:read
+        если у него нет scope `alerts:read:all` (AGENTS 4, п. 21). Scope `alerts:read` включает `alerts:read:own`.
+      x-scope: alerts:read:own
       x-console-roles: [viewer, operator, admin, auditor]
       parameters:
         - name: employee_id
@@ -484,10 +484,100 @@ paths:
           description: Страница алертов сотрудника
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/AlertPage" }
+              schema: { $ref: "#/components/schemas/EmployeeAlertPage" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /api/v1/employees/{employee_id}/alerts/summary:
+    get:
+      tags: [employees]
+      operationId: getEmployeeAlertSummary
+      summary: Счётчик «Мои тревоги»
+      description: Для личного кабинета (AGENTS 10, D-19). `employee_id` — ID сотрудника в системе `system`.
+      x-scope: alerts:read:own
+      x-console-roles: [viewer, operator, admin, auditor]
+      parameters:
+        - name: employee_id
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+        - name: system
+          in: query
+          required: true
+          schema: { $ref: "#/components/schemas/IdentitySystem" }
+      responses:
+        "200":
+          description: Счётчик
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EmployeeAlertSummary" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /api/v1/employees/{employee_id}/alerts/{alert_id}:
+    get:
+      tags: [employees]
+      operationId: getEmployeeAlert
+      summary: Карточка своего алерта; чужой — 404
+      description: Для личного кабинета (AGENTS 10, D-19). `employee_id` — ID сотрудника в системе `system`.
+      x-scope: alerts:read:own
+      x-console-roles: [viewer, operator, admin, auditor]
+      parameters:
+        - name: employee_id
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+        - name: system
+          in: query
+          required: true
+          schema: { $ref: "#/components/schemas/IdentitySystem" }
+        - $ref: "#/components/parameters/AlertId"
+      responses:
+        "200":
+          description: Карточка
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EmployeeAlertDetails" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /api/v1/employees/{employee_id}/alerts/{alert_id}/opened:
+    post:
+      tags: [employees]
+      operationId: markEmployeeAlertOpened
+      summary: Сотрудник открыл алерт в кабинете
+      description: Для личного кабинета (AGENTS 10, D-19). `employee_id` — ID сотрудника в системе `system`.
+      x-scope: reactions:write
+      x-console-roles: [operator]
+      parameters:
+        - name: employee_id
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+        - name: system
+          in: query
+          required: true
+          schema: { $ref: "#/components/schemas/IdentitySystem" }
+        - $ref: "#/components/parameters/AlertId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: Отмечено; повтор ничего не меняет
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Accepted" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
 
   /api/v1/units/{unit_id}/maintenance:
@@ -1382,7 +1472,9 @@ components:
         sla_sec: { type: integer, minimum: 0, description: Сколько всего давалось на ответ }
     RecipientRole:
       type: string
-      enum: [driver, manager, dispatcher, security, tech, admin]
+      description: Код роли из справочника recipient_roles (AGENTS 10, D-16)
+      pattern: "^[a-z][a-z0-9_]{0,31}$"
+      examples: [driver, manager, dispatcher, security, tech, admin]
     AlertStatus:
       type: string
       description: Вычисляется из реакций и политики закрытия, напрямую не выставляется (4.6)
@@ -1402,7 +1494,7 @@ components:
       enum: [tms, truckoffice, telegram, viber, email]
     Channel:
       type: string
-      enum: [mail, viber, telegram, truckoffice, webhook]
+      enum: [mail, viber, telegram, truckoffice, cabinet, webhook]
     EmployeeRef:
       type: object
       description: Ссылка на сотрудника по его ID во внешней системе (7.3)
@@ -1417,6 +1509,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         type_code: { type: string, examples: [FR-1] }
+        title: { type: [string, "null"], description: Что случилось — название типа. В ответе ручного закрытия не заполняется }
         category:
           description: Группа типа. В ответе ручного закрытия не заполняется
           oneOf:
@@ -1430,6 +1523,7 @@ components:
             - type: "null"
         late: { type: boolean, description: Данные опоздали и нарушение уже в прошлом (FR-13) }
         tms_trip_id: { type: [string, "null"], description: Номер рейса в TMS (TGREIS.KREIS) }
+        tms_order_id: { type: [string, "null"], description: Номер заказа в TMS (TZACAZ.KZAC) }
         unit_id: { type: [string, "null"], description: "null для системных алертов (FR-7, TECH-*)" }
         compartment: { type: [integer, "null"], minimum: 1, maximum: 3 }
         sensor: { type: [string, "null"] }
@@ -1443,6 +1537,52 @@ components:
           oneOf:
             - $ref: "#/components/schemas/ResponseDeadline"
             - type: "null"
+    MyAssignment:
+      type: object
+      description: Моя часть алерта — статус, срок и кнопки. Кнопки решает Alert Hub
+      required: [status, sla_deadline, sla_sec, overdue, reactions, opened_at]
+      properties:
+        status: { $ref: "#/components/schemas/AssignmentStatus" }
+        sla_deadline: { $ref: "#/components/schemas/UtcDateTime" }
+        sla_sec: { type: integer, minimum: 0 }
+        overdue: { type: boolean, description: Срок ответа прошёл, а ответа нет }
+        reactions:
+          type: array
+          description: Доступные сейчас реакции; у закрытого алерта пусто
+          items: { $ref: "#/components/schemas/ReactionKind" }
+        opened_at:
+          oneOf:
+            - $ref: "#/components/schemas/UtcDateTime"
+            - type: "null"
+    EmployeeAlert:
+      allOf:
+        - $ref: "#/components/schemas/AlertSummary"
+        - type: object
+          required: [mine]
+          properties:
+            mine: { $ref: "#/components/schemas/MyAssignment" }
+    EmployeeAlertPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/EmployeeAlert" }
+        next_cursor: { type: [string, "null"] }
+    EmployeeAlertDetails:
+      allOf:
+        - $ref: "#/components/schemas/EmployeeAlert"
+        - type: object
+          required: [criteria_snapshot]
+          properties:
+            criteria_snapshot: { type: object, description: Критерии рейса на момент срабатывания }
+    EmployeeAlertSummary:
+      type: object
+      required: [open, waiting, overdue]
+      properties:
+        open: { type: integer, minimum: 0, description: Открытые алерты сотрудника }
+        waiting: { type: integer, minimum: 0, description: "Из них ждут его ответа, включая просроченные" }
+        overdue: { type: integer, minimum: 0, description: Из них срок ответа прошёл }
     Assignment:
       type: object
       required: [id, employee_id, level, required, status, sla_deadline]
@@ -1724,6 +1864,7 @@ components:
       description: Справочники, которые меняются без деплоя (FR-11, 6.2)
       enum:
         - alert_types
+        - recipient_roles
         - recipient_rules
         - notification_templates
         - liveness_thresholds
@@ -1774,6 +1915,7 @@ components:
         late_policy: { type: string, enum: [escalate_normally, notify_without_escalation, auto_resolve_with_report] }
         dedup_template: { type: string, examples: ["{type_code}:trip:{trip_id}:c{compartment}"] }
         evidence_before_sec: { type: integer, minimum: 0 }
+        urgent: { type: boolean, description: "Срочный тип: одного личного кабинета мало (AGENTS 10, D-17)" }
     RecipientRuleEntry:
       type: object
       description: Запись матрицы «тип × роль × уровень» (FR-30, FR-41)
@@ -1781,7 +1923,7 @@ components:
       properties:
         alert_type_code: { type: string }
         level: { type: integer, minimum: 0 }
-        role: { type: string, enum: [driver, manager, dispatcher, security, tech, admin] }
+        role: { $ref: "#/components/schemas/RecipientRole" }
         sla_sec: { type: integer, minimum: 0 }
         reaction_required: { type: boolean }
         channels:
@@ -1799,6 +1941,7 @@ components:
         - events:write
         - checks:write
         - alerts:read
+        - alerts:read:own
         - alerts:read:all
         - alerts:close
         - reactions:write

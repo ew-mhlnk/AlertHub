@@ -41,7 +41,7 @@ async def test_driver_silent_for_sla_escalates_to_manager() -> None:
     [driver] = scene.by_level(alert.id, 0)
     [manager] = scene.by_level(alert.id, 1)
     assert driver.status is AssignmentStatus.TIMED_OUT and driver.escalated_at == NOW
-    assert manager.status is AssignmentStatus.PENDING and manager.role is RecipientRole.SECURITY
+    assert manager.status is AssignmentStatus.PENDING and manager.role == RecipientRole.SECURITY
     assert scene.alert(alert.id).status is AlertStatus.ESCALATED
     assert scene.events(alert.id)[-2:] == ["sla_expired", "escalated"]
     assert [job["assignment_id"] for job in scene.pending_timers()] == [str(manager.id)]

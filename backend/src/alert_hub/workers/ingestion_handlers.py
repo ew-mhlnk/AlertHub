@@ -72,6 +72,8 @@ def build_process_trip_event(parts: IngestionParts, services: RulesServices) -> 
             apply_snapshot=services.apply_snapshot,
             cancel_order=services.cancel_order,
             cancel_trip=services.cancel_trip,
+            apply_order=services.apply_order,
+            apply_employee=services.apply_employee,
             reject=services.reject,
         )
     )

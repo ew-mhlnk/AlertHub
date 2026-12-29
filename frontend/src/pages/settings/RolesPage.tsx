@@ -1,0 +1,112 @@
+// «Роли»: кому адресуются алерты и какие должности TMS входят в роль (справочник recipient_roles, D-16).
+import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { useState } from "react";
+
+import type { AdminApi } from "../../api/admin";
+import { ApiErrorView } from "../../components/ApiErrorView";
+import { Loading } from "../../components/ListState";
+import { PageHeader } from "../../components/PageHeader";
+import { Button } from "../../components/ui/button";
+import { Card } from "../../components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
+import { REQUIRED_ROLES, TRIP_ROLES, type RecipientRoleRecord } from "./model";
+import { roleCode } from "./roleCode";
+import { RoleDialog } from "./RoleDialog";
+import { SaveBar } from "./SaveBar";
+import { useDirectoryDraft } from "./useDirectoryDraft";
+
+export function RolesPage({ api, canEdit }: { api: AdminApi; canEdit: boolean }) {
+  const roles = useDirectoryDraft<RecipientRoleRecord>(api, "recipient_roles");
+  const [editing, setEditing] = useState<RecipientRoleRecord | null>(null);
+  const apply = (role: RecipientRoleRecord) => {
+    roles.setItems((items) =>
+      role.code === ""
+        ? [...items, { ...role, code: roleCode(role.title, items) }]
+        : items.map((item) => (item.code === role.code ? role : item)),
+    );
+    setEditing(null);
+  };
+  return (
+    <>
+      <PageHeader
+        title="Роли"
+        description="Кому адресуются алерты. Сотрудник попадает в роль по должности в TMS. Если человека назначили в разделе «Дежурные», действует его график."
+        actions={
+          canEdit && (
+            <Button onClick={() => setEditing({ code: "", title: "", position_codes: [] })}>
+              <PlusIcon /> Добавить роль
+            </Button>
+          )
+        }
+      />
+      <ApiErrorView error={roles.loadError} />
+      {roles.items === null && roles.loadError === null && <Loading />}
+      {roles.items !== null && (
+        <Card className="overflow-hidden">
+          <RolesTable
+            items={roles.items}
+            canEdit={canEdit}
+            onEdit={setEditing}
+            onRemove={(code) => roles.setItems((items) => items.filter((item) => item.code !== code))}
+          />
+        </Card>
+      )}
+      {editing !== null && <RoleDialog role={editing} onClose={() => setEditing(null)} onApply={apply} />}
+      <SaveBar dirty={roles.dirty} canEdit={canEdit} onSave={roles.save} onReset={roles.reset} />
+    </>
+  );
+}
+
+interface TableProps {
+  items: RecipientRoleRecord[];
+  canEdit: boolean;
+  onEdit: (role: RecipientRoleRecord) => void;
+  onRemove: (code: string) => void;
+}
+
+function RolesTable({ items, canEdit, onEdit, onRemove }: TableProps) {
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Роль</TableHead>
+          <TableHead className="w-full">Должности в TMS</TableHead>
+          <TableHead />
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {items.map((role) => (
+          <TableRow key={role.code} data-testid="role-row">
+            <TableCell className="max-w-80 truncate font-medium" title={role.title}>
+              {role.title}
+            </TableCell>
+            <TableCell className="max-w-0 truncate text-muted-foreground" title={positionsText(role)}>
+              {positionsText(role)}
+            </TableCell>
+            <TableCell className="text-right whitespace-nowrap">
+              {canEdit && (
+                <>
+                  <Button variant="ghost" size="icon-sm" aria-label={`Изменить: ${role.title}`} onClick={() => onEdit(role)}>
+                    <PencilIcon />
+                  </Button>
+                  {!REQUIRED_ROLES.includes(role.code) && (
+                    <Button variant="ghost" size="icon-sm" aria-label={`Удалить: ${role.title}`} onClick={() => onRemove(role.code)}>
+                      <Trash2Icon />
+                    </Button>
+                  )}
+                </>
+              )}
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+
+function positionsText(role: RecipientRoleRecord): string {
+  if (TRIP_ROLES.includes(role.code)) {
+    return "Из рейса или заказа";
+  }
+  return role.position_codes?.length ? role.position_codes.join(", ") : "Только назначенные дежурные";
+}

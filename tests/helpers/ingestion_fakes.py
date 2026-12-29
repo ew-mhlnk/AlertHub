@@ -13,6 +13,7 @@ from alert_hub.application.ports.telemetry import DeadLetter
 from alert_hub.domain.models.unit import LastSeen, Unit, UnitSequence
 from helpers.notification_fakes import InMemoryNotifications
 from helpers.notification_repositories import NotificationRepositories
+from helpers.order_fakes import FakeTmsOrders
 from helpers.rules_fakes import (
     FakeAlerts,
     FakeAlertTypes,
@@ -119,6 +120,10 @@ class FakeUnitOfWork(NotificationRepositories):
     @property
     def last_seen(self) -> Self:
         return self
+
+    @property
+    def tms_orders(self) -> FakeTmsOrders:
+        return FakeTmsOrders(self.store.notifications, self.store.rules)
 
     @property
     def tms_messages(self) -> "FakeTmsMessages":

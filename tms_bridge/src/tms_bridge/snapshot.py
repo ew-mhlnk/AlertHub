@@ -39,11 +39,20 @@ def _trailer(header: Row) -> Snapshot | None:
 
 
 def _leg(row: Row, sequence: int, zone: tzinfo) -> Snapshot:
-    mode = _integer(row["REEFER_MODE"])
     return {
         "tms_leg_id": _identifier(row["LEG_ID"]),
         "tms_order_id": _identifier(row["ORDER_ID"]),
         "sequence": sequence,
+        **_order_fields(row, zone),
+        "unloaded_at": local_to_contract(row["UNLOADED"], zone),
+        "cancelled": is_cancelled(row),
+    }
+
+
+def _order_fields(row: Row, zone: tzinfo) -> Snapshot:
+    # Поля самого заказа: в V_ALERT_TRIP и V_ALERT_ORDER колонки называются одинаково.
+    mode = _integer(row["REEFER_MODE"])
+    return {
         "is_reefer": mode != MODE_NONE,
         "reefer_mode_code": mode,
         "compartments": _compartments(row),
@@ -51,10 +60,22 @@ def _leg(row: Row, sequence: int, zone: tzinfo) -> Snapshot:
         "unloading_point": _point(row, "UNLOADING"),
         "planned_loading_at": local_to_contract(row["PLANNED_LOADING"], zone),
         "planned_unloading_at": local_to_contract(row["PLANNED_UNLOADING"], zone),
-        "unloaded_at": local_to_contract(row["UNLOADED"], zone),
-        "cancelled": is_cancelled(row),
         "order_created_at": local_to_contract(row["ORDER_CREATED"], zone),
     }
+
+
+def order_snapshot(row: Row, manager: Row | None, zone: tzinfo) -> Snapshot:
+    """Заказ, который ждёт рейса (order.updated). manager = None — логин автора не привязан к сотруднику (D-18)."""
+    return {
+        "state": "waiting",
+        "order": _order_fields(row, zone),
+        "manager": None if manager is None else _employee("manager", manager),
+    }
+
+
+def employee_snapshot(row: Row) -> Snapshot:
+    """Работающий сотрудник (employee.updated, D-15)."""
+    return {"active": True, **_person(row), "position_code": _identifier(row["POSITION_CODE"])}
 
 
 def is_cancelled(row: Row) -> bool:
@@ -105,6 +126,12 @@ def _employee(role: str, row: Row) -> Snapshot:
     return {
         "role": role,
         "tms_employee_id": _identifier(row["EMPLOYEE_ID"]),
+        **_person(row),
+    }
+
+
+def _person(row: Row) -> Snapshot:
+    return {
         "tabn": _identifier(row["TABN"]),
         "full_name": row["FULL_NAME"],
         "email": row["EMAIL"],

@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Protocol
 
 from tms_bridge.events import BridgeEvent, PublishedTrip
+from tms_bridge.records import PublishedRecord
 from tms_bridge.tms_rows import Row, TmsTrip
 
 
@@ -26,6 +27,14 @@ class TripsRead:
     read_at: datetime
 
 
+@dataclass(frozen=True, slots=True)
+class RowsRead:
+    """Строки сотрудников или заказов и время чтения по часам Oracle: оно же версия события."""
+
+    rows: Sequence[Row]
+    read_at: datetime
+
+
 class TmsSource(Protocol):
     """Чтение TMS. Писать в Oracle TmsBridge не умеет."""
 
@@ -43,6 +52,18 @@ class TmsSource(Protocol):
 
     async def employees(self, employee_ids: Iterable[int]) -> Mapping[int, Row]:
         """Работающие сотрудники по TSOTR.ID."""
+        ...
+
+    async def all_employees(self) -> RowsRead:
+        """Все работающие сотрудники."""
+        ...
+
+    async def waiting_orders(self, max_age_days: int) -> RowsRead:
+        """Неотменённые заказы не старше max_age_days, которых ещё нет в выданном или закрытом рейсе."""
+        ...
+
+    async def orders_by_ids(self, order_ids: Iterable[str]) -> RowsRead:
+        """Заказы по номерам в любом состоянии. Удалённого заказа в ответе нет."""
         ...
 
 
@@ -66,5 +87,21 @@ class PublishedTrips(Protocol):
         ...
 
     async def save(self, trip: PublishedTrip) -> None:
+        """Запоминает отправленное."""
+        ...
+
+
+class PublishedRecords(Protocol):
+    """Память о последней отправке сотрудников или заказов."""
+
+    async def get(self, record_ids: Iterable[str]) -> Mapping[str, PublishedRecord]:
+        """Отправленное по этим номерам; неизвестных в ответе нет."""
+        ...
+
+    async def tracked_ids(self) -> frozenset[str]:
+        """Работающие сотрудники или ждущие заказы — по последней отправке."""
+        ...
+
+    async def save(self, record: PublishedRecord) -> None:
         """Запоминает отправленное."""
         ...

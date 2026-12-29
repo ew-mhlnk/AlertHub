@@ -36,8 +36,8 @@ from alert_hub.application.use_cases.begin_idempotent_request import (
     IdempotentReplay,
     RequestInProgressError,
 )
+from alert_hub.application.use_cases.employee_alerts import EmployeeNotFoundError
 from alert_hub.application.use_cases.enforce_rate_limit import RateLimitedError
-from alert_hub.application.use_cases.list_employee_alerts import EmployeeNotFoundError
 from alert_hub.domain.alerts.errors import (
     AlertAlreadyClosedError,
     AlertNotFoundError,

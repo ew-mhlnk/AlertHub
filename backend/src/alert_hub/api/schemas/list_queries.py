@@ -70,6 +70,12 @@ class AlertListQuery(PageQuery):
         )
 
 
+class EmployeeSystemQuery(BaseModel):
+    """В какой системе искать ID сотрудника."""
+
+    system: IdentitySystem
+
+
 class EmployeeAlertsQuery(PageQuery):
     """Параметры GET /employees/{id}/alerts: система сотрудника и фильтр статусов его назначения."""
 

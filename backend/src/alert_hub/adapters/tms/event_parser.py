@@ -1,26 +1,26 @@
-"""Проверка события TmsBridge по JSON Schema и разбор в TripEvent (ТЗ 5.6, 5.7; AGENTS 4, пп. 13, 28)."""
+"""Проверка события TmsBridge по JSON Schema и разбор в доменное событие (ТЗ 5.6, 5.7; AGENTS 4, пп. 13, 28)."""
 
 import json
-from datetime import datetime
 from typing import Any
 from uuid import UUID
 
 from jsonschema.exceptions import best_match
 
 from alert_hub.adapters.tms.contract import TmsContract
+from alert_hub.adapters.tms.event_fields import employee_from, leg_from, optional_time_from, time_from
 from alert_hub.application.ports.telemetry import InvalidTelemetryError
-from alert_hub.domain.identity.tms_employee import TmsEmployee
-from alert_hub.domain.models.enums import RecipientRole
-from alert_hub.domain.models.trip import TripCriteria
+from alert_hub.application.ports.tms import TmsEvent
+from alert_hub.domain.identity.tms_employee import EmployeeEvent
+from alert_hub.domain.models.order_event import OrderEvent, OrderState
 from alert_hub.domain.models.trip_event import (
-    LegSnapshot,
     OrderCancellation,
-    PointSnapshot,
     TripEvent,
     TripEventKind,
     TripSnapshot,
 )
 
+ORDER_UPDATED = "order.updated"
+EMPLOYEE_UPDATED = "employee.updated"
 _SNAPSHOT_KINDS = frozenset({TripEventKind.OPENED, TripEventKind.UPDATED, TripEventKind.CLOSED})
 
 
@@ -30,7 +30,7 @@ class JsonSchemaTripEventParser:
     def __init__(self, contract: TmsContract) -> None:
         self._contract = contract
 
-    def parse(self, routing_key: str, body: bytes) -> TripEvent:
+    def parse(self, routing_key: str, body: bytes) -> TmsEvent:
         """Проверяет событие и возвращает его в виде доменной модели."""
         validator = self._contract.validator_for_routing_key(routing_key)
         if validator is None:
@@ -43,18 +43,55 @@ class JsonSchemaTripEventParser:
             raise InvalidTelemetryError(f"{location}: {problem.message}", str(message_id)[:64] if message_id else None)
         if document["event"] != routing_key:
             raise InvalidTelemetryError(f"Поле event {document['event']} не совпадает с routing key {routing_key}")
-        kind = TripEventKind(routing_key)
-        snapshot = document["snapshot"]
-        return TripEvent(
-            message_id=UUID(document["message_id"]),
-            kind=kind,
-            tms_trip_id=document["tms_trip_id"],
-            snapshot_version=_time(document["snapshot_version"]),
-            occurred_at=_time(document["occurred_at"]),
-            snapshot=_trip_snapshot(snapshot) if kind in _SNAPSHOT_KINDS else None,
-            cancellation=_cancellation(snapshot) if kind is TripEventKind.ORDER_CANCELLED else None,
-            cancelled_at=_time(snapshot["cancelled_at"]) if kind is TripEventKind.CANCELLED else None,
-        )
+        if routing_key == ORDER_UPDATED:
+            return _order_event(document)
+        if routing_key == EMPLOYEE_UPDATED:
+            return _employee_event(document)
+        return _trip_event(TripEventKind(routing_key), document)
+
+
+def _trip_event(kind: TripEventKind, document: dict[str, Any]) -> TripEvent:
+    snapshot = document["snapshot"]
+    return TripEvent(
+        message_id=UUID(document["message_id"]),
+        kind=kind,
+        tms_trip_id=document["tms_trip_id"],
+        snapshot_version=time_from(document["snapshot_version"]),
+        occurred_at=time_from(document["occurred_at"]),
+        snapshot=_trip_snapshot(snapshot) if kind in _SNAPSHOT_KINDS else None,
+        cancellation=_cancellation(snapshot) if kind is TripEventKind.ORDER_CANCELLED else None,
+        cancelled_at=time_from(snapshot["cancelled_at"]) if kind is TripEventKind.CANCELLED else None,
+    )
+
+
+def _order_event(document: dict[str, Any]) -> OrderEvent:
+    order_id, snapshot = document["tms_order_id"], document["snapshot"]
+    state = OrderState(snapshot["state"])
+    order = None
+    if state is OrderState.WAITING:
+        order = leg_from({**snapshot["order"], "tms_leg_id": order_id, "tms_order_id": order_id, "sequence": 0})
+    manager = snapshot.get("manager")
+    return OrderEvent(
+        message_id=UUID(document["message_id"]),
+        tms_order_id=order_id,
+        snapshot_version=time_from(document["snapshot_version"]),
+        occurred_at=time_from(document["occurred_at"]),
+        state=state,
+        order=order,
+        manager=None if manager is None else employee_from(manager),
+    )
+
+
+def _employee_event(document: dict[str, Any]) -> EmployeeEvent:
+    snapshot = document["snapshot"]
+    return EmployeeEvent(
+        message_id=UUID(document["message_id"]),
+        snapshot_version=time_from(document["snapshot_version"]),
+        occurred_at=time_from(document["occurred_at"]),
+        employee=employee_from({**snapshot, "tms_employee_id": document["tms_employee_id"]}),
+        position_code=snapshot.get("position_code"),
+        active=snapshot["active"],
+    )
 
 
 def _decode(body: bytes) -> dict[str, Any]:
@@ -67,75 +104,19 @@ def _decode(body: bytes) -> dict[str, Any]:
     return document
 
 
-def _time(value: str) -> datetime:
-    return datetime.fromisoformat(value)
-
-
-def _optional_time(value: str | None) -> datetime | None:
-    return None if value is None else _time(value)
-
-
 def _trip_snapshot(snapshot: dict[str, Any]) -> TripSnapshot:
     trailer = snapshot["trailer"] or {}
     return TripSnapshot(
-        planned_start=_time(snapshot["planned_start"]),
-        planned_end=_optional_time(snapshot["planned_end"]),
-        closed_at=_optional_time(snapshot.get("closed_at")),
+        planned_start=time_from(snapshot["planned_start"]),
+        planned_end=optional_time_from(snapshot["planned_end"]),
+        closed_at=optional_time_from(snapshot.get("closed_at")),
         tms_trailer_id=trailer.get("tms_trailer_id"),
         trailer_plate=trailer.get("plate"),
-        legs=tuple(_leg(leg) for leg in snapshot["legs"]),
-        employees=tuple(_employee(employee) for employee in snapshot.get("employees", ())),
+        legs=tuple(leg_from(leg) for leg in snapshot["legs"]),
+        employees=tuple(employee_from(employee) for employee in snapshot.get("employees", ())),
         tms_tractor_id=snapshot.get("tractor_id"),
     )
 
 
-def _employee(employee: dict[str, Any]) -> TmsEmployee:
-    # Контакты — персональные данные: дальше они идут только в карточку сотрудника (AGENTS 4, п. 23).
-    return TmsEmployee(
-        role=RecipientRole(employee["role"]),
-        tms_employee_id=employee["tms_employee_id"],
-        tabn=employee["tabn"],
-        full_name=employee.get("full_name"),
-        email=employee.get("email"),
-        phone=employee.get("phone"),
-    )
-
-
-_MANDATORY_DATES = ("planned_loading_at", "planned_unloading_at")
-"""null — менеджер не заполнил дату; поля нет вовсе — источник его не передаёт, просить не о чем."""
-
-
-def _leg(leg: dict[str, Any]) -> LegSnapshot:
-    return LegSnapshot(
-        tms_leg_id=leg["tms_leg_id"],
-        tms_order_id=leg["tms_order_id"],
-        sequence=leg["sequence"],
-        is_reefer=leg["is_reefer"],
-        reefer_mode_code=leg["reefer_mode_code"],
-        criteria=tuple(
-            TripCriteria(item["compartment"], item["temp_min"], item["temp_max"], item["setpoint"], None)
-            for item in leg["compartments"]
-        ),
-        loading_point=_point(leg["loading_point"]),
-        unloading_point=_point(leg["unloading_point"]),
-        unloaded_at=_optional_time(leg.get("unloaded_at")),
-        cancelled=leg.get("cancelled"),
-        dates_missing=any(name in leg and leg[name] is None for name in _MANDATORY_DATES),
-        order_created_at=_optional_time(leg.get("order_created_at")),
-    )
-
-
-def _point(point: dict[str, Any] | None) -> PointSnapshot | None:
-    if point is None:
-        return None
-    return PointSnapshot(
-        point["tms_point_id"], _number(point["lat"]), _number(point["lon"]), _number(point["radius_m"])
-    )
-
-
-def _number(value: float | None) -> float | None:
-    return None if value is None else float(value)
-
-
 def _cancellation(snapshot: dict[str, Any]) -> OrderCancellation:
-    return OrderCancellation(tms_order_id=snapshot["tms_order_id"], cancelled_at=_time(snapshot["cancelled_at"]))
+    return OrderCancellation(tms_order_id=snapshot["tms_order_id"], cancelled_at=time_from(snapshot["cancelled_at"]))

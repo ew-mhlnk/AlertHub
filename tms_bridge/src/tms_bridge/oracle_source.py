@@ -9,7 +9,7 @@ from typing import Any
 
 import oracledb
 
-from tms_bridge.ports import AuditRecord, TripsRead
+from tms_bridge.ports import AuditRecord, RowsRead, TripsRead
 from tms_bridge.settings import OracleSettings
 from tms_bridge.tms_rows import Row, group_trips
 
@@ -23,7 +23,9 @@ _CHANGES = (
     "SELECT SOURCE, LOG_ID, TRIP_ID FROM PERSONA.V_ALERT_CHANGE WHERE TRIP_ID IS NOT NULL AND "
     "CHANGED_AT >= CAST(SYSTIMESTAMP AS TIMESTAMP) - NUMTODSINTERVAL(:window_sec, 'SECOND')"
 )
-_EMPLOYEES = "SELECT EMPLOYEE_ID, TABN, FULL_NAME, EMAIL, PHONE FROM PERSONA.V_ALERT_EMPLOYEE WHERE "
+_EMPLOYEES = "SELECT EMPLOYEE_ID, TABN, FULL_NAME, EMAIL, PHONE, POSITION_CODE FROM PERSONA.V_ALERT_EMPLOYEE"
+_ORDERS = "SELECT o.* FROM PERSONA.V_ALERT_ORDER o WHERE "
+_WAITING = f"{_ORDERS} o.STARTED = 0 AND o.IS_CANCELLED = 0 AND o.ORDER_CREATED >= SYSDATE - :max_age_days"
 _DOCUMENTS = (
     "SELECT SUBJECT_KIND, SUBJECT_ID, DOCUMENT_TYPE, VALID_UNTIL, WARN_DAYS FROM PERSONA.V_ALERT_DOCUMENT "
     "WHERE (SUBJECT_KIND = 'driver' AND SUBJECT_ID = :driver) OR (SUBJECT_KIND = 'tractor' AND SUBJECT_ID = :tractor) "
@@ -53,17 +55,35 @@ class OracleTms:
 
     async def employees(self, employee_ids: Iterable[int]) -> Mapping[int, Row]:
         """Работающие сотрудники. Уволенных view не отдаёт."""
-        rows = await self._select_by_ids(f"{_EMPLOYEES} EMPLOYEE_ID", list(employee_ids))
+        rows = await self._select_by_ids(f"{_EMPLOYEES} WHERE EMPLOYEE_ID", list(employee_ids))
         return {int(row["EMPLOYEE_ID"]): row for row in rows}
+
+    async def all_employees(self) -> RowsRead:
+        """Время берём до чтения: правка, сделанная во время запроса, получит версию новее."""
+        read_at = await self._now()
+        return RowsRead(await self._select(_EMPLOYEES, {}), read_at)
+
+    async def waiting_orders(self, max_age_days: int) -> RowsRead:
+        """Заказы, которые ждут рейса."""
+        read_at = await self._now()
+        return RowsRead(await self._select(_WAITING, {"max_age_days": max_age_days}), read_at)
+
+    async def orders_by_ids(self, order_ids: Iterable[str]) -> RowsRead:
+        """Заказы по номерам частями по IN_LIST_LIMIT."""
+        read_at = await self._now()
+        return RowsRead(await self._select_by_ids(f"{_ORDERS} o.ORDER_ID", [int(item) for item in order_ids]), read_at)
 
     async def documents(self, subjects: Mapping[str, int | None]) -> Sequence[Row]:
         """Документы водителя, тягача и прицепа (ключи driver, tractor, trailer). None — такого участника нет."""
         return await self._select(_DOCUMENTS, dict(subjects), self._settings.documents_timeout_ms)
 
     async def _trips(self, rows: Sequence[Row]) -> TripsRead:
-        read_at = rows[0]["READ_AT"] if rows else (await self._select(_NOW, {}))[0]["READ_AT"]
+        read_at = _utc(rows[0]["READ_AT"]) if rows else await self._now()
         utc_rows = [{**row, "READ_AT": _utc(row["READ_AT"])} for row in rows]
-        return TripsRead(tuple(group_trips(utc_rows)), _utc(read_at))
+        return TripsRead(tuple(group_trips(utc_rows)), read_at)
+
+    async def _now(self) -> datetime:
+        return _utc((await self._select(_NOW, {}))[0]["READ_AT"])
 
     async def _select_by_ids(self, prefix: str, ids: list[int]) -> list[Row]:
         rows: list[Row] = []

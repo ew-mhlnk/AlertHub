@@ -1,6 +1,6 @@
--- TmsBridge, шаг 1 из 2: view для чтения рейсов, сотрудников и документов (ТЗ 5.6-5.8, 5.10; AGENTS 10, D-10...D-14).
+-- TmsBridge, шаг 1 из 2: view для чтения рейсов, заказов, сотрудников и документов (ТЗ 5.6-5.8, 5.10; AGENTS 10, D-10...D-18).
 -- Запускать под PERSONA, сначала на ТЕСТОВОЙ базе. Oracle 19 и новее.
--- Скрипт создаёт только четыре view. Таблицы, данные и триггеры он не трогает; убрать всё: 99_rollback.sql.
+-- Скрипт создаёт только пять view, повторный запуск безопасен. В DBeaver: Alt+X. Таблицы, данные и триггеры он не трогает; убрать всё: 99_rollback.sql.
 
 -- Рейс: одна строка на задание с заказом. Рейс без заказов тоже виден (поля задания пустые).
 -- Даты отдаются как в TMS, местным временем; в UTC их переводит TmsBridge.
@@ -61,6 +61,46 @@ SELECT g.KREIS                                   AS TRIP_ID,
   LEFT JOIN PERSONA.TPOINTS up ON up.KP = i.KPRAZ
 WITH READ ONLY;
 
+-- Заказы вне открытых рейсов: поля проверяются сразу после создания, не дожидаясь рейса (D-18).
+-- STARTED = 1: заказ уже в выданном или закрытом рейсе, дальше он виден в V_ALERT_TRIP.
+CREATE OR REPLACE VIEW V_ALERT_ORDER AS
+SELECT z.KZAC                                    AS ORDER_ID,
+       z.DATECREATE                              AS ORDER_CREATED,
+       NVL(z.IS_CANCELLED, 0)                    AS IS_CANCELLED,
+       CASE WHEN EXISTS (
+         SELECT 1 FROM PERSONA.TIREIS i
+           JOIN PERSONA.TGREIS g ON g.KREIS = i.KREIS
+           JOIN PERSONA.TPUTLIST p ON p.KPUTLIST = g.KPUTLIST
+          WHERE i.KZAC = z.KZAC AND (p.STATUS IN (2, 3, 4) OR g.DATE_K IS NOT NULL)
+       ) THEN 1 ELSE 0 END                       AS STARTED,
+       z.REGIMHOU                                AS REEFER_MODE,
+       z.ZNACHENIEHOU                            AS SETPOINT_1,
+       z.MINTEMP                                 AS TEMP_MIN_1,
+       z.MAXTEMP                                 AS TEMP_MAX_1,
+       z.ZNACHENIEHOU2                           AS SETPOINT_2,
+       z.MINTEMP2                                AS TEMP_MIN_2,
+       z.MAXTEMP2                                AS TEMP_MAX_2,
+       NULLIF(z.KPZAG, 0)                        AS LOADING_POINT_ID,
+       lp.LAT                                    AS LOADING_LAT,
+       lp.LON                                    AS LOADING_LON,
+       lp.RADIUS                                 AS LOADING_RADIUS,
+       NULLIF(z.KPRAZ, 0)                        AS UNLOADING_POINT_ID,
+       up.LAT                                    AS UNLOADING_LAT,
+       up.LON                                    AS UNLOADING_LON,
+       up.RADIUS                                 AS UNLOADING_RADIUS,
+       z.DAT_LOAD_PLAN                           AS PLANNED_LOADING,
+       z.DAT_UNLOAD_PLAN                         AS PLANNED_UNLOADING,
+       COALESCE(
+         (SELECT MAX(NULLIF(r.IDSOTR, 0)) FROM ALL_USERS u JOIN PERSONA.RULES r ON r.ID = u.USER_ID
+           WHERE u.USERNAME = UPPER(TRIM(z.USERCREATOR))),
+         (SELECT MAX(NULLIF(r.IDSOTR, 0)) FROM ALL_USERS u JOIN PERSONA.RULES r ON r.ID = u.USER_ID
+           WHERE u.USERNAME = UPPER(TRIM(z.USEREDITOR)))
+       )                                         AS MANAGER_ID
+  FROM PERSONA.TZACAZ z
+  LEFT JOIN PERSONA.TPOINTS lp ON lp.KP = z.KPZAG
+  LEFT JOIN PERSONA.TPOINTS up ON up.KP = z.KPRAZ
+WITH READ ONLY;
+
 -- Какие рейсы менялись: три таблицы аудита одним списком. По CHANGED_AT у них уже есть индексы.
 CREATE OR REPLACE VIEW V_ALERT_CHANGE AS
 SELECT 'G' AS SOURCE, a.KLOG AS LOG_ID, a.CHANGED_AT, a.KREIS AS TRIP_ID
@@ -80,7 +120,8 @@ SELECT s.ID               AS EMPLOYEE_ID,
        NULLIF(s.TABN, 0)  AS TABN,
        TRIM(s.FIO)        AS FULL_NAME,
        TRIM(s.EMAIL)      AS EMAIL,
-       NULLIF(s.MOBIL, 0) AS PHONE
+       NULLIF(s.MOBIL, 0) AS PHONE,
+       s.KDOL             AS POSITION_CODE  -- 0 — тоже должность: «бухгалтер» в TDOLPROF
   FROM PERSONA.TSOTR s
  WHERE s.PRDEL IS NULL OR s.PRDEL > SYSDATE
 WITH READ ONLY;

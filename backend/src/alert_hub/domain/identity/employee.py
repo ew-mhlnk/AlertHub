@@ -34,3 +34,5 @@ class Employee:
     pseudonymized_at: datetime | None = None
     muted_channels: frozenset[Channel] = frozenset()
     """Каналы, которые администратор отключил сотруднику в консоли: по ним уведомления не идут."""
+    tms_version: datetime | None = None
+    """Когда TMS прочитала последние данные сотрудника: старое событие их не перезапишет (D-15)."""

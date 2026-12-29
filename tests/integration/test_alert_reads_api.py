@@ -165,3 +165,56 @@ async def test_resend_schedules_sending_and_writes_audit(
     assert (
         await scene.api.post(url, json={"reason": "повтор по просьбе"}, headers=await _key(owner, ["alerts:read"]))
     ).status_code == 403
+
+
+async def _driver_of(owner: asyncpg.Connection, ladder: Ladder) -> str:
+    """Привязывает водителю рейса ID в TMS: по нему страница кабинета спрашивает его алерты."""
+    external_id = f"tms-{uuid4().hex[:8]}"
+    await owner.execute(
+        "INSERT INTO external_identities (employee_id, system, external_id) "
+        "SELECT employee_id, 'tms', $2 FROM trip_responsibles WHERE trip_id = $1 AND role = 'driver'",
+        ladder.trip_id, external_id,
+    )  # fmt: skip
+    return external_id
+
+
+async def test_cabinet_shows_own_deadline_buttons_and_counts(scene: Scene, owner: asyncpg.Connection) -> None:
+    ladder, alert_id = await _ladder_alert(owner, scene.engine)
+    url = f"/api/v1/employees/{await _driver_of(owner, ladder)}/alerts"
+    system = {"system": "tms"}
+    cabinet = await _key(owner, ["alerts:read:own", "reactions:write"], "tms")
+    [item] = (await scene.api.get(url, params=system, headers=cabinet)).json()["items"]
+    assert (item["title"], item["mine"]["status"], item["mine"]["overdue"]) == ("Приёмка этапа 4", "pending", False)
+    assert item["mine"]["reactions"][0] == "acknowledged" and item["mine"]["opened_at"] is None
+    counts = await scene.api.get(f"{url}/summary", params=system, headers=cabinet)
+    assert counts.json() == {"open": 1, "waiting": 1, "overdue": 0}
+
+    await owner.execute("UPDATE alert_assignments SET sla_deadline = now() - interval '1 minute' WHERE alert_id = $1",
+                        alert_id)  # fmt: skip
+    counts = await scene.api.get(f"{url}/summary", params=system, headers=cabinet)
+    assert counts.json() == {"open": 1, "waiting": 1, "overdue": 1}
+    # Ключ кабинета видит только «мои алерты»: общий список ему закрыт (D-19).
+    assert (await scene.api.get("/api/v1/alerts", headers=cabinet)).status_code == 403
+
+
+async def test_opened_mark_keeps_first_time_and_foreign_alert_is_404(scene: Scene, owner: asyncpg.Connection) -> None:
+    ladder, alert_id = await _ladder_alert(owner, scene.engine)
+    _other, foreign_id = await _ladder_alert(owner, scene.engine)
+    url = f"/api/v1/employees/{await _driver_of(owner, ladder)}/alerts"
+    system = {"system": "tms"}
+    cabinet = await _key(owner, ["alerts:read:own", "reactions:write"], "tms")
+    seen = []
+    for _ in range(2):
+        marked = await scene.api.post(f"{url}/{alert_id}/opened", params=system, headers=cabinet)
+        assert marked.status_code == 200, marked.text
+        card = await scene.api.get(f"{url}/{alert_id}", params=system, headers=cabinet)
+        seen.append(card.json()["mine"]["opened_at"])
+    assert seen[0] is not None and seen[0] == seen[1]
+    assert card.json()["mine"]["status"] == "pending"  # открыть — не значит ответить
+    assert (await scene.api.get(f"{url}/{foreign_id}", params=system, headers=cabinet)).status_code == 404
+    assert (await scene.api.post(f"{url}/{foreign_id}/opened", params=system, headers=cabinet)).status_code == 404
+
+    closer = await _key(owner, ["alerts:close"])
+    await scene.api.post(f"/api/v1/alerts/{alert_id}/close", json={"reason": "проверка"}, headers=closer)
+    closed = await scene.api.get(f"{url}/{alert_id}", params=system, headers=cabinet)
+    assert closed.json()["mine"]["reactions"] == []  # по закрытому алерту кнопок нет

@@ -17,12 +17,14 @@ class AlertSummaryBody(BaseModel):
 
     id: UUID
     type_code: str
+    title: str
     category: str
     severity: str
     status: str
     resolution: str | None
     late: bool
     tms_trip_id: str | None
+    tms_order_id: str | None
     unit_id: str | None
     compartment: int | None
     sensor: str | None
@@ -69,12 +71,14 @@ def alert_summary(item: AlertListItem) -> AlertSummaryBody:
     return AlertSummaryBody(
         id=alert.id,
         type_code=alert.type_code,
+        title=item.title,
         category=item.category.value,
         severity=alert.severity.value,
         status=alert.status.value,
         resolution=None if alert.resolution is None else alert.resolution.value,
         late=alert.late,
         tms_trip_id=alert.criteria_snapshot.tms_trip_id,
+        tms_order_id=alert.criteria_snapshot.tms_order_id,
         unit_id=alert.unit_id,
         compartment=alert.compartment,
         sensor=alert.sensor,

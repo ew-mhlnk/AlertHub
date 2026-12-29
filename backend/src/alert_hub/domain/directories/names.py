@@ -7,6 +7,7 @@ class DirectoryName(StrEnum):
     """Имя справочника в /api/v1/directories/{name} и в directory_heads / directory_revisions."""
 
     ALERT_TYPES = "alert_types"
+    RECIPIENT_ROLES = "recipient_roles"
     RECIPIENT_RULES = "recipient_rules"
     NOTIFICATION_TEMPLATES = "notification_templates"
     LIVENESS_THRESHOLDS = "liveness_thresholds"

@@ -57,6 +57,11 @@ class Geofence:
     tms_point_id: str | None = None
 
 
+def temperature_set(mode: ReeferMode | None, criteria: tuple[TripCriteria, ...]) -> bool:
+    """В заказе выставлены режим и диапазон хотя бы одной камеры (D-9, D-14)."""
+    return mode is not None and any(item.range_set for item in criteria)
+
+
 @dataclass(frozen=True, slots=True)
 class TripLeg:
     """Задание рейса (TIREIS). Критерии и геозоны привязаны к заданию, а не к рейсу (AGENTS 4, п. 8)."""
@@ -78,7 +83,7 @@ class TripLeg:
         """В заказе в работе нет режима или диапазона (D-9, D-14). Одной уставки мало: FR-1 смотрит на диапазон."""
         if not self.is_reefer or not self.is_active:
             return False
-        return self.reefer_mode is None or not any(item.range_set for item in self.criteria)
+        return not temperature_set(self.reefer_mode, self.criteria)
 
     @property
     def is_active(self) -> bool:

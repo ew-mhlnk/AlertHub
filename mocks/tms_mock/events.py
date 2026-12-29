@@ -1,4 +1,4 @@
-"""Построение событий trip.* / order.* по контракту contracts/tms-events.schema.json."""
+"""Построение событий trip.*, order.* и employee.* по контракту contracts/tms-events.schema.json."""
 
 import uuid
 from datetime import datetime, timedelta
@@ -7,6 +7,16 @@ from shared.clock import to_contract_time
 
 SCHEMA_VERSION = "1.0"
 MESSAGE_ID_NAMESPACE = uuid.UUID("6f1c2a52-6a39-4d56-9a6c-3b1d1f6c8e10")
+ORDER_FIELDS = (
+    "is_reefer",
+    "reefer_mode_code",
+    "compartments",
+    "loading_point",
+    "unloading_point",
+    "planned_loading_at",
+    "planned_unloading_at",
+    "order_created_at",
+)
 
 
 def deterministic_message_id(tms_trip_id: str, event: str, snapshot_version: str) -> str:
@@ -60,12 +70,41 @@ def _sample_leg(planned_start: datetime) -> dict[str, object]:
 
 def trip_event(event: str, tms_trip_id: str, snapshot: dict[str, object], changed_at: datetime) -> dict[str, object]:
     """Событие рейса со снимком; snapshot_version — время чтения снимка (D-12)."""
+    return _event(event, ("tms_trip_id", tms_trip_id), snapshot, changed_at)
+
+
+def order_event(
+    tms_order_id: str, state: str, changed_at: datetime, order: dict[str, object] | None = None
+) -> dict[str, object]:
+    """order.updated: заказ вне открытого рейса (D-18). Поля заказа и менеджер нужны только ждущему (waiting)."""
+    snapshot: dict[str, object] = {"state": state}
+    if state == "waiting":
+        manager = {"role": "manager", "tms_employee_id": "2001", "tabn": "000456", "full_name": "Тестовый Менеджер"}
+        snapshot |= {"order": order or sample_order(changed_at), "manager": manager}
+    return _event("order.updated", ("tms_order_id", tms_order_id), snapshot, changed_at)
+
+
+def sample_order(planned_start: datetime) -> dict[str, object]:
+    """Поля того же заказа, что и в образце рейса."""
+    leg = _sample_leg(planned_start)
+    return {name: leg[name] for name in ORDER_FIELDS}
+
+
+def employee_event(tms_employee_id: str, snapshot: dict[str, object], changed_at: datetime) -> dict[str, object]:
+    """employee.updated: сотрудник TMS, в том числе вне рейсов (D-15)."""
+    return _event("employee.updated", ("tms_employee_id", tms_employee_id), snapshot, changed_at)
+
+
+def _event(
+    event: str, subject: tuple[str, str], snapshot: dict[str, object], changed_at: datetime
+) -> dict[str, object]:
     snapshot_version = to_contract_time(changed_at)
+    field, subject_id = subject
     return {
         "schema_version": SCHEMA_VERSION,
-        "message_id": deterministic_message_id(tms_trip_id, event, snapshot_version),
+        "message_id": deterministic_message_id(subject_id, event, snapshot_version),
         "event": event,
-        "tms_trip_id": tms_trip_id,
+        field: subject_id,
         "snapshot_version": snapshot_version,
         "occurred_at": snapshot_version,
         "snapshot": snapshot,

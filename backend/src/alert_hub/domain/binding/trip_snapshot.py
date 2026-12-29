@@ -163,6 +163,6 @@ def _rule_inputs(trip: Trip) -> tuple[tuple[object, ...], ...]:
 def _driver_id(snapshot: TripSnapshot) -> str | None:
     # Водитель для проверки документов (ТЗ 5.8): TSOTR.ID из снимка, даже если у него нет табельного номера.
     for employee in snapshot.employees:
-        if employee.role is RecipientRole.DRIVER:
+        if employee.role == RecipientRole.DRIVER:
             return employee.tms_employee_id
     return None

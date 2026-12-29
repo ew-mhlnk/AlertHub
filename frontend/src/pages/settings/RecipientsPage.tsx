@@ -15,6 +15,7 @@ import { escalationPlan, type AlertTypeRecord, type RecipientRuleRecord } from "
 import { SaveBar } from "./SaveBar";
 import { TypeList } from "./TypeList";
 import { useDirectoryDraft } from "./useDirectoryDraft";
+import { useRoleTitles } from "./useRoleTitles";
 
 interface RecipientsPageProps {
   api: AdminApi;
@@ -24,6 +25,7 @@ interface RecipientsPageProps {
 export function RecipientsPage({ api, canEdit }: RecipientsPageProps) {
   const types = useDirectoryDraft<AlertTypeRecord>(api, "alert_types");
   const rules = useDirectoryDraft<RecipientRuleRecord>(api, "recipient_rules");
+  const roles = useRoleTitles(api);
   const [selected, setSelected] = useState<string | null>(null);
   const current = selected ?? types.items?.[0]?.code ?? null;
 
@@ -48,6 +50,7 @@ export function RecipientsPage({ api, canEdit }: RecipientsPageProps) {
               type={types.items.find((type) => type.code === current)}
               code={current}
               rules={rules.items}
+              roles={roles}
               setRules={rules.setItems}
               canEdit={canEdit}
             />
@@ -63,11 +66,12 @@ interface LevelsProps {
   type: AlertTypeRecord | undefined;
   code: string;
   rules: RecipientRuleRecord[];
+  roles: Record<string, string>;
   setRules: (update: (items: RecipientRuleRecord[]) => RecipientRuleRecord[]) => void;
   canEdit: boolean;
 }
 
-function Levels({ type, code, rules, setRules, canEdit }: LevelsProps) {
+function Levels({ type, code, rules, roles, setRules, canEdit }: LevelsProps) {
   const levels = rules.filter((rule) => rule.alert_type_code === code).sort((a, b) => a.level - b.level);
   const replace = (level: number, next: RecipientRuleRecord | null) =>
     setRules((items) => {
@@ -89,19 +93,7 @@ function Levels({ type, code, rules, setRules, canEdit }: LevelsProps) {
     ]);
   return (
     <section aria-label="Уровни" className="flex flex-col gap-4">
-      <Card>
-        <CardHeader>
-          <CardTitle>{type?.title ?? code}</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          {levels.length > 0 && <EscalationSteps steps={escalationPlan(levels, type?.notify_all_levels ?? false)} />}
-          <p className="text-muted-foreground">
-            {type?.notify_all_levels
-              ? "Для этого типа все уровни получают уведомление сразу, не дожидаясь ответа."
-              : "Уровень 0 получает уведомление сразу. Если никто не ответил за отведённое время, алерт уходит следующему уровню."}
-          </p>
-        </CardContent>
-      </Card>
+      <LevelsSummary type={type} code={code} rules={levels} roles={roles} />
       {levels.length === 0 && (
         <EmptyState icon={UsersIcon} title="Никто не получает этот алерт">
           Добавьте хотя бы один уровень, иначе алерт будет только в консоли.
@@ -111,6 +103,7 @@ function Levels({ type, code, rules, setRules, canEdit }: LevelsProps) {
         <LevelCard
           key={rule.level}
           rule={rule}
+          roles={roles}
           index={index}
           readOnly={!canEdit}
           onChange={(next) => replace(rule.level, next)}
@@ -123,6 +116,30 @@ function Levels({ type, code, rules, setRules, canEdit }: LevelsProps) {
         </Button>
       )}
     </section>
+  );
+}
+
+/** Название типа, цепочка уровней и пояснение, как она работает. */
+function LevelsSummary({ type, code, rules, roles }: Pick<LevelsProps, "type" | "code" | "rules" | "roles">) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{type?.title ?? code}</CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        {rules.length > 0 && <EscalationSteps steps={escalationPlan(rules, type?.notify_all_levels ?? false, roles)} />}
+        <p className="text-muted-foreground">
+          {type?.notify_all_levels
+            ? "Для этого типа все уровни получают уведомление сразу, не дожидаясь ответа."
+            : "Уровень 0 получает уведомление сразу. Если никто не ответил за отведённое время, алерт уходит следующему уровню."}
+        </p>
+        {type?.urgent && (
+          <p className="text-muted-foreground">
+            Это срочный алерт: одного личного кабинета мало, на каждом уровне нужен ещё один канал.
+          </p>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 

@@ -65,11 +65,14 @@ class DirectoryTable:
 _ALERT_TYPE_COLUMNS = (
     "code", "title", "default_severity", "trigger_delay_sec", "auto_resolve_window_sec", "closing_policy",
     "auto_resolvable", "late_policy", "dedup_template", "evidence_before_sec", "rule_settings", "active",
-    "digest_allowed", "notify_all_levels", "category",
+    "digest_allowed", "notify_all_levels", "category", "urgent",
 )  # fmt: skip
 
 DIRECTORY_TABLES: dict[DirectoryName, DirectoryTable] = {
     DirectoryName.ALERT_TYPES: DirectoryTable("alert_types", _ALERT_TYPE_COLUMNS, "code", Missing.DELETE, "code"),
+    DirectoryName.RECIPIENT_ROLES: DirectoryTable(
+        "recipient_roles", ("code", "title", "position_codes"), "code", Missing.DELETE, "code"
+    ),
     DirectoryName.RECIPIENT_RULES: DirectoryTable(
         "recipient_rules",
         ("alert_type_code", "level", "role", "sla_sec", "reaction_required", "channels", "fallback_channel"),

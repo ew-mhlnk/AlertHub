@@ -87,7 +87,13 @@ class PrepareNotification:
     ) -> bool:
         # В сводку уходит только первая попытка основного канала: повтор и резерв — уже «срочная» доставка.
         # Тихое письмо об авто-закрытии (FR-44) — не уведомление об алерте и в сводку не попадает.
-        if task.attempt > 1 or task.is_fallback or task.purpose is not TemplatePurpose.ALERT:
+        # Кабинет никого не отвлекает и показывает каждый алерт сам: сводка ему не нужна (D-17).
+        if (
+            task.channel is Channel.CABINET
+            or task.attempt > 1
+            or task.is_fallback
+            or task.purpose is not TemplatePurpose.ALERT
+        ):
             return False
         if not context.alert_type.digest_allowed or parameters.digest.threshold <= 0:
             return False  # сводки выключены или тип их не допускает (FR-3, FR-4): журнал не читаем

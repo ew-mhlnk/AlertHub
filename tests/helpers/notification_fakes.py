@@ -8,13 +8,14 @@ from zoneinfo import ZoneInfo
 
 from alert_hub.application.ports.alerts import AlertConcurrencyError
 from alert_hub.application.ports.audit import AuditRecord
-from alert_hub.application.ports.employees import EmployeeCard, Responsible
+from alert_hub.application.ports.employees import EmployeeCard, Employment, Responsible
 from alert_hub.application.ports.notifications import (
     DeliveryRecord,
     NewReactionLink,
     NotificationParameters,
     StoredReactionLink,
 )
+from alert_hub.application.ports.tms import TmsOrder
 from alert_hub.application.ports.tokens import IssuedToken
 from alert_hub.domain.identity.employee import Employee, ExternalIdentity
 from alert_hub.domain.models.alert import AlertAssignment
@@ -69,6 +70,8 @@ class InMemoryNotifications:
     role_members: dict[RecipientRole, list[UUID]] = field(default_factory=lambda: {RecipientRole.ADMIN: [ADMIN_ID]})
     trip_members: dict[tuple[UUID, RecipientRole], list[UUID]] = field(default_factory=dict)
     employees: dict[UUID, Employee] = field(default_factory=dict)
+    positions: dict[UUID, str | None] = field(default_factory=dict)
+    orders: dict[str, TmsOrder] = field(default_factory=dict)
     assignments: list[AlertAssignment] = field(default_factory=list)
     deliveries: list[DeliveryRecord] = field(default_factory=list)
     links: dict[str, StoredReactionLink] = field(default_factory=dict)
@@ -141,6 +144,11 @@ class FakeEmployees:
         )
         return employee_id
 
+    async def save_employment(self, employee_id: UUID, employment: Employment) -> None:
+        known = self.store.employees[employee_id]
+        self.store.employees[employee_id] = replace(known, active=employment.active, tms_version=employment.version)
+        self.store.positions[employee_id] = employment.position_code
+
     async def external_ids(self, employee_id: UUID, system: IdentitySystem) -> Sequence[str]:
         employee = self.store.employees[employee_id]
         return [item.external_id for item in employee.identities if item.system is system]
@@ -157,7 +165,7 @@ class FakeEmployees:
     async def replace(self, trip_id: UUID, responsibles: Sequence[Responsible]) -> None:
         self.store.responsibles[trip_id] = list(responsibles)
         for role in (RecipientRole.DRIVER, RecipientRole.MANAGER):
-            members = [item.employee_id for item in responsibles if item.role is role]
+            members = [item.employee_id for item in responsibles if item.role == role]
             self.store.trip_members[(trip_id, role)] = members
 
 
@@ -170,8 +178,9 @@ class FakeDeliveries:
     async def append(self, record: DeliveryRecord) -> None:
         self.store.deliveries.append(record)
 
-    async def has_delivered(self, assignment_id: UUID) -> bool:
+    async def has_delivered(self, assignment_id: UUID, count_cabinet: bool = True) -> bool:
         return any(item.assignment_id == assignment_id and item.status is DeliveryStatus.DELIVERED
+                   and (count_cabinet or item.channel is not Channel.CABINET)
                    for item in self.store.deliveries)  # fmt: skip
 
     async def delivered_to_employee_since(self, employee_id: UUID, since: datetime) -> int:

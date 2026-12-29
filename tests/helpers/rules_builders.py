@@ -155,8 +155,8 @@ def default_alert_types() -> dict[str, AlertType]:
         alert_type("TECH-DLQ", settings(), auto_resolvable=False, dedup_template="TECH-DLQ:{source}:{routing_key}"),
         alert_type("TECH-GAP", settings(), auto_resolvable=False, dedup_template="TECH-GAP:unit:{unit_id}"),
         alert_type("TECH-TRIP-UNIT", settings(), dedup_template="TECH-TRIP-UNIT:trip:{trip_id}"),
-        _tech_type("TECH-TRIP-TEMP", "TECH-TRIP-TEMP:trip:{trip_id}"),
-        _tech_type("TECH-TRIP-DATES", "TECH-TRIP-DATES:trip:{trip_id}"),
+        _tech_type("TECH-TRIP-TEMP", "TECH-TRIP-TEMP:order:{order_id}"),
+        _tech_type("TECH-TRIP-DATES", "TECH-TRIP-DATES:order:{order_id}"),
         _tech_type("TECH-TRIP-POINT", "TECH-TRIP-POINT:point:{point}"),
         _tech_type(
             "TECH-DELIVERY", "TECH-DELIVERY:employee:{employee_id} || TECH-DELIVERY:recipients:{origin_type_code}"

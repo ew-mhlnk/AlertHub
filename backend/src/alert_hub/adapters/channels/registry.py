@@ -4,6 +4,7 @@ from collections.abc import Mapping
 
 import httpx
 
+from alert_hub.adapters.channels.cabinet import CabinetChannel
 from alert_hub.adapters.channels.mail import MailChannel
 from alert_hub.adapters.channels.telegram import TelegramChannel
 from alert_hub.adapters.channels.truckoffice import TruckOfficeChannel
@@ -14,8 +15,11 @@ from alert_hub.domain.models.enums import Channel
 
 
 def build_channels(settings: ChannelSettings, client: httpx.AsyncClient) -> Mapping[Channel, NotificationChannel]:
-    """Только настроенные каналы; остальные дают channel_not_configured и резервный канал (FR-51)."""
-    channels: dict[Channel, NotificationChannel] = {}
+    """Личный кабинет есть всегда, остальные — только настроенные.
+
+    Ненастроенный канал даёт channel_not_configured и уходит в резервный (FR-51).
+    """
+    channels: dict[Channel, NotificationChannel] = {Channel.CABINET: CabinetChannel()}
     if settings.mail is not None:
         channels[Channel.MAIL] = MailChannel(settings.mail, settings.timeout_sec)
     if settings.telegram is not None:

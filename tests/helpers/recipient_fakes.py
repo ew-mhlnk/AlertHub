@@ -23,6 +23,10 @@ class FakeRecipients:
     async def trip_members(self, trip_id: UUID, role: RecipientRole) -> Sequence[UUID]:
         return self.store.trip_members.get((trip_id, role), [])
 
+    async def order_manager(self, tms_order_id: str) -> UUID | None:
+        order = self.store.orders.get(tms_order_id)
+        return None if order is None else order.manager_id
+
     async def role_members(self, role: RecipientRole, at: datetime) -> Sequence[RoleMember]:
         schedules = self.store.duty_schedules
         return [RoleMember(item, schedules.get(item)) for item in self.store.role_members.get(role, [])]

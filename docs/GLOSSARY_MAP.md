@@ -95,6 +95,11 @@
 | Повтор и что дальше | `RetrySchedule`, `decide_next_step` (`retry`, `fallback`, `give_up`, `exhausted`) | `domain/notifications/delivery.py` | FR-51 |
 | Сводка | `DigestPolicy`, `DigestTask`, `SendDigest` | `domain/notifications/digest.py`, `application/use_cases/` | AGENTS 4, п. 26 |
 | Шаблон уведомления | `MessageTemplate`, `render_template` (справочник `notification_templates`, только поля из `TEMPLATE_FIELDS`) | `domain/notifications/template.py`, `adapters/db/templates.py` | FR-53 |
+| Роль получателя | `RecipientRole` (код из справочника `recipient_roles`: название и должности TMS) | `domain/models/enums.py`, `domain/directories/` | FR-30; AGENTS 10, D-16 |
+| Личный кабинет | канал `cabinet` (`CabinetChannel`), `EmployeeAlerts`, `/employees/{id}/alerts` | `adapters/channels/cabinet.py`, `application/use_cases/employee_alerts.py` | AGENTS 10, D-17, D-19 |
+| Срочный тип | `AlertType.urgent`: одного кабинета мало | `domain/alerts/alert_type.py` | AGENTS 10, D-17 |
+| Заказ вне рейса | `OrderEvent`, `TmsOrder`, `ApplyOrder` | `domain/models/order_event.py`, `application/use_cases/apply_order.py` | AGENTS 10, D-18 |
+| Сотрудник TMS | `EmployeeEvent`, `Employment`, `ApplyEmployee` | `domain/identity/tms_employee.py`, `application/use_cases/apply_employee.py` | AGENTS 10, D-15 |
 | Резервный канал | `AlertAssignment.fallback_channel`, `SendTask.is_fallback` | `domain/models/`, `application/use_cases/notification_jobs.py` | FR-51 |
 | Ссылка реакции | `ReactionLinkStore` (таблица `reaction_links`, хранится `token_hash`), `ReactViaLink` (токен на одну реакцию, следующий шаг — `next_token`), страница `/r/{token}` в консоли | `application/`, `adapters/db/reaction_links.py`, `api/v1/routers/reaction_links.py`, `frontend/src/pages/reaction-link/` | FR-33, FR-34; AGENTS 4, п. 17 |
 | Кнопки реакций в мессенджерах | `button_data` / `parse_button` (`r:<реакция>:<назначение>`), `ReactViaMessenger` | `adapters/channels/reaction_buttons.py`, `api/v1/routers/integrations_*.py` | FR-33; AGENTS 4, пп. 17, 21 |

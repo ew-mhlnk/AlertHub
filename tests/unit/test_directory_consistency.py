@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 
-from alert_hub.domain.directories.consistency import consistency_problems
+from alert_hub.domain.directories.consistency import consistency_problems, urgent_problems
 from alert_hub.domain.directories.names import DirectoryName
 
 SHIFT = {"weekdays": [1, 2, 3], "from": "08:00", "to": "20:00"}
@@ -68,3 +68,36 @@ def test_bad_duty_schedule_is_reported(schedule: dict[str, Any]) -> None:
 def test_bad_dedup_template_is_reported(template: str) -> None:
     [problem] = consistency_problems(DirectoryName.ALERT_TYPES, [{"code": "FR-2", "dedup_template": template}])
     assert problem.startswith("Запись 0 (FR-2), dedup_template:")
+
+
+def _roles(*extra: dict[str, Any]) -> list[dict[str, Any]]:
+    return [{"code": code, "title": code, "position_codes": []} for code in ("driver", "manager", "admin")] + [*extra]
+
+
+def test_roles_used_by_code_cannot_be_removed() -> None:
+    accountant = {"code": "accountant", "title": "Бухгалтер", "position_codes": ["22"]}
+    assert consistency_problems(DirectoryName.RECIPIENT_ROLES, _roles(accountant)) == []
+    assert consistency_problems(DirectoryName.RECIPIENT_ROLES, _roles()[1:]) == ["Роль driver обязательна"]
+
+
+def test_trip_roles_do_not_take_positions() -> None:
+    items = [{**_roles()[0], "position_codes": ["1"]}, *_roles()[1:]]
+    [problem] = consistency_problems(DirectoryName.RECIPIENT_ROLES, items)
+    assert problem.startswith("Роль driver берётся из рейса")
+
+
+@pytest.mark.parametrize(
+    ("channels", "fallback", "good"),
+    [
+        (["cabinet"], None, False),
+        (["cabinet"], "mail", False),  # кабинет «доставляет» всегда: до резерва дело не дойдёт
+        (["mail"], "cabinet", False),
+        (["cabinet", "mail"], None, True),
+        (["mail"], None, True),
+    ],
+)
+def test_urgent_alert_needs_more_than_cabinet(channels: list[str], fallback: str | None, good: bool) -> None:
+    types = [{"code": "FR-1", "urgent": True}, {"code": "FR-5", "urgent": False}]
+    rule = {"level": 0, "channels": channels, "fallback_channel": fallback}
+    problems = urgent_problems(types, [{**rule, "alert_type_code": "FR-1"}, {**rule, "alert_type_code": "FR-5"}])
+    assert [problem.split(",")[0] for problem in problems] == ([] if good else ["FR-1"])

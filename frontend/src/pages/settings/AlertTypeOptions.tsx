@@ -68,6 +68,11 @@ export function AlertTypeOptions({ draft, set }: OptionsProps) {
         checked={draft.digest_allowed ?? true}
         onChange={(digest_allowed) => set({ digest_allowed })}
       />
+      <Toggle
+        label="Срочный: одного личного кабинета мало"
+        checked={draft.urgent ?? false}
+        onChange={(urgent) => set({ urgent })}
+      />
       <RuleSettings settings={settings} onChange={(rule_settings) => set({ rule_settings })} />
     </>
   );

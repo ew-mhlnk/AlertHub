@@ -10,9 +10,10 @@ import { Card } from "../../components/ui/card";
 import { Choice } from "../../components/ui/choice";
 import { Input } from "../../components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
-import { RECIPIENT_ROLE_LABELS, toMinutes, toSeconds, type ThresholdRecord } from "./model";
+import { toMinutes, toSeconds, type ThresholdRecord } from "./model";
 import { SaveBar } from "./SaveBar";
 import { useDirectoryDraft, type DirectoryDraft } from "./useDirectoryDraft";
+import { useRoleTitles, withCurrent } from "./useRoleTitles";
 
 const SUBJECTS: Record<"tracker" | "sensor", string> = {
   tracker: "Трекер",
@@ -32,6 +33,7 @@ const NEW_THRESHOLD: ThresholdRecord = {
 
 export function ThresholdsPage({ api, canEdit }: { api: AdminApi; canEdit: boolean }) {
   const draft = useDirectoryDraft<ThresholdRecord>(api, "liveness_thresholds");
+  const roles = useRoleTitles(api);
   return (
     <>
       <PageHeader
@@ -49,7 +51,7 @@ export function ThresholdsPage({ api, canEdit }: { api: AdminApi; canEdit: boole
       {draft.items === null && <Loading />}
       {draft.items !== null && (
         <Card className="overflow-hidden">
-          <ThresholdsTable draft={draft} disabled={!canEdit} />
+          <ThresholdsTable draft={draft} roles={roles} disabled={!canEdit} />
         </Card>
       )}
       <SaveBar dirty={draft.dirty} canEdit={canEdit} onSave={draft.save} onReset={draft.reset} />
@@ -59,12 +61,13 @@ export function ThresholdsPage({ api, canEdit }: { api: AdminApi; canEdit: boole
 
 interface RowProps {
   item: ThresholdRecord;
+  roles: Record<string, string>;
   disabled: boolean;
   onChange: (patch: Partial<ThresholdRecord>) => void;
   onRemove: () => void;
 }
 
-function ThresholdRow({ item, disabled, onChange, onRemove }: RowProps) {
+function ThresholdRow({ item, roles, disabled, onChange, onRemove }: RowProps) {
   const minutes = (value: string) => onChange({ silence_sec: Math.max(1, toSeconds(Number(value))) });
   return (
     <TableRow data-testid="threshold-row">
@@ -104,7 +107,7 @@ function ThresholdRow({ item, disabled, onChange, onRemove }: RowProps) {
       <TableCell>
         <Choice
           value={item.role}
-          labels={RECIPIENT_ROLE_LABELS}
+          labels={withCurrent(roles, item.role)}
           disabled={disabled}
           aria-label="Кому"
           onChange={(role) => onChange({ role })}
@@ -123,7 +126,13 @@ function ThresholdRow({ item, disabled, onChange, onRemove }: RowProps) {
 
 const HEADERS = ["Что молчит", "Когда", "Уровень", "Тишина, мин", "Кому сообщать", ""];
 
-function ThresholdsTable({ draft, disabled }: { draft: DirectoryDraft<ThresholdRecord>; disabled: boolean }) {
+interface TableProps {
+  draft: DirectoryDraft<ThresholdRecord>;
+  roles: Record<string, string>;
+  disabled: boolean;
+}
+
+function ThresholdsTable({ draft, roles, disabled }: TableProps) {
   const items = draft.items ?? [];
   const update = (index: number, patch: Partial<ThresholdRecord>) =>
     draft.setItems((rows) => rows.map((row, position) => (position === index ? { ...row, ...patch } : row)));
@@ -144,6 +153,7 @@ function ThresholdsTable({ draft, disabled }: { draft: DirectoryDraft<ThresholdR
           <ThresholdRow
             key={index}
             item={item}
+            roles={roles}
             disabled={disabled}
             onChange={(patch) => update(index, patch)}
             onRemove={() => draft.setItems((rows) => rows.filter((_, position) => position !== index))}

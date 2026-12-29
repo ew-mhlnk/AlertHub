@@ -43,7 +43,7 @@ class DeliveryJournal(Protocol):
         """Добавляет попытку."""
         ...
 
-    async def has_delivered(self, assignment_id: UUID) -> bool:
+    async def has_delivered(self, assignment_id: UUID, count_cabinet: bool = True) -> bool:
         """Дошло ли до получателя хоть одно уведомление по этому назначению (любым каналом)."""
         ...
 

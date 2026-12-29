@@ -15,6 +15,7 @@ import {
   ShieldCheckIcon,
   SlidersHorizontalIcon,
   TagsIcon,
+  UserRoundCogIcon,
   UsersIcon,
   WebhookIcon,
   type LucideIcon,
@@ -48,6 +49,7 @@ export const ADMIN_LINKS: AdminLink[] = [
   link("/alerts", "Алерты", CONSOLE_ROLES, BellRingIcon),
   ...inGroup("Уведомления", [
     link("/settings/recipients", "Кто получает", SETTINGS_READERS, ListChecksIcon),
+    link("/settings/roles", "Роли", SETTINGS_READERS, UserRoundCogIcon),
     link("/settings/duty", "Дежурные", SETTINGS_READERS, CalendarClockIcon),
     link("/settings/templates", "Шаблоны сообщений", SETTINGS_READERS, MessageSquareTextIcon),
     link("/settings/alert-types", "Типы алертов", SETTINGS_READERS, TagsIcon),

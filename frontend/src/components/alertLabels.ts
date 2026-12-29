@@ -70,6 +70,8 @@ export const TIMELINE_EVENT_LABELS: Record<string, string> = {
   closed_manually: "Закрыт вручную",
   violation_repeated: "Нарушение повторилось",
   order_cancelled: "Заказ отменён",
+  trip_cancelled: "Рейс отменён",
+  cause_fixed: "Закрыт: данные в TMS исправлены",
   reaction: "Реакция получателя",
   no_recipients: "Нет получателей",
   delivery_failed: "Уведомление не доставлено",
@@ -147,7 +149,9 @@ export const ALERT_TYPE_TITLES: Record<string, string> = {
   "TECH-DELIVERY": "Уведомление не доставлено",
   "TECH-EMPLOYEE": "Сотрудник без табельного номера или с дублем",
   "TECH-TRIP-UNIT": "Рейс без трекера",
-  "TECH-TRIP-TEMP": "В заказе нет температурного режима",
+  "TECH-TRIP-TEMP": "В заказе нет режима или диапазона температуры",
+  "TECH-TRIP-DATES": "В заказе нет даты загрузки или выгрузки",
+  "TECH-TRIP-POINT": "У точки загрузки или выгрузки нет координат",
 };
 
 export function alertTypeTitle(code: string): string {

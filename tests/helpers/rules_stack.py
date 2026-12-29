@@ -55,6 +55,7 @@ def process_trip_event(store: InMemoryIngestion) -> ProcessTripEvent:
             parser=TRIP_EVENT_PARSER,
             apply_snapshot=services.apply_snapshot,
             cancel_order=services.cancel_order,
+            cancel_trip=services.cancel_trip,
             reject=services.reject,
         )
     )

@@ -90,3 +90,14 @@ async def test_reefer_codes_edited_by_admin_survive_downgrade(test_database: Mig
         )
     finally:
         await connection.close()
+
+
+async def test_order_hygiene_seed(owner: asyncpg.Connection) -> None:
+    # 0028: просьбы заполнить даты и координаты — менеджеру; текст про температуру называет заказ (D-14).
+    rows = await owner.fetch(
+        "SELECT alert_type_code, role FROM recipient_rules WHERE level = 0 "
+        "AND alert_type_code IN ('TECH-TRIP-DATES', 'TECH-TRIP-POINT') ORDER BY alert_type_code"
+    )
+    assert [tuple(row) for row in rows] == [("TECH-TRIP-DATES", "manager"), ("TECH-TRIP-POINT", "manager")]
+    bodies = await owner.fetch("SELECT body FROM notification_templates WHERE alert_type_code = 'TECH-TRIP-TEMP'")
+    assert len(bodies) == 2 and all("{tms_order_id}" in row["body"] for row in bodies)

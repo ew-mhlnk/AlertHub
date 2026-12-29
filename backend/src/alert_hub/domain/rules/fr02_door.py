@@ -14,7 +14,9 @@ class DoorRule:
     """Открытие в геозонах погрузки и выгрузки активного задания — норма (ТЗ 10.1).
 
     Открытие без координат считается нарушением: доказать, что машина на площадке, нечем,
-    а пропустить открытие в пути (риск кражи) хуже ложной тревоги.
+    а пропустить открытие в пути (риск кражи) хуже ложной тревоги. Но если в TMS нет координат самой точки
+    загрузки или выгрузки, нарушение не доказать никогда: открытие пропускаем, а менеджер получает
+    TECH-TRIP-POINT «заполните точку» (D-13).
     """
 
     code = "FR-2"
@@ -30,7 +32,10 @@ class DoorRule:
         for reading in context.readings:
             if reading.signal is not Signal.DOOR:
                 continue
-            verdict = Verdict.VIOLATION if _is_open_outside(leg, reading) else Verdict.NORMAL
+            is_outside = _is_open_outside(leg, reading)
+            if is_outside and not leg.points_known:
+                continue
+            verdict = Verdict.VIOLATION if is_outside else Verdict.NORMAL
             observations.append(Observation(Subject(), verdict, reading))
         return observations
 

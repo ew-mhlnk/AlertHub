@@ -15,17 +15,18 @@ class TripEventKind(StrEnum):
     OPENED = "trip.opened"
     UPDATED = "trip.updated"
     CLOSED = "trip.closed"
+    CANCELLED = "trip.cancelled"
     ORDER_CANCELLED = "order.cancelled"
 
 
 @dataclass(frozen=True, slots=True)
 class PointSnapshot:
-    """Точка TPOINTS: центр и радиус геозоны."""
+    """Точка TPOINTS: центр и радиус геозоны. None — в TMS поле не заполнено (D-13)."""
 
     tms_point_id: str
-    lat: float
-    lon: float
-    radius_m: float
+    lat: float | None
+    lon: float | None
+    radius_m: float | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,6 +41,13 @@ class LegSnapshot:
     criteria: tuple[TripCriteria, ...]
     loading_point: PointSnapshot | None
     unloading_point: PointSnapshot | None
+    unloaded_at: datetime | None = None
+    """Отметка водителя «убыл» с выгрузки: заказ выполнен (D-10)."""
+    cancelled: bool | None = None
+    """Отменён ли заказ в TMS. None — источник этого не сообщает, решает только событие order.cancelled."""
+    dates_missing: bool = False
+    """Менеджер не заполнил дату загрузки или выгрузки (гигиена заказа, D-14)."""
+    order_created_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,7 +57,8 @@ class TripSnapshot:
     planned_start: datetime
     planned_end: datetime | None
     closed_at: datetime | None
-    tms_trailer_id: str
+    tms_trailer_id: str | None
+    """None — рейс без прицепа, это норма (D-13)."""
     trailer_plate: str | None
     legs: tuple[LegSnapshot, ...]
     employees: tuple[TmsEmployee, ...] = ()
@@ -66,9 +75,9 @@ class OrderCancellation:
 
 @dataclass(frozen=True, slots=True)
 class TripEvent:
-    """Событие trip.* или order.cancelled. Ровно одно из snapshot / cancellation заполнено.
+    """Событие trip.* или order.cancelled. Заполнено ровно одно из snapshot / cancellation / cancelled_at.
 
-    snapshot_version — максимальный CHANGED_AT снимка: событие старше сохранённого игнорируется,
+    snapshot_version — время чтения снимка в Oracle (D-12): событие старше сохранённого игнорируется,
     поэтому порядок доставки не важен (AGENTS 4, п. 13).
     """
 
@@ -79,3 +88,5 @@ class TripEvent:
     occurred_at: datetime
     snapshot: TripSnapshot | None = None
     cancellation: OrderCancellation | None = None
+    cancelled_at: datetime | None = None
+    """Когда рейс отменили или удалили (trip.cancelled)."""

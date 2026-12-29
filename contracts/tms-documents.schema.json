@@ -18,7 +18,7 @@
       "properties": {
         "subject_kind": { "type": "string", "enum": ["driver", "tractor", "trailer"], "description": "Чей документ." },
         "subject_id": { "type": "string", "minLength": 1, "description": "TSOTR.ID водителя, KAVTO тягача или KPRIC прицепа." },
-        "document_type": { "type": "string", "minLength": 1, "description": "Тип документа TVADOK или имя поля TSOTR (MED, MEDSPR, VOD_MEJ, VIEZD, SHENG, PRDEL)." },
+        "document_type": { "type": "string", "minLength": 1, "description": "Тип документа TVADOK или имя поля TSOTR (MED, MEDSPR, VOD_MEJ, VIEZD, SHENG). PRDEL — дата увольнения, а не документ." },
         "valid_until": { "type": "string", "format": "date", "description": "DATEND (или дата из TSOTR) — последний день действия, местная дата TMS." },
         "warn_days": {
           "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "null" }],

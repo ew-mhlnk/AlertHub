@@ -1,0 +1,6 @@
+-- Полный откат TmsBridge в Oracle. Запускать под администратором базы (SYSTEM). Данные TMS не затрагиваются.
+DROP USER ALERTHUB_RO;
+DROP VIEW PERSONA.V_ALERT_TRIP;
+DROP VIEW PERSONA.V_ALERT_CHANGE;
+DROP VIEW PERSONA.V_ALERT_EMPLOYEE;
+DROP VIEW PERSONA.V_ALERT_DOCUMENT;

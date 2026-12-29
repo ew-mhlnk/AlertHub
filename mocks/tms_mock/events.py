@@ -10,7 +10,7 @@ MESSAGE_ID_NAMESPACE = uuid.UUID("6f1c2a52-6a39-4d56-9a6c-3b1d1f6c8e10")
 
 
 def deterministic_message_id(tms_trip_id: str, event: str, snapshot_version: str) -> str:
-    """uuid5(tms_trip_id + event + snapshot_version): две копии bridge дают один ID (AGENTS 4, п. 13)."""
+    """uuid5(tms_trip_id + event + snapshot_version): повтор отправки даёт тот же ID (AGENTS 4, п. 13)."""
     return str(uuid.uuid5(MESSAGE_ID_NAMESPACE, f"{tms_trip_id}|{event}|{snapshot_version}"))
 
 
@@ -25,7 +25,7 @@ def sample_trip_snapshot(planned_start: datetime) -> dict[str, object]:
         "tractor_id": "3001",
         "trailer": {"tms_trailer_id": "4001", "plate": "АА1234-7"},
         "legs": [
-            _sample_leg(),
+            _sample_leg(planned_start),
         ],
         "employees": [
             {"role": "driver", "tms_employee_id": "1042", "tabn": "000123", "full_name": "Тестовый Водитель"},
@@ -34,7 +34,7 @@ def sample_trip_snapshot(planned_start: datetime) -> dict[str, object]:
     }
 
 
-def _sample_leg() -> dict[str, object]:
+def _sample_leg(planned_start: datetime) -> dict[str, object]:
     point_loading = {"tms_point_id": "501", "lat": 53.9006, "lon": 27.5590, "radius_m": 300}
     point_unloading = {"tms_point_id": "502", "lat": 52.4345, "lon": 30.9754, "radius_m": 300}
     return {
@@ -49,12 +49,17 @@ def _sample_leg() -> dict[str, object]:
         ],
         "loading_point": point_loading,
         "unloading_point": point_unloading,
+        "planned_loading_at": to_contract_time(planned_start + timedelta(hours=1)),
+        "planned_unloading_at": to_contract_time(planned_start + timedelta(hours=8)),
+        "unloaded_at": None,
+        "cancelled": False,
+        "order_created_at": to_contract_time(planned_start - timedelta(days=1)),
         "manager_oracle_user": "MANAGER1",
     }
 
 
 def trip_event(event: str, tms_trip_id: str, snapshot: dict[str, object], changed_at: datetime) -> dict[str, object]:
-    """Событие рейса со снимком; snapshot_version — максимальный CHANGED_AT снимка."""
+    """Событие рейса со снимком; snapshot_version — время чтения снимка (D-12)."""
     snapshot_version = to_contract_time(changed_at)
     return {
         "schema_version": SCHEMA_VERSION,

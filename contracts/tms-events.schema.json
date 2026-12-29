@@ -2,16 +2,18 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://alerthub.local/contracts/tms-events.schema.json",
   "title": "События рейса TmsBridge → Alert Hub (ТЗ 5.7, 5.10)",
-  "description": "Сообщения exchange `tms.events` (topic, persistent), routing key равен полю `event`. Каждое событие несёт полный снимок рейса из V_ALERT_TRIP, поэтому порядок доставки не важен: событие со `snapshot_version` старше сохранённого игнорируется (AGENTS 4, п. 13). `message_id` = uuid5(tms_trip_id + event + snapshot_version), две копии bridge дают одинаковый ID.",
+  "description": "Сообщения exchange `tms.events` (topic, persistent), routing key равен полю `event`. Каждое событие несёт полный снимок рейса из V_ALERT_TRIP, поэтому порядок доставки не важен: событие со `snapshot_version` старше сохранённого игнорируется (AGENTS 4, п. 13). `message_id` = uuid5(tms_trip_id + event + snapshot_version), для `order.cancelled` ещё и номер заказа: повтор отправки даёт тот же ID. Все времена в UTC: местное время TMS переводит TmsBridge.",
   "x-exchange": "tms.events",
   "x-routing-keys": {
     "trip.opened": "#/$defs/tripEvent",
     "trip.updated": "#/$defs/tripEvent",
     "trip.closed": "#/$defs/tripEvent",
+    "trip.cancelled": "#/$defs/tripCancelledEvent",
     "order.cancelled": "#/$defs/orderCancelledEvent"
   },
   "oneOf": [
     { "$ref": "#/$defs/tripEvent" },
+    { "$ref": "#/$defs/tripCancelledEvent" },
     { "$ref": "#/$defs/orderCancelledEvent" }
   ],
   "$defs": {
@@ -41,7 +43,7 @@
         "tms_trip_id": { "$ref": "#/$defs/tmsId", "description": "TGREIS.KREIS." },
         "snapshot_version": {
           "$ref": "#/$defs/utcDateTime",
-          "description": "Максимальный CHANGED_AT записей аудита, вошедших в снимок. Сравнивается как время."
+          "description": "Время чтения снимка по часам Oracle (AGENTS 10, D-12). Сравнивается как время."
         },
         "occurred_at": { "$ref": "#/$defs/utcDateTime", "description": "Когда изменение произошло в TMS." },
         "snapshot": { "type": "object" }
@@ -54,6 +56,24 @@
           "properties": {
             "event": { "enum": ["trip.opened", "trip.updated", "trip.closed"] },
             "snapshot": { "$ref": "#/$defs/tripSnapshot" }
+          }
+        }
+      ]
+    },
+    "tripCancelledEvent": {
+      "description": "Рейс удалили в TMS или водитель отменил старт: контроль снимается (AGENTS 10, D-11).",
+      "allOf": [
+        { "$ref": "#/$defs/baseEvent" },
+        {
+          "properties": {
+            "event": { "const": "trip.cancelled" },
+            "snapshot": {
+              "type": "object",
+              "required": ["cancelled_at"],
+              "properties": {
+                "cancelled_at": { "$ref": "#/$defs/utcDateTime", "description": "Когда TmsBridge увидел отмену." }
+              }
+            }
           }
         }
       ]
@@ -87,20 +107,21 @@
         "closed_at": { "anyOf": [{ "$ref": "#/$defs/utcDateTime" }, { "type": "null" }], "description": "TGREIS.DATE_K, заполнена при статусе 2." },
         "tms_waybill_id": { "anyOf": [{ "$ref": "#/$defs/tmsId" }, { "type": "null" }], "description": "TGREIS.KPUTLIST." },
         "tractor_id": { "anyOf": [{ "$ref": "#/$defs/tmsId" }, { "type": "null" }], "description": "TPUTLIST.KAVTO." },
-        "trailer": {
-          "type": "object",
-          "required": ["tms_trailer_id"],
-          "properties": {
-            "tms_trailer_id": { "$ref": "#/$defs/tmsId", "description": "TPUTLIST.KPRIC." },
-            "plate": { "type": ["string", "null"], "description": "TPRICEP.GNUMP. Сопоставление с unit_id PFT — справочник Alert Hub." }
-          }
-        },
+        "trailer": { "anyOf": [{ "$ref": "#/$defs/trailer" }, { "type": "null" }], "description": "null — рейс без прицепа, это норма." },
         "legs": { "type": "array", "items": { "$ref": "#/$defs/tripLeg" } },
         "employees": {
           "type": "array",
           "description": "Ответственные по рейсу. Контакты нужны модулю Identity (5.9) и в логи не пишутся.",
           "items": { "$ref": "#/$defs/tripEmployee" }
         }
+      }
+    },
+    "trailer": {
+      "type": "object",
+      "required": ["tms_trailer_id"],
+      "properties": {
+        "tms_trailer_id": { "$ref": "#/$defs/tmsId", "description": "TPUTLIST.KPRIC." },
+        "plate": { "type": ["string", "null"], "description": "TPRICEP.GNUMP. Сопоставление с unit_id PFT — справочник Alert Hub." }
       }
     },
     "tripLeg": {
@@ -111,7 +132,7 @@
         "tms_leg_id": { "$ref": "#/$defs/tmsId" },
         "tms_order_id": { "$ref": "#/$defs/tmsId", "description": "TIREIS.KZAC." },
         "sequence": { "type": "integer", "minimum": 0 },
-        "is_reefer": { "type": "boolean", "description": "TIREIS.BITERMO. Признак рефперевозки — открытый вопрос (10.2)." },
+        "is_reefer": { "type": "boolean", "description": "false только при режиме 1 (none), то есть груз без температуры (AGENTS 10, D-13). BITERMO не используется." },
         "reefer_mode_code": {
           "type": ["integer", "null"],
           "description": "TIREIS.REGIMHOU как есть. Перевод в continuous/auto — по справочнику Alert Hub, не в bridge (4.1.1)."
@@ -132,6 +153,11 @@
         },
         "loading_point": { "anyOf": [{ "$ref": "#/$defs/point" }, { "type": "null" }], "description": "TIREIS.KPZAG → TPOINTS." },
         "unloading_point": { "anyOf": [{ "$ref": "#/$defs/point" }, { "type": "null" }], "description": "TIREIS.KPRAZ → TPOINTS." },
+        "planned_loading_at": { "anyOf": [{ "$ref": "#/$defs/utcDateTime" }, { "type": "null" }], "description": "TZACAZ.DAT_LOAD_PLAN. null — менеджер не заполнил дату; поля нет — источник её не передаёт." },
+        "planned_unloading_at": { "anyOf": [{ "$ref": "#/$defs/utcDateTime" }, { "type": "null" }], "description": "TZACAZ.DAT_UNLOAD_PLAN. null — менеджер не заполнил дату; поля нет — источник её не передаёт." },
+        "unloaded_at": { "anyOf": [{ "$ref": "#/$defs/utcDateTime" }, { "type": "null" }], "description": "Отметка водителя «убыл» с выгрузки (TZACAZ_STATUS): заказ выполнен (AGENTS 10, D-10)." },
+        "cancelled": { "type": "boolean", "description": "TZACAZ.IS_CANCELLED. false возвращает задание, если отмену заказа отменили." },
+        "order_created_at": { "anyOf": [{ "$ref": "#/$defs/utcDateTime" }, { "type": "null" }], "description": "TZACAZ.DATECREATE: с какой даты действует гигиена заказа (AGENTS 10, D-14)." },
         "manager_oracle_user": { "type": ["string", "null"], "description": "TIREIS.USEREDITOR." }
       }
     },
@@ -140,9 +166,9 @@
       "required": ["tms_point_id", "lat", "lon", "radius_m"],
       "properties": {
         "tms_point_id": { "$ref": "#/$defs/tmsId" },
-        "lat": { "type": "number", "minimum": -90, "maximum": 90 },
-        "lon": { "type": "number", "minimum": -180, "maximum": 180 },
-        "radius_m": { "type": "number", "exclusiveMinimum": 0, "description": "TPOINTS.RADIUS в метрах." }
+        "lat": { "type": ["number", "null"], "minimum": -90, "maximum": 90, "description": "null — у точки нет координат (в TMS пусто или 0)." },
+        "lon": { "type": ["number", "null"], "minimum": -180, "maximum": 180 },
+        "radius_m": { "type": ["number", "null"], "exclusiveMinimum": 0, "description": "TPOINTS.RADIUS в метрах. null — радиус не заполнен." }
       }
     },
     "tripEmployee": {

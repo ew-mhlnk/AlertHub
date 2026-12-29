@@ -9,6 +9,7 @@ import type { ApiFailure } from "../../api/http";
 
 import { formatTime } from "../../components/alertLabels";
 import { ApiErrorView } from "../../components/ApiErrorView";
+import { useLeave } from "../../components/LeaveGuard";
 import { EmptyState, Loading } from "../../components/ListState";
 import { PageHeader } from "../../components/PageHeader";
 import { Button } from "../../components/ui/button";
@@ -39,6 +40,7 @@ export function DirectoriesPage({ api, canEdit }: DirectoriesPageProps) {
   const [error, setError] = useState<ApiFailure | null>(null);
   const [selected, setSelected] = useState<DirectoryName | null>(null);
   const [version, setVersion] = useState(0);
+  const leave = useLeave();
 
   useEffect(() => {
     let cancelled = false;
@@ -66,7 +68,7 @@ export function DirectoriesPage({ api, canEdit }: DirectoriesPageProps) {
       <ApiErrorView error={error} />
       {heads === null && error === null && <Loading />}
       <div className="grid gap-4 lg:grid-cols-[18rem_minmax(0,1fr)]">
-        {heads !== null && <DirectoryList heads={heads} selected={selected} onSelect={setSelected} />}
+        {heads !== null && <DirectoryList heads={heads} selected={selected} onSelect={(name) => name !== selected && leave(() => setSelected(name))} />}
         {selected === null && heads !== null && (
           <Card className="flex">
             <EmptyState icon={BookOpenIcon} title="Выберите справочник слева" />
@@ -127,7 +129,7 @@ interface EditorProps {
 }
 
 function DirectoryEditor({ api, name, canEdit, onSaved }: EditorProps) {
-  const { loaded, text, setText, error, setError } = useDirectory(api, name);
+  const { loaded, text, setText, error, setError } = useDirectory(api, name, canEdit);
   const [reason, setReason] = useState("");
   const [saving, setSaving] = useState(false);
 

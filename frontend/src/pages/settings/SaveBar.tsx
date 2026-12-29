@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import type { ApiFailure } from "../../api/http";
 import { ApiErrorView } from "../../components/ApiErrorView";
+import { useUnsavedChanges } from "../../components/LeaveGuard";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { toast } from "../../components/ui/sonner";
@@ -18,6 +19,7 @@ export function SaveBar({ dirty, canEdit, onSave, onReset }: SaveBarProps) {
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiFailure | null>(null);
+  useUnsavedChanges(canEdit && dirty);
   if (!canEdit || (!dirty && error === null)) {
     return null;
   }

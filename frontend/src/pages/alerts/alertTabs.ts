@@ -61,7 +61,8 @@ export interface AlertsView {
   unit_id: string;
 }
 
-const FIELDS = ["status", "type_code", "tms_trip_id", "unit_id"] as const;
+/** Уточняющие поля вкладки. */
+export const FIELDS = ["status", "type_code", "tms_trip_id", "unit_id"] as const;
 
 export function viewFromSearch(search: string): AlertsView {
   const params = new URLSearchParams(search);

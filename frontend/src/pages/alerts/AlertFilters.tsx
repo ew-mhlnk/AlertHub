@@ -1,5 +1,5 @@
 // Уточняющие поля списка алертов: статус и тип — только те, что бывают на выбранной вкладке.
-import { SearchIcon } from "lucide-react";
+import { SearchIcon, XIcon } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
 import type { AlertCategory, AlertStatus } from "../../api/alerts";
@@ -12,7 +12,9 @@ import {
 } from "../../components/alertLabels";
 import { Button } from "../../components/ui/button";
 import { Input, Label, NativeSelect } from "../../components/ui/input";
-import type { AlertsView } from "./alertTabs";
+import { FIELDS, type AlertsView } from "./alertTabs";
+
+const NO_FILTERS = { status: "", type_code: "", tms_trip_id: "", unit_id: "" } as const;
 
 interface AlertFiltersProps {
   view: AlertsView;
@@ -23,6 +25,11 @@ export function AlertFilters({ view, onApply }: AlertFiltersProps) {
   const [draft, setDraft] = useState(view);
   const { tab } = view;
   const statuses = tab.statuses.length > 0 ? tab.statuses : (Object.keys(ALERT_STATUS_LABELS) as AlertStatus[]);
+  const filled = [view, draft].some((item) => FIELDS.some((field) => item[field].trim() !== ""));
+  const reset = () => {
+    setDraft({ ...view, ...NO_FILTERS });
+    onApply({ ...view, ...NO_FILTERS });
+  };
   const submit = (event: FormEvent) => {
     event.preventDefault();
     onApply(draft);
@@ -66,6 +73,11 @@ export function AlertFilters({ view, onApply }: AlertFiltersProps) {
       <Button type="submit">
         <SearchIcon /> Найти
       </Button>
+      {filled && (
+        <Button type="button" variant="ghost" onClick={reset}>
+          <XIcon /> Сбросить
+        </Button>
+      )}
     </form>
   );
 }

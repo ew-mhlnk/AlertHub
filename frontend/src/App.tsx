@@ -1,7 +1,6 @@
 // Корень консоли: публичные страницы (ссылка реакции, возврат из SSO), вход и каркас с разделами.
-// Переходы — через history API, без библиотеки роутера.
 import { ShieldOffIcon } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { fetchReactionLink, postLinkReaction } from "./api/client";
 import { createOidcSession, type ConsoleUser } from "./auth/session";
@@ -13,6 +12,7 @@ import { ConsolePage } from "./ConsolePage";
 import { LoginCallbackPage } from "./pages/login-callback/LoginCallbackPage";
 import { LoginScreen } from "./pages/login/LoginScreen";
 import { ReactionLinkPage, type ReactionLinkApi } from "./pages/reaction-link/ReactionLinkPage";
+import { useNavigation } from "./useNavigation";
 
 const REACTION_LINK_PATH = /^\/r\/([A-Za-z0-9_-]{16,128})$/;
 const reactionLinkApi: ReactionLinkApi = {
@@ -24,25 +24,10 @@ export function App() {
   const session = useMemo(() => createOidcSession(), []);
   const [tokenUser, setUser] = useState<ConsoleUser | null | undefined>(undefined);
   const user = useEffectiveUser(session, tokenUser);
-  const [path, setPath] = useState(window.location.pathname);
-  const navigate = useCallback((target: string) => {
-    window.history.pushState(null, "", target);
-    // Параметры (?tab=…) читает сама страница, для выбора страницы нужен только путь.
-    setPath(window.location.pathname);
-  }, []);
-  const goHome = useCallback(() => {
-    window.history.replaceState(null, "", "/");
-    setPath("/");
-  }, []);
+  const { path, navigate, goHome } = useNavigation();
   useEffect(() => {
     void session.currentUser().then(setUser);
   }, [session, path]);
-  useEffect(() => {
-    const onPopState = () => setPath(window.location.pathname);
-    window.addEventListener("popstate", onPopState);
-    return () => window.removeEventListener("popstate", onPopState);
-  }, []);
-
   // Страница реакции по ссылке открывается без входа: доступ даёт сам одноразовый токен (FR-34).
   const reactionToken = REACTION_LINK_PATH.exec(path)?.[1];
   if (reactionToken !== undefined) {

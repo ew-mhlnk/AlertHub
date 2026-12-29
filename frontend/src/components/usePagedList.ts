@@ -1,5 +1,5 @@
-// Список, который читается страницами по курсору: первая страница при смене запроса и «Показать ещё».
-import { useCallback, useEffect, useState } from "react";
+// Список, который читается страницами по курсору: первая страница при смене запроса, «Показать ещё» и обновление.
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { ApiResult } from "../api/alerts";
 
@@ -16,65 +16,118 @@ export interface PagedList<Item> {
   error: string | null;
   hasMore: boolean;
   loadMore: () => void;
+  /** Когда данные прочитаны успешно, мс от эпохи; null — ещё ни разу. */
+  loadedAt: number | null;
+  /** Последнее обновление не удалось: на экране прежние строки. */
+  stale: boolean;
 }
 
 interface PageState<Item> {
   load: Loader<Item> | null;
   items: Item[];
   cursor: string | null;
+  /** Сколько страниц на экране: столько же читает обновление. */
+  pages: number;
   error: string | null;
   loadingMore: boolean;
+  loadedAt: number | null;
+  stale: boolean;
 }
 
-/** load — функция страницы по курсору; новая функция (другие фильтры) начинает список заново. */
-export function usePagedList<Item>(load: Loader<Item>): PagedList<Item> {
-  const [state, setState] = useState<PageState<Item>>({
-    load: null,
-    items: [],
-    cursor: null,
-    error: null,
-    loadingMore: false,
-  });
+const EMPTY = { items: [], cursor: null, pages: 0, error: null, loadingMore: false, loadedAt: null, stale: false };
+const NO_CONNECTION = { kind: "error", status: 0, message: "Нет связи с сервером" } as const;
 
-  const apply = useCallback(
-    (source: Loader<Item>, append: boolean, response: ApiResult<Paged<Item>>) =>
-      setState((previous) => {
-        if (response.kind === "error") {
-          return { ...previous, load: source, error: response.message, loadingMore: false };
-        }
-        const items = append ? [...previous.items, ...response.data.items] : response.data.items;
-        return { load: source, items, cursor: response.data.next_cursor, error: null, loadingMore: false };
-      }),
-    [],
-  );
+type ReadResult<Item> =
+  { kind: "ok"; items: Item[]; cursor: string | null; read: number } | { kind: "error"; message: string };
+
+async function readPages<Item>(load: Loader<Item>, from: string | null, pages: number): Promise<ReadResult<Item>> {
+  const items: Item[] = [];
+  let cursor = from;
+  let read = 0;
+  do {
+    const response = await load(cursor).catch(() => NO_CONNECTION);
+    if (response.kind === "error") {
+      return response;
+    }
+    items.push(...response.data.items);
+    cursor = response.data.next_cursor;
+    read += 1;
+  } while (cursor !== null && read < pages);
+  return { kind: "ok", items, cursor, read };
+}
+
+function withNextPage<Item>(previous: PageState<Item>, response: ReadResult<Item>): PageState<Item> {
+  if (response.kind === "error") {
+    return { ...previous, error: response.message, loadingMore: false };
+  }
+  const items = [...previous.items, ...response.items];
+  return { ...previous, items, cursor: response.cursor, pages: previous.pages + 1, error: null, loadingMore: false };
+}
+
+/**
+ * load — функция страницы по курсору; новая функция (другие фильтры) начинает список заново.
+ * Новый refreshKey перечитывает все показанные страницы: строки не мигают, а при сбое остаются прежние.
+ */
+export function usePagedList<Item>(load: Loader<Item>, refreshKey?: number): PagedList<Item> {
+  const [state, setState] = useState<PageState<Item>>({ ...EMPTY, load: null });
+  const latest = useRef(state);
+  // Номер последнего запроса: ответ на более ранний уже не нужен.
+  const request = useRef(0);
+  useEffect(() => {
+    latest.current = state;
+  }, [state]);
 
   useEffect(() => {
-    let cancelled = false;
-    void load(null).then((response) => {
-      if (!cancelled) {
-        apply(load, false, response);
+    const shown = latest.current;
+    const again = shown.load === load && shown.loadedAt !== null;
+    if (again && shown.loadingMore) {
+      return; // дочитывается следующая страница: обновимся в следующий раз
+    }
+    request.current += 1;
+    const id = request.current;
+    void readPages(load, null, again ? shown.pages : 1).then((response) => {
+      if (id !== request.current) {
+        return;
       }
+      if (response.kind === "error") {
+        setState((previous) => (again ? { ...previous, stale: true } : { ...EMPTY, load, error: response.message }));
+        return;
+      }
+      const { items, cursor, read } = response;
+      setState({ ...EMPTY, load, items, cursor, pages: read, loadedAt: Date.now() });
     });
-    return () => {
-      cancelled = true;
-    };
-  }, [load, apply]);
+  }, [load, refreshKey]);
+
+  useEffect(
+    () => () => {
+      request.current += 1;
+    },
+    [],
+  );
 
   const loadMore = useCallback(() => {
     if (state.cursor === null) {
       return;
     }
+    request.current += 1;
+    const id = request.current;
     setState((previous) => ({ ...previous, loadingMore: true }));
-    void load(state.cursor).then((response) => apply(load, true, response));
-  }, [state.cursor, load, apply]);
+    void readPages(load, state.cursor, 1).then((response) => {
+      if (id !== request.current) {
+        return;
+      }
+      setState((previous) => withNextPage(previous, response));
+    });
+  }, [state.cursor, load]);
 
-  // Пока первая страница нового запроса не пришла, старые строки не показываем.
-  const current = state.load === load;
-  return {
-    items: current ? state.items : [],
-    loading: !current || state.loadingMore,
-    error: current ? state.error : null,
-    hasMore: current && state.cursor !== null,
-    loadMore,
-  };
+  return { ...shownRows(state, load), loadMore };
+}
+
+/** Пока первая страница нового запроса не пришла, старые строки не показываем. */
+function shownRows<Item>(state: PageState<Item>, load: Loader<Item>): Omit<PagedList<Item>, "loadMore"> {
+  if (state.load !== load) {
+    return { items: [], loading: true, error: null, hasMore: false, loadedAt: null, stale: false };
+  }
+  const { items, loadingMore, error, cursor, loadedAt, stale } = state;
+  return { items, loading: loadingMore, error, hasMore: cursor !== null, loadedAt, stale };
 }

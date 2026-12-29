@@ -1,10 +1,10 @@
-// «Обновлено 12 с назад» и кнопка «Обновить» в шапке обзора. Если обновить не удалось, это видно сразу.
+// «Обновлено 12 с назад» и кнопка «Обновить» в шапке страницы. Если обновить не удалось, это видно сразу.
 import { RefreshCwIcon } from "lucide-react";
 
-import { Button } from "../../components/ui/button";
-import { spanLabel } from "../../components/slaTime";
-import { useNow } from "../../components/useNow";
-import { cn } from "../../lib/utils";
+import { Button } from "./ui/button";
+import { spanLabel } from "./slaTime";
+import { useNow } from "./useNow";
+import { cn } from "../lib/utils";
 
 interface RefreshStatusProps {
   /** Когда прочитаны самые старые данные на экране; null — ещё не прочитаны. */

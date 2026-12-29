@@ -2,7 +2,9 @@
 
 Вызывается из обработки trip.* до прогона правил: первые алерты рейса уже должны найти водителя и менеджера.
 Сотрудник без табельного номера или с дублем номера алерт получить не может — открывается TECH-EMPLOYEE
-администратору (5.9; AGENTS 4, п. 1), а рейс обрабатывается дальше без него.
+администратору (5.9; AGENTS 4, п. 1), а рейс обрабатывается дальше без него. Номер остаётся за тем TSOTR.ID,
+который пришёл с ним первым: дубль не меняет его карточку и не привязывается к ней. Если верный ID — второй,
+администратор отвязывает первый в консоли, и следующий снимок рейса привяжет верный.
 """
 
 from collections.abc import Sequence
@@ -48,15 +50,27 @@ class SyncTripEmployees:
             return None
         tabn = employee.tabn.strip()
         card = EmployeeCard(self._tokens.hash(tabn), tabn, employee.full_name, employee.email, employee.phone)
+        # Проверка — до записи: дубль не должен менять ФИО и контакты того, кому номер уже принадлежит.
+        if await self._is_duplicate(store, card.tabn_hash, employee.tms_employee_id):
+            await self._report(store, trip, employee, IdentityProblem.DUPLICATE_TABN)
+            return None
         employee_id = await store.employees.upsert_card(card)
         owner = await store.employees.link_identity(employee_id, IdentitySystem.TMS, employee.tms_employee_id)
-        tms_ids = await store.employees.external_ids(employee_id, IdentitySystem.TMS)
-        # Дубль: под одним табельным номером несколько TSOTR.ID, или этот TSOTR.ID уже у другого номера.
-        if owner != employee_id or len(set(tms_ids)) > 1:
+        if owner != employee_id:  # этот TSOTR.ID в тот же момент привязала другая транзакция
             await self._report(store, trip, employee, IdentityProblem.DUPLICATE_TABN)
             return None
         await self._technical_alerts.resolve(store, _values(employee), "identity_fixed")
         return employee_id
+
+    async def _is_duplicate(self, store: TripEventStore, tabn_hash: str, tms_employee_id: str) -> bool:
+        # Дубль: под этим табельным номером уже другой TSOTR.ID, или этот TSOTR.ID уже у другого номера.
+        holder = await store.employees.find_by_tabn(tabn_hash)
+        if holder is not None:
+            tms_ids = await store.employees.external_ids(holder.id, IdentitySystem.TMS)
+            if set(tms_ids) - {tms_employee_id}:
+                return True
+        owner = await store.employees.find_by_external_id(IdentitySystem.TMS, tms_employee_id)
+        return owner is not None and (holder is None or owner.id != holder.id)
 
     async def _report(self, store: TripEventStore, trip: Trip, employee: TmsEmployee, problem: IdentityProblem) -> None:
         # В журнал — только ID в TMS и роль: ФИО и контакты в журналы не пишутся (AGENTS 4, п. 23).

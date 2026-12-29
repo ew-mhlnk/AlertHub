@@ -82,6 +82,9 @@ def _parse_time(raw: object) -> time:
     if not isinstance(raw, str):
         raise DutyScheduleError("Время смены — строка вида ЧЧ:ММ")
     try:
-        return time.fromisoformat(raw)
+        parsed = time.fromisoformat(raw)
     except ValueError as error:
         raise DutyScheduleError(f"Время смены не разобрано: {raw}") from error
+    if parsed.tzinfo is not None:
+        raise DutyScheduleError(f"Время смены — без часового пояса, он задан в timezone: {raw}")
+    return parsed

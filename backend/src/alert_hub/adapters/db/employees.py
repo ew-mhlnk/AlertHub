@@ -23,6 +23,8 @@ _FIND_BY_EXTERNAL = text(
     "WHERE i.system = :system AND i.external_id = :external_id"
 )
 _IDENTITIES = text("SELECT system, external_id FROM external_identities WHERE employee_id = :id ORDER BY created_at")
+_LOCK_TABN = text("SELECT pg_advisory_xact_lock(hashtextextended(:tabn_hash, 0))")
+_FIND_BY_TABN = text(f"SELECT {_COLUMNS} FROM employees e WHERE e.tabn_hash = :tabn_hash")
 # Псевдонимизированная карточка не оживает: её ФИО и контакты не восстанавливаются (AGENTS 4, п. 23).
 _UPSERT = text(
     "INSERT INTO employees (tabn_hash, tabn, full_name, email, phone) VALUES (:tabn_hash, :tabn, :full_name, "
@@ -60,6 +62,12 @@ class SqlEmployees:
     async def get(self, employee_id: UUID) -> Employee | None:
         """Сотрудник по внутреннему ID."""
         row = (await self._connection.execute(_GET, {"id": employee_id})).first()
+        return None if row is None else await self._employee(row)
+
+    async def find_by_tabn(self, tabn_hash: str) -> Employee | None:
+        """Сотрудник по хэшу табельного номера; номер заблокирован до конца транзакции, даже если карточки ещё нет."""
+        await self._connection.execute(_LOCK_TABN, {"tabn_hash": tabn_hash})
+        row = (await self._connection.execute(_FIND_BY_TABN, {"tabn_hash": tabn_hash})).first()
         return None if row is None else await self._employee(row)
 
     async def upsert_card(self, card: EmployeeCard) -> UUID:

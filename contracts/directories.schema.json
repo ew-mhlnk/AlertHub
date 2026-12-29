@@ -398,7 +398,8 @@
             "audit_log",
             "directory_revisions",
             "processed_messages",
-            "idempotency_keys"
+            "idempotency_keys",
+            "scheduled_jobs"
           ]
         },
         "retention_days": {

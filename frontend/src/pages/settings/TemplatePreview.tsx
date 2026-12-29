@@ -8,6 +8,7 @@ export const PLACEHOLDERS: { key: string; label: string; sample: string }[] = [
   { key: "tms_trip_id", label: "Рейс", sample: "T-10447" },
   { key: "unit_id", label: "Трекер", sample: "U-118" },
   { key: "compartment", label: "Камера", sample: "1" },
+  { key: "sensor", label: "Датчик", sample: "temp-1" },
   { key: "triggered_at", label: "Время", sample: "01.12.2026 16:54" },
   { key: "reaction_url", label: "Ссылка для ответа", sample: "https://alerthub/r/…" },
   { key: "late_note", label: "Пометка об опоздании", sample: "" },

@@ -17,6 +17,7 @@ TEMPLATE_FIELDS: frozenset[str] = frozenset(
         "tms_trip_id",
         "unit_id",
         "compartment",
+        "sensor",
         "triggered_at",
         "late_note",
         "reaction_url",

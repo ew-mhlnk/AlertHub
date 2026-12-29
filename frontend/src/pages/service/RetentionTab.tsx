@@ -21,6 +21,7 @@ const KIND_LABELS: Record<string, string> = {
   directory_revisions: "Старые версии справочников",
   processed_messages: "Отметки обработанных сообщений",
   idempotency_keys: "Ключи повторных запросов",
+  scheduled_jobs: "Завершённые фоновые задачи и отправки webhooks",
 };
 
 export function RetentionTab({ api, canEdit }: { api: AdminApi; canEdit: boolean }) {

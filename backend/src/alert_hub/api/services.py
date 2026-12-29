@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 
+from alert_hub.api.alert_reads import AlertReads, build_alert_reads
 from alert_hub.api.console_services import ConsolePorts, ConsoleServices, build_console_services
 from alert_hub.api.metrics_service import MetricsService
 from alert_hub.application.ports.admin import AdminUnitOfWorkFactory, DeadLetterReplayer
@@ -37,11 +38,10 @@ from alert_hub.application.use_cases.event_unit_maintenance import (
 )
 from alert_hub.application.use_cases.finish_idempotent_request import FinishIdempotentRequest
 from alert_hub.application.use_cases.get_directory import GetDirectory
-from alert_hub.application.use_cases.list_alerts import ListAlerts
+from alert_hub.application.use_cases.identify_reaction_link import IdentifyReactionLink
 from alert_hub.application.use_cases.list_api_clients import ListApiClients
 from alert_hub.application.use_cases.list_directories import ListDirectories
 from alert_hub.application.use_cases.list_dlq_messages import ListDlqMessages
-from alert_hub.application.use_cases.list_employee_alerts import ListEmployeeAlerts
 from alert_hub.application.use_cases.list_webhook_subscriptions import ListWebhookSubscriptions
 from alert_hub.application.use_cases.react_via_api import ReactViaApi
 from alert_hub.application.use_cases.react_via_link import ReactViaLink
@@ -52,8 +52,6 @@ from alert_hub.application.use_cases.replace_directory import ReplaceDirectory
 from alert_hub.application.use_cases.resend_notification import ResendNotification
 from alert_hub.application.use_cases.resolve_dlq_message import ResolveDlqMessage
 from alert_hub.application.use_cases.set_unit_maintenance import SetUnitMaintenance
-from alert_hub.application.use_cases.show_alert import ShowAlert
-from alert_hub.application.use_cases.show_alert_timeline import ShowAlertTimeline
 from alert_hub.application.use_cases.show_reaction_link import ShowReactionLink
 
 
@@ -144,16 +142,6 @@ class ApiGuards:
 
 
 @dataclass(frozen=True, slots=True)
-class AlertReads:
-    """Сценарии чтения алертов: список, карточка, журнал, «мои алерты»."""
-
-    list_alerts: ListAlerts
-    show_alert: ShowAlert
-    show_timeline: ShowAlertTimeline
-    list_employee_alerts: ListEmployeeAlerts
-
-
-@dataclass(frozen=True, slots=True)
 class ApiServices:
     """Готовые сценарии для роутеров."""
 
@@ -164,6 +152,7 @@ class ApiServices:
     finish_idempotent: FinishIdempotentRequest
     react_via_api: ReactViaApi
     show_link: ShowReactionLink
+    identify_link: IdentifyReactionLink
     react_via_link: ReactViaLink
     react_via_messenger: ReactViaMessenger
     close_alert: CloseAlertManually
@@ -192,6 +181,7 @@ def build_api_services(ports: ApiPorts, messengers: MessengerSecrets, guards: Ap
         finish_idempotent=FinishIdempotentRequest(guards.idempotency),
         react_via_api=ReactViaApi(ports.unit_of_work, record),
         show_link=ShowReactionLink(ports.unit_of_work, ports.tokens, ports.clock),
+        identify_link=IdentifyReactionLink(ports.unit_of_work, ports.tokens),
         react_via_link=ReactViaLink(ports.unit_of_work, ports.tokens, record, ports.clock),
         react_via_messenger=ReactViaMessenger(ports.unit_of_work, record),
         close_alert=CloseAlertManually(ports.unit_of_work, journal, ports.clock),
@@ -199,15 +189,11 @@ def build_api_services(ports: ApiPorts, messengers: MessengerSecrets, guards: Ap
         set_maintenance=SetUnitMaintenance(ports.maintenance_unit_of_work, ports.clock),
         resend=ResendNotification(ports.unit_of_work, ports.clock),
         check_trip=ports.check_trip,
-        reads=_reads(ports.alert_queries),
+        reads=build_alert_reads(ports.alert_queries),
         accept_event=_accept_event(ports),
         admin=None if ports.admin is None else _admin(ports.admin, ports.tokens),
         console=None if ports.console is None else build_console_services(ports.console, ports.tokens, ports.clock),
     )
-
-
-def _reads(queries: AlertQueries) -> AlertReads:
-    return AlertReads(ListAlerts(queries), ShowAlert(queries), ShowAlertTimeline(queries), ListEmployeeAlerts(queries))
 
 
 def _accept_event(ports: ApiPorts) -> AcceptExternalEvent:

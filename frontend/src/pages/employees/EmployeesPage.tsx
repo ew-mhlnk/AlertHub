@@ -92,7 +92,7 @@ function EmployeesTable({ items, onOpen }: { items: Employee[]; onOpen: (employe
             <TableCell>
               <div className="flex flex-wrap gap-1">
                 {employee.identities.map((identity) => (
-                  <Badge key={identity.system} variant="outline">
+                  <Badge key={`${identity.system}:${identity.external_id}`} variant="outline">
                     {SYSTEM_LABELS[identity.system]}
                   </Badge>
                 ))}

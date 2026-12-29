@@ -28,7 +28,7 @@ export interface ConsoleApi {
   listEmployees(search: EmployeeSearch): Promise<ApiResult<EmployeePage>>;
   setEmployeeNotifications(id: string, muted: Channel[], reason: string): Promise<ApiResponse<Employee>>;
   linkIdentity(id: string, system: IdentitySystem, externalId: string): Promise<ApiResponse<Employee>>;
-  unlinkIdentity(id: string, system: IdentitySystem): Promise<ApiResponse<Employee>>;
+  unlinkIdentity(id: string, system: IdentitySystem, externalId: string): Promise<ApiResponse<Employee>>;
   createMessengerLink(id: string): Promise<ApiResponse<MessengerLink>>;
   getConsoleProfile(): Promise<ApiResponse<ConsoleProfile>>;
   listConsoleUsers(): Promise<ApiResponse<{ items: ConsoleUser[] }>>;
@@ -102,8 +102,12 @@ function employeesApi(accessToken: AccessToken): EmployeesApi {
         method: "POST",
         body: { system, external_id: externalId },
       }),
-    unlinkIdentity: (employeeId, system) =>
-      apiRequest(accessToken, `${employee(employeeId)}/identities/${encodeURIComponent(system)}`, { method: "DELETE" }),
+    unlinkIdentity: (employeeId, system, externalId) =>
+      apiRequest(
+        accessToken,
+        `${employee(employeeId)}/identities/${encodeURIComponent(system)}?${query({ external_id: externalId })}`,
+        { method: "DELETE" },
+      ),
     createMessengerLink: (employeeId) =>
       apiRequest(accessToken, `${employee(employeeId)}/messenger-links`, {
         method: "POST",

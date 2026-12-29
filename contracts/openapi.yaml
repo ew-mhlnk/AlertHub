@@ -393,7 +393,9 @@ paths:
       tags: [reaction-links]
       operationId: postReactionLinkReaction
       summary: Подтверждение реакции кнопкой на странице ссылки (тратит токен)
-      description: Токен одноразовый и привязан к `AlertAssignment`; повторное использование — `410` (FR-34).
+      description: |
+        Токен одноразовый и привязан к `AlertAssignment`; повторное использование — `410` (FR-34).
+        Повтор с тем же `Idempotency-Key` возвращает первый ответ вместе с `next_token`: ответ мог потеряться в сети.
       security: []
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -412,6 +414,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "410": { $ref: "#/components/responses/Gone" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
 
   /api/v1/employees/{employee_id}/alerts:
@@ -1004,7 +1007,10 @@ paths:
     delete:
       tags: [employees]
       operationId: unlinkEmployeeIdentity
-      summary: Отвязать все ID сотрудника в системе
+      summary: Отвязать ID сотрудника в системе — один или все
+      description: |
+        С `external_id` отвязывается только этот ID: так разбирают дубль табельного номера (`TECH-EMPLOYEE`, ТЗ 5.9),
+        не трогая верную привязку. Без него отвязываются все ID сотрудника в системе. Нет такого ID — `404`.
       x-scope: directories:manage
       x-console-roles: [admin]
       parameters:
@@ -1016,6 +1022,10 @@ paths:
           in: path
           required: true
           schema: { $ref: "#/components/schemas/IdentitySystem" }
+        - name: external_id
+          in: query
+          required: false
+          schema: { type: string, minLength: 1, maxLength: 128 }
       responses:
         "200":
           description: Сотрудник

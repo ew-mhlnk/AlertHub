@@ -10,7 +10,7 @@ x-backend-env: &backend-env
   ALERTHUB_LOG_LEVEL: ${ALERTHUB_LOG_LEVEL:-INFO}
   ALERTHUB_PFT_BASE_URL: http://pft-mock:8081
   # Этап 6: read-only эндпоинт документов TmsBridge (ТЗ 5.8; AGENTS 4, п. 9), локально — заглушка tms-mock.
-  ALERTHUB_TMS_BRIDGE_URL: http://tms-mock:8082
+  ALERTHUB_TMS_BRIDGE_URL: ${ALERTHUB_TMS_BRIDGE_URL:-http://tms-mock:8082}
   # Этап 3: ключ HMAC для хэшей токенов ссылок, ключей API и табельных номеров (NFR-9) и каналы-заглушки.
   ALERTHUB_HASH_KEY: ${ALERTHUB_HASH_KEY:-alerthub-hash-key-local}
   ALERTHUB_REACTION_URL_BASE: ${ALERTHUB_REACTION_URL_BASE:-http://localhost:8080/r/}
@@ -53,6 +53,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres-local}
       ALERTHUB_OWNER_PASSWORD: ${ALERTHUB_OWNER_PASSWORD:-alerthub-owner-local}
       ALERTHUB_APP_PASSWORD: ${ALERTHUB_APP_PASSWORD:-alerthub-app-local}
+      TMS_BRIDGE_DB_PASSWORD: ${TMS_BRIDGE_DB_PASSWORD:-tms-bridge-local}
       TZ: UTC
     volumes:
       - ./infra/postgres/01-roles.sh:/docker-entrypoint-initdb.d/01-roles.sh:ro
@@ -173,6 +174,42 @@ services:
     depends_on:
       broker-setup:
         condition: service_completed_successfully
+
+  # Настоящий мост к Oracle вместо tms-mock. Нужны адрес и пароль базы: docker compose --profile oracle up -d tms-bridge
+  # и ALERTHUB_TMS_BRIDGE_URL=http://tms-bridge:8082 (см. tms_bridge/README.md).
+  tms-bridge:
+    build: ./tms_bridge
+    image: tms-bridge:local
+    profiles: ["oracle"]
+    environment:
+      TMS_BRIDGE_ORACLE_DSN: ${TMS_BRIDGE_ORACLE_DSN:-}
+      TMS_BRIDGE_ORACLE_USER: ${TMS_BRIDGE_ORACLE_USER:-ALERTHUB_RO}
+      TMS_BRIDGE_ORACLE_PASSWORD: ${TMS_BRIDGE_ORACLE_PASSWORD:-}
+      TMS_BRIDGE_RABBITMQ_URL: *mock-rabbit
+      TMS_BRIDGE_DATABASE_URL: postgresql://tms_bridge:${TMS_BRIDGE_DB_PASSWORD:-tms-bridge-local}@postgres:5432/alerthub
+      TMS_BRIDGE_TMS_ZONE: ${TMS_BRIDGE_TMS_ZONE:-Europe/Minsk}
+    depends_on:
+      broker-setup:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8082/health/ready', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  # Пустая Oracle для тестов моста (make check-tms-bridge). Данных TMS в ней нет.
+  oracle-test:
+    image: gvenzl/oracle-free:23-slim-faststart
+    profiles: ["oracle-test"]
+    environment:
+      ORACLE_PASSWORD: ${ORACLE_TEST_PASSWORD:-local_test_only}
+    ports:
+      - "${ORACLE_TEST_HOST_PORT:-21521}:1521"
+    healthcheck:
+      test: ["CMD", "healthcheck.sh"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
 
   channels-mock:
     build: ./mocks

@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CHECKED_DIRS = ("backend/src", "backend/alembic", "mocks", "tests")
+CHECKED_DIRS = ("backend/src", "backend/alembic", "mocks", "tests", "tms_bridge/src", "tms_bridge/tests")
 MAX_FILE_LINES = 250
 MAX_FUNCTION_LINES = 30
 

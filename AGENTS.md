@@ -86,7 +86,7 @@ alert-hub/
 ¦       +-- api/                     # Клиент, сгенерированный из contracts/openapi.yaml
 ¦       +-- pages/                   # 1 страница = 1 папка (alerts, directories, reaction-link, ...)
 ¦       L-- components/              # Переиспользуемые компоненты без бизнес-логики
-+-- tms_bridge/                      # Отдельный сервис-адаптер для Oracle 19 (5.10)
++-- tms_bridge/                      # Отдельный сервис-адаптер для Oracle 19 (5.10): sql/ для Oracle, src/, tests/
 +-- mocks/                           # pft-mock, tms-mock, channels-mock, oidc-mock для Compose и тестов
 L-- tests/
     +-- unit/                        # Тесты domain/rules и domain/alerts (покрытие >= 80%, NFR-10)

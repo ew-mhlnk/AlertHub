@@ -3,6 +3,7 @@ import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 
 import type { AdminApi } from "../../api/admin";
+import type { Position } from "../../api/console";
 import { ApiErrorView } from "../../components/ApiErrorView";
 import { Loading } from "../../components/ListState";
 import { PageHeader } from "../../components/PageHeader";
@@ -13,6 +14,7 @@ import { SortHead } from "../../components/SortHead";
 import { NothingFound, TableSearch } from "../../components/TableSearch";
 import { useTableView } from "../../components/useTableView";
 import { REQUIRED_ROLES, TRIP_ROLES, type RecipientRoleRecord } from "./model";
+import { positionTitle, usePositions } from "./positions";
 import { roleCode } from "./roleCode";
 import { RoleDialog } from "./RoleDialog";
 import { SaveBar } from "./SaveBar";
@@ -20,6 +22,7 @@ import { useDirectoryDraft } from "./useDirectoryDraft";
 
 export function RolesPage({ api, canEdit }: { api: AdminApi; canEdit: boolean }) {
   const roles = useDirectoryDraft<RecipientRoleRecord>(api, "recipient_roles");
+  const positions = usePositions(api);
   const [editing, setEditing] = useState<RecipientRoleRecord | null>(null);
   const apply = (role: RecipientRoleRecord) => {
     roles.setItems((items) =>
@@ -48,13 +51,16 @@ export function RolesPage({ api, canEdit }: { api: AdminApi; canEdit: boolean })
         <Card className="overflow-hidden">
           <RolesTable
             items={roles.items}
+            positions={positions}
             canEdit={canEdit}
             onEdit={setEditing}
             onRemove={(code) => roles.setItems((items) => items.filter((item) => item.code !== code))}
           />
         </Card>
       )}
-      {editing !== null && <RoleDialog role={editing} onClose={() => setEditing(null)} onApply={apply} />}
+      {editing !== null && (
+        <RoleDialog role={editing} positions={positions} onClose={() => setEditing(null)} onApply={apply} />
+      )}
       <SaveBar dirty={roles.dirty} canEdit={canEdit} onSave={roles.save} onReset={roles.reset} />
     </>
   );
@@ -62,15 +68,16 @@ export function RolesPage({ api, canEdit }: { api: AdminApi; canEdit: boolean })
 
 interface TableProps {
   items: RecipientRoleRecord[];
+  positions: Position[] | null;
   canEdit: boolean;
   onEdit: (role: RecipientRoleRecord) => void;
   onRemove: (code: string) => void;
 }
 
-function RolesTable({ items, canEdit, onEdit, onRemove }: TableProps) {
+function RolesTable({ items, positions, canEdit, onEdit, onRemove }: TableProps) {
   const view = useTableView(items, {
-    columns: { title: (role) => role.title, positions: positionsText },
-    search: (role) => [role.title, positionsText(role)].join(" "),
+    columns: { title: (role) => role.title, positions: (role) => positionsText(role, positions) },
+    search: (role) => [role.title, positionsText(role, positions)].join(" "),
   });
   return (
     <>
@@ -89,7 +96,14 @@ function RolesTable({ items, canEdit, onEdit, onRemove }: TableProps) {
         </TableHeader>
         <TableBody>
           {view.rows.map(({ item: role }) => (
-            <RoleRow key={role.code} role={role} canEdit={canEdit} onEdit={onEdit} onRemove={onRemove} />
+            <RoleRow
+              key={role.code}
+              role={role}
+              positions={positions}
+              canEdit={canEdit}
+              onEdit={onEdit}
+              onRemove={onRemove}
+            />
           ))}
         </TableBody>
       </Table>
@@ -98,21 +112,30 @@ function RolesTable({ items, canEdit, onEdit, onRemove }: TableProps) {
   );
 }
 
-function positionsText(role: RecipientRoleRecord): string {
+function positionsText(role: RecipientRoleRecord, positions: Position[] | null): string {
   if (TRIP_ROLES.includes(role.code)) {
     return "Из рейса или заказа";
   }
-  return role.position_codes?.length ? role.position_codes.join(", ") : "Только назначенные дежурные";
+  return role.position_codes?.length
+    ? role.position_codes.map((code) => positionTitle(positions, code)).join(", ")
+    : "Только назначенные дежурные";
 }
 
-function RoleRow({ role, canEdit, onEdit, onRemove }: Omit<TableProps, "items"> & { role: RecipientRoleRecord }) {
+function RoleRow({
+  role,
+  positions,
+  canEdit,
+  onEdit,
+  onRemove,
+}: Omit<TableProps, "items"> & { role: RecipientRoleRecord }) {
+  const text = positionsText(role, positions);
   return (
     <TableRow data-testid="role-row">
       <TableCell className="max-w-80 truncate font-medium" title={role.title}>
         {role.title}
       </TableCell>
-      <TableCell className="max-w-0 truncate text-muted-foreground" title={positionsText(role)}>
-        {positionsText(role)}
+      <TableCell className="max-w-0 truncate text-muted-foreground" title={text}>
+        {text}
       </TableCell>
       <TableCell className="text-right whitespace-nowrap">
         {canEdit && (

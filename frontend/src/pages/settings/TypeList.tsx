@@ -2,7 +2,7 @@
 import { Card, CardHeader, CardTitle } from "../../components/ui/card";
 import { cn } from "../../lib/utils";
 import { CATEGORY_LABELS } from "../../components/alertLabels";
-import { CategoryIcon } from "../../components/CategoryIcon";
+import { CategoryHeading } from "../../components/CategoryIcon";
 import { groupTypes, type AlertTypeRecord } from "./model";
 
 interface TypeListProps {
@@ -23,11 +23,9 @@ export function TypeList({ types, selected, onSelect, badge }: TypeListProps) {
           <section
             key={category}
             aria-label={CATEGORY_LABELS[category]}
-            className="flex flex-col gap-0.5 pb-2 last:pb-0"
+            className="flex flex-col gap-0.5 pb-3 last:pb-0"
           >
-            <h3 className="flex items-center gap-2 px-2 pt-2 pb-1 text-xs font-semibold text-muted-foreground">
-              <CategoryIcon category={category} decorative /> {CATEGORY_LABELS[category]}
-            </h3>
+            <CategoryHeading category={category} className="mb-1 rounded-md" />
             {items.map((type) => (
               <button
                 key={type.code}

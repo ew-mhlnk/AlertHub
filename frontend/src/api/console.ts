@@ -14,6 +14,7 @@ export type ConsoleRole = Schemas["ConsoleRole"];
 export type ConsoleProfile = Schemas["ConsoleProfile"];
 export type ConsoleUser = Schemas["ConsoleUser"];
 export type ChannelStatus = Schemas["ChannelStatus"];
+export type Position = Schemas["Position"];
 export type TestResult = Schemas["TestResult"];
 export type MessengerLink = Schemas["MessengerLink"];
 export type WebhookDelivery = Schemas["WebhookDelivery"];
@@ -33,6 +34,8 @@ export type DeliverySortField = NonNullable<
 
 export interface ConsoleApi {
   listEmployees(search: EmployeeSearch): Promise<ApiResult<EmployeePage>>;
+  /** Должности TMS, на которых сейчас кто-то работает. */
+  listPositions(): Promise<ApiResponse<{ items: Position[] }>>;
   setEmployeeNotifications(id: string, muted: Channel[], reason: string): Promise<ApiResponse<Employee>>;
   linkIdentity(id: string, system: IdentitySystem, externalId: string): Promise<ApiResponse<Employee>>;
   unlinkIdentity(id: string, system: IdentitySystem, externalId: string): Promise<ApiResponse<Employee>>;
@@ -63,6 +66,7 @@ export function createConsoleApi(accessToken: AccessToken): ConsoleApi {
   return {
     ...employeesApi(accessToken),
     getConsoleProfile: () => apiRequest(accessToken, "/api/v1/console/me"),
+    listPositions: () => apiRequest(accessToken, "/api/v1/positions"),
     listConsoleUsers: () => apiRequest(accessToken, "/api/v1/console-users"),
     setConsoleUserRoles: (subject, roles, reason, displayName) =>
       apiRequest(accessToken, `/api/v1/console-users/${id(subject)}`, {

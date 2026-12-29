@@ -4,8 +4,8 @@ import { Fragment, useState } from "react";
 
 import type { AdminApi } from "../../api/admin";
 import { SeverityBadge } from "../../components/AlertBadges";
-import { CATEGORY_LABELS, SEVERITY_LABELS, SEVERITY_ORDER } from "../../components/alertLabels";
-import { CategoryIcon } from "../../components/CategoryIcon";
+import { SEVERITY_LABELS, SEVERITY_ORDER } from "../../components/alertLabels";
+import { CategoryHeading } from "../../components/CategoryIcon";
 import { ApiErrorView } from "../../components/ApiErrorView";
 import { Loading } from "../../components/ListState";
 import { PageHeader } from "../../components/PageHeader";
@@ -103,11 +103,9 @@ function TypesTable({ types, canEdit, onUpdate, onEdit }: TypesTableProps) {
         <TableBody>
           {groupTypes(view.rows.map(({ item }) => item)).map(([category, items]) => (
             <Fragment key={category}>
-              <TableRow className="bg-muted/50">
-                <TableCell colSpan={6} className="h-10">
-                  <span className="flex items-center gap-2 font-semibold">
-                    <CategoryIcon category={category} decorative /> {CATEGORY_LABELS[category]}
-                  </span>
+              <TableRow className="hover:bg-transparent">
+                <TableCell colSpan={6} className="h-10 p-0 first:pl-0 last:pr-0">
+                  <CategoryHeading category={category} className="h-10 px-4 text-sm" />
                 </TableCell>
               </TableRow>
               {items.map((type) => (

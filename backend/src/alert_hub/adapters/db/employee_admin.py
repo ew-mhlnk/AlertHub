@@ -1,5 +1,6 @@
 """PostgreSQL: сотрудники для консоли — поиск, отключённые каналы, привязки ID и коды привязки мессенджера."""
 
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 from uuid import UUID
@@ -8,7 +9,7 @@ from sqlalchemy import Row, text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from alert_hub.adapters.db.sorted_pages import ListSpec, by_number, by_text, list_queries, read_page
-from alert_hub.application.ports.console_admin import EmployeeQuery, EmployeeSort
+from alert_hub.application.ports.console_admin import EmployeeQuery, EmployeeSort, TmsPosition
 from alert_hub.application.ports.pages import Page
 from alert_hub.domain.identity.employee import Employee, ExternalIdentity
 from alert_hub.domain.models.enums import Channel, IdentitySystem
@@ -37,6 +38,13 @@ _SEARCH = list_queries(
     )
 )
 _GET = text(f"SELECT {_COLUMNS} {_FROM}WHERE e.id = :id GROUP BY e.id")
+# Название должности могли поправить в TMS: берём из самого свежего события.
+_POSITIONS = text(
+    "SELECT position_code AS code, count(*) AS employees, "
+    "(array_agg(position_title ORDER BY tms_version DESC NULLS LAST) FILTER (WHERE position_title IS NOT NULL))[1] "
+    "AS title FROM employees WHERE active AND pseudonymized_at IS NULL AND position_code IS NOT NULL "
+    "GROUP BY position_code ORDER BY title NULLS LAST, position_code"
+)
 _MUTE = text("UPDATE employees SET muted_channels = :channels, updated_at = now() WHERE id = :id RETURNING id")
 _LINK = text(
     "INSERT INTO external_identities (employee_id, system, external_id) VALUES (:id, :system, :external_id) "
@@ -74,6 +82,11 @@ class SqlEmployeeAdmin:
         """Сотрудник или None."""
         row = (await self._connection.execute(_GET, {"id": employee_id})).first()
         return None if row is None else _employee(row)
+
+    async def positions(self) -> Sequence[TmsPosition]:
+        """Должности, на которых сейчас есть работающие сотрудники."""
+        rows = await self._connection.execute(_POSITIONS)
+        return [TmsPosition(row.code, row.title, row.employees) for row in rows]
 
     async def set_muted_channels(self, employee_id: UUID, channels: frozenset[Channel]) -> bool:
         """False — сотрудника нет."""

@@ -12,6 +12,7 @@ from alert_hub.application.use_cases.console_channels import ListChannels, SendT
 from alert_hub.application.use_cases.console_employees import (
     LinkEmployeeIdentity,
     ListEmployees,
+    ListPositions,
     SetEmployeeChannels,
     UnlinkEmployeeIdentity,
 )
@@ -41,6 +42,7 @@ class EmployeeServices:
     """Сотрудники."""
 
     list_employees: ListEmployees
+    list_positions: ListPositions
     set_channels: SetEmployeeChannels
     link_identity: LinkEmployeeIdentity
     unlink_identity: UnlinkEmployeeIdentity
@@ -68,6 +70,7 @@ def build_console_services(ports: ConsolePorts, tokens: TokenHasher, clock: Cloc
     unit_of_work = ports.unit_of_work
     employees = EmployeeServices(
         list_employees=ListEmployees(unit_of_work),
+        list_positions=ListPositions(unit_of_work),
         set_channels=SetEmployeeChannels(unit_of_work),
         link_identity=LinkEmployeeIdentity(unit_of_work),
         unlink_identity=UnlinkEmployeeIdentity(unit_of_work),

@@ -53,6 +53,7 @@ ACCESS_RULES: dict[str, Access] = {
     "listConsoleUsers": Access("console_users:manage", frozenset({ADMIN, AUDITOR})),
     "setConsoleUserRoles": Access("console_users:manage", frozenset({ADMIN})),
     "listEmployees": Access("directories:manage", frozenset({ADMIN, AUDITOR, OPERATOR})),
+    "listPositions": Access("directories:manage", frozenset({ADMIN, AUDITOR})),
     "setEmployeeNotifications": Access("directories:manage", frozenset({ADMIN})),
     "linkEmployeeIdentity": Access("directories:manage", frozenset({ADMIN})),
     "unlinkEmployeeIdentity": Access("directories:manage", frozenset({ADMIN})),

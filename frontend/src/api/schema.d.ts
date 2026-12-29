@@ -753,6 +753,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/positions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Должности TMS, на которых сейчас работают сотрудники (для ролей, D-16) */
+        get: operations["listPositions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/employees/{employee_id}/notifications": {
         parameters: {
             query?: never;
@@ -1459,6 +1476,17 @@ export interface components {
             active: boolean;
             identities: components["schemas"]["Identity"][];
             muted_channels: components["schemas"]["Channel"][];
+        };
+        Position: {
+            /** @description TSOTR.KDOL */
+            code: string;
+            /** @description null — TMS ещё не прислала название */
+            title: string | null;
+            /** @description Сколько сотрудников сейчас работает */
+            employees: number;
+        };
+        PositionList: {
+            items: components["schemas"]["Position"][];
         };
         EmployeePage: {
             items: components["schemas"]["Employee"][];
@@ -2939,6 +2967,29 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    listPositions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Все должности по названию */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PositionList"];
+                };
+            };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             429: components["responses"]["TooManyRequests"];

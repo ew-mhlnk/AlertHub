@@ -1,5 +1,6 @@
 // Админ-API для консоли: справочники, DLQ, клиенты API, подписки webhooks (ТЗ 7.2; AGENTS 4, пп. 21, 22, 29).
-import type { components } from "./schema";
+import { sortParams, type Sort } from "../components/sorting";
+import type { components, operations } from "./schema";
 
 import type { ApiResult } from "./alerts";
 import { createConsoleApi, type ConsoleApi } from "./console";
@@ -23,12 +24,14 @@ export type WebhookCreate = Schemas["WebhookSubscriptionCreate"];
 export type WebhookCreated = Schemas["WebhookSubscriptionCreated"];
 export type WebhookEventType = Schemas["WebhookEventType"];
 
+export type DlqSortField = NonNullable<NonNullable<operations["listDlqMessages"]["parameters"]["query"]>["sort"]>;
+
 /** То, что нужно страницам администрирования. Интерфейс позволяет подменять API в тестах. */
 export interface AdminApi extends ConsoleApi {
   listDirectories(): Promise<ApiResponse<{ items: DirectoryHead[] }>>;
   getDirectory(name: DirectoryName): Promise<ApiResponse<Directory>>;
   replaceDirectory(name: DirectoryName, etag: string, reason: string, items: object[]): Promise<ApiResponse<Directory>>;
-  listDlq(status: DlqStatus | "", cursor: string | null): Promise<ApiResult<DlqPage>>;
+  listDlq(status: DlqStatus | "", cursor: string | null, sort?: Sort<DlqSortField> | null): Promise<ApiResult<DlqPage>>;
   resolveDlq(id: string, action: "replay" | "discard", reason: string): Promise<ApiResponse<DlqMessage>>;
   listApiClients(cursor: string | null): Promise<ApiResult<ApiClientPage>>;
   createApiClient(client: ApiClientCreate): Promise<ApiResponse<ApiClientCreated>>;
@@ -52,8 +55,13 @@ export function createAdminApi(accessToken: AccessToken): AdminApi {
         body: { reason, items },
         headers: { "If-Match": etag },
       }),
-    listDlq: async (status, cursor) =>
-      asPage(await apiRequest(accessToken, `/api/v1/dlq/messages?${query({ status, cursor, limit: PAGE_SIZE })}`)),
+    listDlq: async (status, cursor, sort) =>
+      asPage(
+        await apiRequest(
+          accessToken,
+          `/api/v1/dlq/messages?${query({ status, cursor, ...sortParams(sort), limit: PAGE_SIZE })}`,
+        ),
+      ),
     resolveDlq: (messageId, action, reason) =>
       apiRequest(accessToken, `/api/v1/dlq/messages/${id(messageId)}/${action}`, { method: "POST", body: { reason } }),
     listApiClients: async (cursor) =>

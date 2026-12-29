@@ -1,4 +1,4 @@
-// Страница «Алерты»: вкладки-срезы и список от новых к старым с фильтрами (ТЗ 7.1). Вкладка и фильтры — в адресе.
+// Страница «Алерты»: вкладки-срезы и список с фильтрами и сортировкой (ТЗ 7.1). Вкладка, фильтры и порядок — в адресе.
 // Фильтры применяются кнопкой «Найти», следующая страница — кнопкой «Показать ещё» (курсор API).
 // Раз в 30 с показанные строки читаются заново.
 import { BellOffIcon } from "lucide-react";
@@ -62,7 +62,13 @@ export function AlertsPage({ api, onOpen }: AlertsPageProps) {
             {list.error}
           </p>
         )}
-        <AlertsTable items={list.items} onOpen={onOpen} />
+        {(list.loading || list.items.length > 0) && (
+          <AlertsTable
+            items={list.items}
+            sorting={{ sort: view.sort, onSort: (sort) => apply({ ...view, sort }) }}
+            onOpen={onOpen}
+          />
+        )}
         {!list.loading && list.error === null && list.items.length === 0 && (
           <EmptyState icon={BellOffIcon} title="Здесь алертов нет">
             Проверьте другие вкладки или измените фильтры.

@@ -11,8 +11,8 @@ from typing import Annotated
 from pydantic import AwareDatetime, BaseModel, Field, field_validator
 
 from alert_hub.api.pagination import DEFAULT_LIMIT, MAX_LIMIT, page_request
-from alert_hub.application.ports.alert_queries import AlertFilter
-from alert_hub.application.ports.pages import PageRequest
+from alert_hub.application.ports.alert_queries import AlertFilter, AlertSort
+from alert_hub.application.ports.pages import PageRequest, SortOrder
 from alert_hub.domain.alerts.statuses import AlertStatus, AssignmentStatus
 from alert_hub.domain.models.enums import AlertCategory, IdentitySystem, Severity
 
@@ -30,14 +30,35 @@ class PageQuery(BaseModel):
         return page_request(self.cursor, self.limit)
 
 
-class AlertListQuery(PageQuery):
-    """Фильтры GET /alerts."""
+class SortDirection(StrEnum):
+    """Направление сортировки."""
 
+    ASC = "asc"
+    DESC = "desc"
+
+
+class SortedPageQuery(PageQuery):
+    """Страница с сортировкой: sort — поле (список полей у каждого ресурса свой), без него — от новых к старым."""
+
+    sort: StrEnum | None = None
+    order: SortDirection = SortDirection.ASC
+
+    def page(self) -> PageRequest:
+        """Запрос страницы; курсор другой сортировки — InvalidCursorError (400)."""
+        order = None if self.sort is None else SortOrder(self.sort.value, self.order is SortDirection.DESC)
+        return page_request(self.cursor, self.limit, order)
+
+
+class AlertListQuery(SortedPageQuery):
+    """Фильтры и сортировка GET /alerts."""
+
+    sort: AlertSort | None = None
     status: str | None = Field(default=None, max_length=256)
     category: str | None = Field(default=None, max_length=256)
     severity: Severity | None = None
     type_code: ShortText = None
     tms_trip_id: ShortText = None
+    tms_order_id: ShortText = None
     unit_id: ShortText = None
     late: bool | None = None
     triggered_from: AwareDatetime | None = None
@@ -63,6 +84,7 @@ class AlertListQuery(PageQuery):
             severity=self.severity,
             type_code=self.type_code,
             tms_trip_id=self.tms_trip_id,
+            tms_order_id=self.tms_order_id,
             unit_id=self.unit_id,
             late=self.late,
             triggered_from=self.triggered_from,

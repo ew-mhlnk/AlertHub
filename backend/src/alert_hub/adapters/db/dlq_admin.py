@@ -6,15 +6,23 @@ from uuid import UUID
 from sqlalchemy import Row, text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from alert_hub.adapters.db.paging import cursor_values, page_of
-from alert_hub.application.ports.admin import DlqRecord, DlqStatus
+from alert_hub.adapters.db.sorted_pages import ListSpec, by_rank, by_text, by_time, list_queries, read_page
+from alert_hub.application.ports.admin import DlqRecord, DlqSort, DlqStatus
 from alert_hub.application.ports.pages import Page, PageRequest
 
 _COLUMNS = "id, source, routing_key, message_id, error, body, received_at, status"
-_LIST = text(
-    f"SELECT {_COLUMNS} FROM dlq_messages WHERE (CAST(:status AS text) IS NULL OR status = :status) "
-    "AND (CAST(:after_at AS timestamptz) IS NULL OR (received_at, id) < (CAST(:after_at AS timestamptz), :after_id)) "
-    "ORDER BY received_at DESC, id DESC LIMIT :limit"
+_LIST = list_queries(
+    ListSpec(
+        columns=_COLUMNS,
+        source="FROM dlq_messages WHERE (CAST(:status AS text) IS NULL OR status = :status)",
+        time="received_at",
+        sorts={
+            DlqSort.RECEIVED_AT: by_time("received_at"),
+            DlqSort.SOURCE: by_text("source"),
+            DlqSort.ERROR: by_text("left(error, 100)"),
+            DlqSort.STATUS: by_rank("status", list(DlqStatus)),
+        },
+    )
 )
 _LOCK = text(f"SELECT {_COLUMNS} FROM dlq_messages WHERE id = :id FOR UPDATE")
 _RESOLVE = text(
@@ -30,10 +38,10 @@ class SqlDlqAdmin:
         self._connection = connection
 
     async def list_messages(self, status: DlqStatus | None, page: PageRequest) -> Page[DlqRecord]:
-        """Сообщения от новых к старым."""
-        values = {"status": None if status is None else status.value, **cursor_values(page)}
-        rows = (await self._connection.execute(_LIST, values)).all()
-        return page_of([_record(row) for row in rows], page, lambda record: (record.received_at, record.id))
+        """Сообщения; без сортировки — от новых к старым."""
+        values = {"status": None if status is None else status.value}
+        rows, next_cursor = await read_page(self._connection, _LIST, values, page)
+        return Page([_record(row) for row in rows], next_cursor)
 
     async def lock(self, message_id: UUID) -> DlqRecord | None:
         """Сообщение под блокировкой строки."""

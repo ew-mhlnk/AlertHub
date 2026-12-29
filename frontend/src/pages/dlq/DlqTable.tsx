@@ -1,13 +1,15 @@
 // Таблица сообщений DLQ; у новых — кнопки «Повторить» и «Выбросить» с обязательной причиной.
 import { RotateCwIcon, Trash2Icon } from "lucide-react";
 
-import type { DlqMessage } from "../../api/admin";
+import type { DlqMessage, DlqSortField } from "../../api/admin";
 import type { ApiFailure } from "../../api/http";
 import { formatTime } from "../../components/alertLabels";
 import { ReasonDialog } from "../../components/ReasonDialog";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
+import { SortHead } from "../../components/SortHead";
+import type { Sorting } from "../../components/sorting";
 
 const STATUS: Record<DlqMessage["status"], { label: string; variant: "warning" | "success" | "neutral" }> = {
   new: { label: "ждёт разбора", variant: "warning" },
@@ -17,23 +19,29 @@ const STATUS: Record<DlqMessage["status"], { label: string; variant: "warning" |
 
 interface TableProps {
   items: DlqMessage[];
+  sorting: Sorting<DlqSortField>;
   canResolve: boolean;
   onResolve: (message: DlqMessage, action: "replay" | "discard", reason: string) => Promise<ApiFailure | null>;
 }
 
-export function DlqTable({ items, canResolve, onResolve }: TableProps) {
-  if (items.length === 0) {
-    return null;
-  }
+export function DlqTable({ items, sorting, canResolve, onResolve }: TableProps) {
   return (
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead>Получено</TableHead>
-          <TableHead>Источник</TableHead>
-          <TableHead>Ошибка</TableHead>
+          <SortHead field="received_at" sorting={sorting} descFirst>
+            Получено
+          </SortHead>
+          <SortHead field="source" sorting={sorting}>
+            Источник
+          </SortHead>
+          <SortHead field="error" sorting={sorting}>
+            Ошибка
+          </SortHead>
           <TableHead>Начало сообщения</TableHead>
-          <TableHead>Статус</TableHead>
+          <SortHead field="status" sorting={sorting}>
+            Статус
+          </SortHead>
           {canResolve && <TableHead />}
         </TableRow>
       </TableHeader>

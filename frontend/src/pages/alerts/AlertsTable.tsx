@@ -1,32 +1,46 @@
 // Таблица алертов: вся строка кликабельна, название — ссылка (можно открыть в новой вкладке).
-import type { AlertSummary } from "../../api/alerts";
+import type { AlertSortField, AlertSummary } from "../../api/alerts";
 import { AlertStatusBadge, SeverityBadge } from "../../components/AlertBadges";
 import { AlertTitle } from "../../components/AlertTitle";
 import { formatTime, SEVERITY_SWATCH } from "../../components/alertLabels";
 import { Badge } from "../../components/ui/badge";
 import { cn } from "../../lib/utils";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
+import { Table, TableBody, TableCell, TableHeader, TableRow } from "../../components/ui/table";
+import { SortHead } from "../../components/SortHead";
+import type { Sorting } from "../../components/sorting";
 
 interface AlertsTableProps {
   items: AlertSummary[];
+  sorting: Sorting<AlertSortField>;
   onOpen: (alertId: string) => void;
 }
 
-export function AlertsTable({ items, onOpen }: AlertsTableProps) {
-  if (items.length === 0) {
-    return null;
-  }
+export function AlertsTable({ items, sorting, onOpen }: AlertsTableProps) {
   return (
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead className="w-48">Сработал</TableHead>
-          <TableHead className="w-full min-w-72">Что случилось</TableHead>
-          <TableHead>Важность</TableHead>
-          <TableHead>Статус</TableHead>
-          <TableHead>Рейс</TableHead>
-          <TableHead>Заказ</TableHead>
-          <TableHead>Трекер</TableHead>
+          <SortHead field="triggered_at" sorting={sorting} descFirst className="w-48">
+            Сработал
+          </SortHead>
+          <SortHead field="title" sorting={sorting} className="w-full min-w-72">
+            Что случилось
+          </SortHead>
+          <SortHead field="severity" sorting={sorting} descFirst>
+            Важность
+          </SortHead>
+          <SortHead field="status" sorting={sorting}>
+            Статус
+          </SortHead>
+          <SortHead field="tms_trip_id" sorting={sorting}>
+            Рейс
+          </SortHead>
+          <SortHead field="tms_order_id" sorting={sorting}>
+            Заказ
+          </SortHead>
+          <SortHead field="unit_id" sorting={sorting}>
+            Трекер
+          </SortHead>
         </TableRow>
       </TableHeader>
       <TableBody>

@@ -10,6 +10,9 @@ import { Card } from "../../components/ui/card";
 import { Choice } from "../../components/ui/choice";
 import { Input } from "../../components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
+import { SortHead } from "../../components/SortHead";
+import { NothingFound, TableSearch } from "../../components/TableSearch";
+import { useTableView, type TableView } from "../../components/useTableView";
 import { toMinutes, toSeconds, type ThresholdRecord } from "./model";
 import { SaveBar } from "./SaveBar";
 import { useDirectoryDraft, type DirectoryDraft } from "./useDirectoryDraft";
@@ -34,6 +37,11 @@ const NEW_THRESHOLD: ThresholdRecord = {
 export function ThresholdsPage({ api, canEdit }: { api: AdminApi; canEdit: boolean }) {
   const draft = useDirectoryDraft<ThresholdRecord>(api, "liveness_thresholds");
   const roles = useRoleTitles(api);
+  const view = useThresholdsView(draft, roles);
+  const add = () => {
+    view.clear(); // иначе новая строка могла бы оказаться не видна
+    draft.setItems((items) => [...items, NEW_THRESHOLD]);
+  };
   return (
     <>
       <PageHeader
@@ -41,7 +49,7 @@ export function ThresholdsPage({ api, canEdit }: { api: AdminApi; canEdit: boole
         description="Если трекер или датчик молчит дольше порога, приходит алерт. Чем выше уровень, тем позже и выше по цепочке."
         actions={
           canEdit && (
-            <Button onClick={() => draft.setItems((items) => [...items, NEW_THRESHOLD])}>
+            <Button onClick={add}>
               <PlusIcon /> Добавить порог
             </Button>
           )
@@ -51,7 +59,7 @@ export function ThresholdsPage({ api, canEdit }: { api: AdminApi; canEdit: boole
       {draft.items === null && <Loading />}
       {draft.items !== null && (
         <Card className="overflow-hidden">
-          <ThresholdsTable draft={draft} roles={roles} disabled={!canEdit} />
+          <ThresholdsTable draft={draft} view={view} roles={roles} disabled={!canEdit} />
         </Card>
       )}
       <SaveBar dirty={draft.dirty} canEdit={canEdit} onSave={draft.save} onReset={draft.reset} />
@@ -67,8 +75,27 @@ interface RowProps {
   onRemove: () => void;
 }
 
+interface NumberFieldProps {
+  label: string;
+  min: number;
+  value: number;
+  disabled: boolean;
+  onChange: (value: number) => void;
+}
+
+function NumberField({ label, onChange, ...props }: NumberFieldProps) {
+  return (
+    <Input
+      type="number"
+      className="w-24"
+      aria-label={label}
+      onChange={(event) => onChange(Number(event.target.value))}
+      {...props}
+    />
+  );
+}
+
 function ThresholdRow({ item, roles, disabled, onChange, onRemove }: RowProps) {
-  const minutes = (value: string) => onChange({ silence_sec: Math.max(1, toSeconds(Number(value))) });
   return (
     <TableRow data-testid="threshold-row">
       <TableCell>
@@ -90,18 +117,21 @@ function ThresholdRow({ item, roles, disabled, onChange, onRemove }: RowProps) {
         />
       </TableCell>
       <TableCell>
-        <Input type="number" min={0} className="w-20" value={item.level} disabled={disabled} aria-label="Уровень"
-          onChange={(event) => onChange({ level: Number(event.target.value) })} />
+        <NumberField
+          label="Уровень"
+          min={0}
+          value={item.level}
+          disabled={disabled}
+          onChange={(level) => onChange({ level })}
+        />
       </TableCell>
       <TableCell>
-        <Input
-          type="number"
+        <NumberField
+          label="Тишина"
           min={1}
-          className="w-24"
           value={toMinutes(item.silence_sec)}
           disabled={disabled}
-          aria-label="Тишина"
-          onChange={(event) => minutes(event.target.value)}
+          onChange={(minutes) => onChange({ silence_sec: Math.max(1, toSeconds(minutes)) })}
         />
       </TableCell>
       <TableCell>
@@ -124,42 +154,68 @@ function ThresholdRow({ item, roles, disabled, onChange, onRemove }: RowProps) {
   );
 }
 
-const HEADERS = ["Что молчит", "Когда", "Уровень", "Тишина, мин", "Кому сообщать", ""];
+const HEADERS = [
+  { field: "subject", label: "Что молчит" },
+  { field: "context", label: "Когда" },
+  { field: "level", label: "Уровень" },
+  { field: "silence", label: "Тишина, мин" },
+  { field: "role", label: "Кому сообщать" },
+] as const;
+
+type ThresholdField = (typeof HEADERS)[number]["field"];
+
+function useThresholdsView({ items, revision }: DirectoryDraft<ThresholdRecord>, roles: Record<string, string>) {
+  const subject = (item: ThresholdRecord) => SUBJECTS[item.subject ?? "tracker"];
+  const context = (item: ThresholdRecord) => CONTEXTS[item.context];
+  const role = (item: ThresholdRecord) => roles[item.role] ?? item.role;
+  return useTableView<ThresholdRecord, ThresholdField>(items ?? [], {
+    columns: { subject, context, level: (item) => item.level, silence: (item) => item.silence_sec, role },
+    search: (item) => [subject(item), context(item), role(item)].join(" "),
+    heldBy: `${revision}:${items?.length}:${Object.keys(roles).length}`,
+  });
+}
 
 interface TableProps {
   draft: DirectoryDraft<ThresholdRecord>;
+  view: TableView<ThresholdRecord, ThresholdField>;
   roles: Record<string, string>;
   disabled: boolean;
 }
 
-function ThresholdsTable({ draft, roles, disabled }: TableProps) {
-  const items = draft.items ?? [];
+function ThresholdsTable({ draft, view, roles, disabled }: TableProps) {
   const update = (index: number, patch: Partial<ThresholdRecord>) =>
     draft.setItems((rows) => rows.map((row, position) => (position === index ? { ...row, ...patch } : row)));
-  if (items.length === 0) {
+  if (draft.items?.length === 0) {
     return <EmptyState icon={RadioTowerIcon} title="Порогов нет" />;
   }
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          {HEADERS.map((header) => (
-            <TableHead key={header}>{header}</TableHead>
+    <>
+      <TableSearch placeholder="Что молчит, когда или кому" value={view.query} onChange={view.onQuery} />
+      <Table>
+        <TableHeader>
+          <TableRow>
+            {HEADERS.map(({ field, label }) => (
+              <SortHead key={field} field={field} sorting={view}>
+                {label}
+              </SortHead>
+            ))}
+            <TableHead />
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {view.rows.map(({ item, index }) => (
+            <ThresholdRow
+              key={index}
+              item={item}
+              roles={roles}
+              disabled={disabled}
+              onChange={(patch) => update(index, patch)}
+              onRemove={() => draft.setItems((rows) => rows.filter((_, position) => position !== index))}
+            />
           ))}
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {items.map((item, index) => (
-          <ThresholdRow
-            key={index}
-            item={item}
-            roles={roles}
-            disabled={disabled}
-            onChange={(patch) => update(index, patch)}
-            onRemove={() => draft.setItems((rows) => rows.filter((_, position) => position !== index))}
-          />
-        ))}
-      </TableBody>
-    </Table>
+        </TableBody>
+      </Table>
+      {view.rows.length === 0 && <NothingFound />}
+    </>
   );
 }

@@ -11,19 +11,29 @@ from uuid import UUID
 
 
 @dataclass(frozen=True, slots=True)
-class PageCursor:
-    """Позиция в списке: время сортировки и id последней строки предыдущей страницы."""
+class SortOrder:
+    """Порядок списка: по какому полю и в какую сторону. Пустые значения всегда в конце."""
 
-    sort_at: datetime
+    field: str
+    descending: bool
+
+
+@dataclass(frozen=True, slots=True)
+class PageCursor:
+    """Последняя строка предыдущей страницы: значение сортировки (без order — время) и id."""
+
+    position: datetime | str
     row_id: UUID
+    order: SortOrder | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class PageRequest:
-    """Откуда (None — с начала) и сколько строк."""
+    """Откуда (None — с начала), сколько строк и в каком порядке (None — обычный порядок списка, по времени)."""
 
     after: PageCursor | None
     limit: int
+    order: SortOrder | None = None
 
 
 @dataclass(frozen=True, slots=True)

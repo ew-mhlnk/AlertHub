@@ -1,7 +1,8 @@
 // Чтение алертов консолью: список с фильтрами, карточка, журнал (ТЗ 7.1). Консоль — обычный клиент /api/v1:
 // запрос идёт с токеном входа (Authorization: Bearer), права по роли проверяет API (AGENTS 4, п. 21).
 import { apiRequest, type ApiResponse } from "./http";
-import type { components } from "./schema";
+import { sortParams, type Sort } from "../components/sorting";
+import type { components, operations } from "./schema";
 
 export type AlertPage = components["schemas"]["AlertPage"];
 /** Строка списка алертов. */
@@ -20,13 +21,22 @@ export type ResponseDeadline = components["schemas"]["ResponseDeadline"];
 export type RecipientRole = components["schemas"]["RecipientRole"];
 type ApiError = components["schemas"]["Error"];
 
-/** Фильтры списка; пустая строка или пустой список — фильтра нет. */
+export type AlertSortField = NonNullable<NonNullable<operations["listAlerts"]["parameters"]["query"]>["sort"]>;
+
+/** Фильтры и порядок списка; пустая строка или пустой список — фильтра нет. */
 export interface AlertFilter {
   statuses: AlertStatus[];
   categories: AlertCategory[];
   type_code: string;
   tms_trip_id: string;
+  tms_order_id: string;
   unit_id: string;
+  severity: components["schemas"]["Severity"] | "";
+  /** UTC, ISO 8601: сработали не раньше и строго до. */
+  triggered_from: string;
+  triggered_to: string;
+  /** null — от новых к старым. */
+  sort: Sort<AlertSortField> | null;
 }
 
 /** Выборка для обзора и счётчиков: статусы, группы, важность и/или начало периода (ТЗ 7.1). */
@@ -37,8 +47,6 @@ export interface AlertScan {
   /** UTC, ISO 8601; алерты, сработавшие начиная с этого момента. */
   triggeredFrom?: string;
 }
-
-export const EMPTY_FILTER: AlertFilter = { statuses: [], categories: [], type_code: "", tms_trip_id: "", unit_id: "" };
 
 /** Итог запроса: данные или ошибка с понятным текстом (401 — войти заново, 403 — нет прав). */
 export type ApiResult<T> = { kind: "ok"; data: T } | { kind: "error"; status: number; message: string };
@@ -100,10 +108,11 @@ export function createAlertsApi(accessToken: () => Promise<string | null>): Aler
     return result<T>(await fetch(path, { headers }));
   }
   return {
-    listAlerts: ({ statuses, categories, ...filter }, cursor) =>
+    listAlerts: ({ statuses, categories, sort, ...filter }, cursor) =>
       get<AlertPage>(
         `/api/v1/alerts?${query({
           ...filter,
+          ...sortParams(sort),
           status: statuses.join(","),
           category: categories.join(","),
           cursor,

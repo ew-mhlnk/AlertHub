@@ -9,6 +9,9 @@ import { PageHeader } from "../../components/PageHeader";
 import { Button } from "../../components/ui/button";
 import { Card } from "../../components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
+import { SortHead } from "../../components/SortHead";
+import { NothingFound, TableSearch } from "../../components/TableSearch";
+import { useTableView } from "../../components/useTableView";
 import { REQUIRED_ROLES, TRIP_ROLES, type RecipientRoleRecord } from "./model";
 import { roleCode } from "./roleCode";
 import { RoleDialog } from "./RoleDialog";
@@ -65,42 +68,33 @@ interface TableProps {
 }
 
 function RolesTable({ items, canEdit, onEdit, onRemove }: TableProps) {
+  const view = useTableView(items, {
+    columns: { title: (role) => role.title, positions: positionsText },
+    search: (role) => [role.title, positionsText(role)].join(" "),
+  });
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Роль</TableHead>
-          <TableHead className="w-full">Должности в TMS</TableHead>
-          <TableHead />
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {items.map((role) => (
-          <TableRow key={role.code} data-testid="role-row">
-            <TableCell className="max-w-80 truncate font-medium" title={role.title}>
-              {role.title}
-            </TableCell>
-            <TableCell className="max-w-0 truncate text-muted-foreground" title={positionsText(role)}>
-              {positionsText(role)}
-            </TableCell>
-            <TableCell className="text-right whitespace-nowrap">
-              {canEdit && (
-                <>
-                  <Button variant="ghost" size="icon-sm" aria-label={`Изменить: ${role.title}`} onClick={() => onEdit(role)}>
-                    <PencilIcon />
-                  </Button>
-                  {!REQUIRED_ROLES.includes(role.code) && (
-                    <Button variant="ghost" size="icon-sm" aria-label={`Удалить: ${role.title}`} onClick={() => onRemove(role.code)}>
-                      <Trash2Icon />
-                    </Button>
-                  )}
-                </>
-              )}
-            </TableCell>
+    <>
+      <TableSearch placeholder="Роль или должность" value={view.query} onChange={view.onQuery} />
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <SortHead field="title" sorting={view}>
+              Роль
+            </SortHead>
+            <SortHead field="positions" sorting={view} className="w-full">
+              Должности в TMS
+            </SortHead>
+            <TableHead />
           </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+        </TableHeader>
+        <TableBody>
+          {view.rows.map(({ item: role }) => (
+            <RoleRow key={role.code} role={role} canEdit={canEdit} onEdit={onEdit} onRemove={onRemove} />
+          ))}
+        </TableBody>
+      </Table>
+      {view.rows.length === 0 && <NothingFound />}
+    </>
   );
 }
 
@@ -109,4 +103,36 @@ function positionsText(role: RecipientRoleRecord): string {
     return "Из рейса или заказа";
   }
   return role.position_codes?.length ? role.position_codes.join(", ") : "Только назначенные дежурные";
+}
+
+function RoleRow({ role, canEdit, onEdit, onRemove }: Omit<TableProps, "items"> & { role: RecipientRoleRecord }) {
+  return (
+    <TableRow data-testid="role-row">
+      <TableCell className="max-w-80 truncate font-medium" title={role.title}>
+        {role.title}
+      </TableCell>
+      <TableCell className="max-w-0 truncate text-muted-foreground" title={positionsText(role)}>
+        {positionsText(role)}
+      </TableCell>
+      <TableCell className="text-right whitespace-nowrap">
+        {canEdit && (
+          <>
+            <Button variant="ghost" size="icon-sm" aria-label={`Изменить: ${role.title}`} onClick={() => onEdit(role)}>
+              <PencilIcon />
+            </Button>
+            {!REQUIRED_ROLES.includes(role.code) && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`Удалить: ${role.title}`}
+                onClick={() => onRemove(role.code)}
+              >
+                <Trash2Icon />
+              </Button>
+            )}
+          </>
+        )}
+      </TableCell>
+    </TableRow>
+  );
 }

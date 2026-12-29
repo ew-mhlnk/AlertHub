@@ -7,25 +7,36 @@ from uuid import UUID
 from sqlalchemy import Row, text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from alert_hub.adapters.db.paging import cursor_values, page_of
-from alert_hub.application.ports.console_admin import EmployeeQuery
+from alert_hub.adapters.db.sorted_pages import ListSpec, by_number, by_text, list_queries, read_page
+from alert_hub.application.ports.console_admin import EmployeeQuery, EmployeeSort
 from alert_hub.application.ports.pages import Page
 from alert_hub.domain.identity.employee import Employee, ExternalIdentity
 from alert_hub.domain.models.enums import Channel, IdentitySystem
 
-_SELECT = (
-    "SELECT e.id, e.tabn_hash, e.full_name, e.email, e.phone, e.supervisor_id, e.active, e.pseudonymized_at, "
+_COLUMNS = (
+    "e.id, e.tabn_hash, e.full_name, e.email, e.phone, e.supervisor_id, e.active, e.pseudonymized_at, "
     "e.muted_channels, e.created_at, COALESCE(json_agg(json_build_object('system', i.system, 'external_id', "
-    "i.external_id) ORDER BY i.created_at) FILTER (WHERE i.id IS NOT NULL), '[]') AS identities "
-    "FROM employees e LEFT JOIN external_identities i ON i.employee_id = e.id "
+    "i.external_id) ORDER BY i.created_at) FILTER (WHERE i.id IS NOT NULL), '[]') AS identities"
 )
-_SEARCH = text(
-    _SELECT + "WHERE (CAST(:pattern AS text) IS NULL OR e.full_name ILIKE :pattern OR e.email ILIKE :pattern "
-    "OR e.phone ILIKE :pattern) AND (cardinality(CAST(:ids AS uuid[])) = 0 OR e.id = ANY(CAST(:ids AS uuid[]))) "
-    "AND (CAST(:after_at AS timestamptz) IS NULL OR (e.created_at, e.id) < (CAST(:after_at AS timestamptz), "
-    ":after_id)) GROUP BY e.id ORDER BY e.created_at DESC, e.id DESC LIMIT :limit"
+_FROM = "FROM employees e LEFT JOIN external_identities i ON i.employee_id = e.id "
+_SEARCH = list_queries(
+    ListSpec(
+        columns=_COLUMNS,
+        source=_FROM + "WHERE (CAST(:pattern AS text) IS NULL OR e.full_name ILIKE :pattern OR e.email ILIKE :pattern "
+        "OR e.phone ILIKE :pattern) AND (cardinality(CAST(:ids AS uuid[])) = 0 OR e.id = ANY(CAST(:ids AS uuid[])))",
+        time="e.created_at",
+        sorts={
+            EmployeeSort.FULL_NAME: by_text("e.full_name"),
+            EmployeeSort.IDENTITIES: by_number(
+                "(SELECT count(*) FROM external_identities x WHERE x.employee_id = e.id)"
+            ),
+            EmployeeSort.MUTED_CHANNELS: by_number("cardinality(e.muted_channels)"),
+        },
+        row_id="e.id",
+        group_by="GROUP BY e.id",
+    )
 )
-_GET = text(_SELECT + "WHERE e.id = :id GROUP BY e.id")
+_GET = text(f"SELECT {_COLUMNS} {_FROM}WHERE e.id = :id GROUP BY e.id")
 _MUTE = text("UPDATE employees SET muted_channels = :channels, updated_at = now() WHERE id = :id RETURNING id")
 _LINK = text(
     "INSERT INTO external_identities (employee_id, system, external_id) VALUES (:id, :system, :external_id) "
@@ -53,14 +64,11 @@ class SqlEmployeeAdmin:
         self._connection = connection
 
     async def search(self, query: EmployeeQuery) -> Page[Employee]:
-        """Сотрудники от новых к старым (по дате появления в Alert Hub)."""
-        values = cursor_values(query.page)
-        values["pattern"] = None if not query.text else f"%{_escape_like(query.text)}%"
-        values["ids"] = list(query.ids)
-        rows = (await self._connection.execute(_SEARCH, values)).all()
-        pairs = [(_employee(row), row.created_at) for row in rows]
-        created = {employee.id: at for employee, at in pairs}
-        return page_of([employee for employee, _ in pairs], query.page, lambda item: (created[item.id], item.id))
+        """Сотрудники; без сортировки — от новых к старым (по дате появления в Alert Hub)."""
+        pattern = None if not query.text else f"%{_escape_like(query.text)}%"
+        values = {"pattern": pattern, "ids": list(query.ids)}
+        rows, next_cursor = await read_page(self._connection, _SEARCH, values, query.page)
+        return Page([_employee(row) for row in rows], next_cursor)
 
     async def get(self, employee_id: UUID) -> Employee | None:
         """Сотрудник или None."""

@@ -45,10 +45,9 @@ SELECT g.KREIS                                   AS TRIP_ID,
            AND (s.KIREIS IS NULL OR s.KIREIS = i.KIREIS)
            AND UPPER(s.TASK_TYPE) = 'UNLOADING'
            AND UPPER(s.STATUS) = 'DEPARTED')     AS UNLOADED,
-       -- Менеджер: кто правил задание, а если это не сотрудник, то кто создал заказ.
+       -- Менеджер - кто создал заказ. CREATORID - его номер в ALL_USERS на момент создания; логин нужен заказам без номера.
        COALESCE(
-         (SELECT MAX(NULLIF(r.IDSOTR, 0)) FROM ALL_USERS u JOIN PERSONA.RULES r ON r.ID = u.USER_ID
-           WHERE u.USERNAME = UPPER(TRIM(i.USEREDITOR))),
+         (SELECT MAX(NULLIF(r.IDSOTR, 0)) FROM PERSONA.RULES r WHERE r.ID = z.CREATORID),
          (SELECT MAX(NULLIF(r.IDSOTR, 0)) FROM ALL_USERS u JOIN PERSONA.RULES r ON r.ID = u.USER_ID
            WHERE u.USERNAME = UPPER(TRIM(z.USERCREATOR)))
        )                                         AS MANAGER_ID
@@ -90,11 +89,11 @@ SELECT z.KZAC                                    AS ORDER_ID,
        up.RADIUS                                 AS UNLOADING_RADIUS,
        z.DAT_LOAD_PLAN                           AS PLANNED_LOADING,
        z.DAT_UNLOAD_PLAN                         AS PLANNED_UNLOADING,
+       -- Менеджер - кто создал заказ. CREATORID - его номер в ALL_USERS на момент создания; логин нужен заказам без номера.
        COALESCE(
+         (SELECT MAX(NULLIF(r.IDSOTR, 0)) FROM PERSONA.RULES r WHERE r.ID = z.CREATORID),
          (SELECT MAX(NULLIF(r.IDSOTR, 0)) FROM ALL_USERS u JOIN PERSONA.RULES r ON r.ID = u.USER_ID
-           WHERE u.USERNAME = UPPER(TRIM(z.USERCREATOR))),
-         (SELECT MAX(NULLIF(r.IDSOTR, 0)) FROM ALL_USERS u JOIN PERSONA.RULES r ON r.ID = u.USER_ID
-           WHERE u.USERNAME = UPPER(TRIM(z.USEREDITOR)))
+           WHERE u.USERNAME = UPPER(TRIM(z.USERCREATOR)))
        )                                         AS MANAGER_ID
   FROM PERSONA.TZACAZ z
   LEFT JOIN PERSONA.TPOINTS lp ON lp.KP = z.KPZAG

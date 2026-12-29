@@ -19,6 +19,11 @@ class ApplyOrder:
 
     async def execute(self, store: TripEventStore, event: OrderEvent) -> None:
         """Событие старше сохранённого пропускается: порядок доставки не важен (AGENTS 4, п. 13)."""
+        known = await store.tms_orders.find(event.tms_order_id)
+        if known is not None and known.snapshot_version >= event.snapshot_version:
+            # До карточки менеджера: старое событие не должно вернуть ему прежний телефон.
+            logger.info("order_event_outdated", tms_order_id=event.tms_order_id)
+            return
         manager_id = None if event.manager is None else await self._identify.execute(store, event.manager)
         order = TmsOrder(event.tms_order_id, event.state, manager_id, event.snapshot_version)
         if not await store.tms_orders.save(order):

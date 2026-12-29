@@ -113,3 +113,10 @@ async def test_roles_and_urgent_types_seed(owner: asyncpg.Connection) -> None:
     assert [row["code"] for row in urgent] == ["FR-1", "FR-1c", "FR-2", "FR-3", "FR-4"]
     keys = await owner.fetch("SELECT dedup_template FROM alert_types WHERE code = 'TECH-TRIP-TEMP'")
     assert keys[0]["dedup_template"] == "TECH-TRIP-TEMP:order:{order_id}"
+
+
+async def test_working_hours_seed(owner: asyncpg.Connection) -> None:
+    # 0032: просьбы по заказу и документы молчат ночью, срочные алерты — круглосуточно (D-20).
+    rows = await owner.fetch("SELECT code FROM alert_types WHERE office_hours AND NOT urgent ORDER BY code")
+    assert [row["code"] for row in rows] == ["FR-5", "FR-6", "TECH-TRIP-DATES", "TECH-TRIP-POINT", "TECH-TRIP-TEMP"]
+    assert await owner.fetchval("SELECT count(*) FROM alert_types WHERE office_hours AND urgent") == 0

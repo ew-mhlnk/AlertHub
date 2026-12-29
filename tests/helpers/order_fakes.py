@@ -15,6 +15,9 @@ class FakeTmsOrders:
         self.store = store
         self.rules = rules
 
+    async def find(self, tms_order_id: str) -> TmsOrder | None:
+        return self.store.orders.get(tms_order_id)
+
     async def save(self, order: TmsOrder) -> bool:
         known = self.store.orders.get(order.tms_order_id)
         if known is not None and known.snapshot_version >= order.snapshot_version:

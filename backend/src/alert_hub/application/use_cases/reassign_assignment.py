@@ -15,6 +15,7 @@ from alert_hub.domain.alerts.errors import ReassignTargetError
 from alert_hub.domain.alerts.late_policy import Routing, routing_for
 from alert_hub.domain.alerts.statuses import AssignmentStatus
 from alert_hub.domain.models.alert import AlertAssignment
+from alert_hub.domain.notifications.working_time import add_working_time, next_working_moment
 
 
 async def check_reassign_target(store: NotificationStore, source: AlertAssignment, target_id: UUID | None) -> UUID:
@@ -37,12 +38,15 @@ async def reassign(
     store: NotificationStore, source: AlertAssignment, target_id: UUID, now: datetime
 ) -> AlertAssignment:
     """Создаёт назначение новому получателю и ставит ему уведомления в той же транзакции (AGENTS 3, п. 10)."""
+    alert = await store.alerts.get(source.alert_id)
+    alert_type = None if alert is None else await store.alert_types.get(alert.type_code)
+    hours = None if alert_type is None else alert_type.working_hours
     assignment = replace(
         source,
         id=uuid4(),
         employee_id=target_id,
         status=AssignmentStatus.PENDING,
-        sla_deadline=now + timedelta(seconds=source.sla_sec),
+        sla_deadline=add_working_time(hours, now, timedelta(seconds=source.sla_sec)),
         reacted_at=None,
         reacted_via=None,
         comment=None,
@@ -50,16 +54,8 @@ async def reassign(
         version=0,
     )
     await store.assignments.add_assignment(assignment)
-    await schedule_initial_sends(store.jobs, assignment, now)
-    if await _sla_timers_enabled(store, source.alert_id):
+    await schedule_initial_sends(store.jobs, assignment, next_working_moment(hours, now))
+    # Новый получатель живёт по тому же маршруту, что и алерт: без таймера для late notify_without_escalation.
+    if alert is None or alert_type is None or routing_for(alert_type, alert.late) is Routing.NORMAL:
         await schedule_sla_timer(store.jobs, assignment)
     return assignment
-
-
-async def _sla_timers_enabled(store: NotificationStore, alert_id: UUID) -> bool:
-    # Новый получатель живёт по тому же маршруту, что и алерт: без таймера для late notify_without_escalation.
-    alert = await store.alerts.get(alert_id)
-    alert_type = None if alert is None else await store.alert_types.get(alert.type_code)
-    if alert is None or alert_type is None:
-        return True
-    return routing_for(alert_type, alert.late) is Routing.NORMAL

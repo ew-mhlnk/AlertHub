@@ -1327,6 +1327,8 @@ export interface components {
             evidence_before_sec?: number;
             /** @description Срочный тип: одного личного кабинета мало (AGENTS 10, D-17) */
             urgent?: boolean;
+            /** @description Соблюдать рабочие часы (параметр working_hours): ночью и в выходные не сообщать, срок ответа не идёт (AGENTS 10, D-20) */
+            office_hours?: boolean;
         };
         /** @description Запись матрицы «тип × роль × уровень» (FR-30, FR-41) */
         RecipientRuleEntry: {

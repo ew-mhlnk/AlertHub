@@ -7,9 +7,10 @@
 По координатам — одна на точку, а не на каждый заказ.
 """
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 
 from alert_hub.application.ports.rules_store import RulesParametersSource, TechnicalAlertStore
+from alert_hub.application.ports.tms import TripEventStore
 from alert_hub.application.use_cases.raise_technical_alert import RaiseTechnicalAlert, Resolving, TechnicalIssue
 from alert_hub.domain.alerts.dedup import DedupValues
 from alert_hub.domain.alerts.technical_types import TECH_TRIP_DATES, TECH_TRIP_POINT, TECH_TRIP_TEMP
@@ -21,6 +22,7 @@ from alert_hub.domain.binding.order_hygiene import (
     unselected_point_keys,
     waiting_order,
 )
+from alert_hub.domain.models.order_event import OrderState
 from alert_hub.domain.models.trip import Trip
 from alert_hub.domain.models.trip_event import LegSnapshot, TripSnapshot
 
@@ -50,6 +52,14 @@ class OrderHygieneAlerts:
             await self._resolve(store, DedupValues(type_code, order_id=tms_order_id))
         for key in unselected_point_keys(tms_order_id):
             await self._resolve(store, DedupValues(TECH_TRIP_POINT, point=key))
+
+    async def settle_left(self, store: TripEventStore, tms_order_ids: Iterable[str]) -> None:
+        """Заказы ушли из рейса. Просьба остаётся у тех, что снова ждут рейса или едут в другом (D-11, D-18)."""
+        for order_id in sorted(set(tms_order_ids)):
+            order = await store.tms_orders.find(order_id)
+            is_waiting = order is not None and order.state is OrderState.WAITING
+            if not is_waiting and not await store.tms_orders.is_in_open_trip(order_id):
+                await self.settle_order(store, order_id)
 
     async def _check(self, store: TechnicalAlertStore, orders: Sequence[OrderUnderCheck], trip: Trip | None) -> None:
         gaps = find_order_gaps(orders, (await self._parameters.load()).order_hygiene_from)

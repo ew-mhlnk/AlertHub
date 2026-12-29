@@ -92,7 +92,7 @@ class EscalateAssignment:
             await self._journal.exhausted(store, source)
             return EscalationOutcome(EscalationResult.EXHAUSTED)
         alert_type = await _alert_type(store, alert)
-        start = AssignmentStart(alert.id, now, routing_for(alert_type, alert.late))
+        start = AssignmentStart(alert.id, now, routing_for(alert_type, alert.late), alert_type.working_hours)
         created = await start_assignments(store, start, next_level.planned)
         report = LevelReport(source, next_level, tuple(created))
         await self._journal.level_added(store, report)

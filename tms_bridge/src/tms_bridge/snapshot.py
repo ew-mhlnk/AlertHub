@@ -90,13 +90,22 @@ def _compartments(row: Row) -> list[Snapshot]:
 
 
 def _compartment(row: Row, number: int) -> Snapshot:
-    # Контракт принимает целые градусы. Дробную границу сужаем: лишняя проверка груза лучше пропущенной.
+    temp_min, temp_max = _whole_range(row[f"TEMP_MIN_{number}"], row[f"TEMP_MAX_{number}"])
     return {
         "compartment": number,
         "setpoint": _integer(row[f"SETPOINT_{number}"]),
-        "temp_min": None if (low := row[f"TEMP_MIN_{number}"]) is None else math.ceil(low),
-        "temp_max": None if (high := row[f"TEMP_MAX_{number}"]) is None else math.floor(high),
+        "temp_min": temp_min,
+        "temp_max": temp_max,
     }
+
+
+def _whole_range(low: float | None, high: float | None) -> tuple[int | None, int | None]:
+    # Контракт принимает целые градусы. Дробную границу сужаем: лишняя проверка груза лучше пропущенной.
+    narrow = (None if low is None else math.ceil(low), None if high is None else math.floor(high))
+    if low is None or high is None or low > high or math.ceil(low) <= math.floor(high):
+        return narrow
+    # Внутри 2,2…2,8 целых градусов нет: сужение дало бы «от 3 до 2», и нарушением стало бы любое показание.
+    return math.floor(low), math.ceil(high)
 
 
 def _point(row: Row, kind: str) -> Snapshot | None:

@@ -25,6 +25,7 @@ import { RecipientsPage } from "./pages/settings/RecipientsPage";
 import { RolesPage } from "./pages/settings/RolesPage";
 import { TemplatesPage } from "./pages/settings/TemplatesPage";
 import { ThresholdsPage } from "./pages/settings/ThresholdsPage";
+import { WorkingHoursPage } from "./pages/settings/WorkingHoursPage";
 import { WebhooksPage } from "./pages/webhooks/WebhooksPage";
 
 const ALERT_CARD_PATH = /^\/alerts\/([0-9a-f-]{36})$/;
@@ -60,6 +61,7 @@ const ROUTES: Record<string, (context: RouteContext) => ReactNode> = {
   "/settings/recipients": ({ admin, has }) => <RecipientsPage api={admin} canEdit={has("admin")} />,
   "/settings/roles": ({ admin, has }) => <RolesPage api={admin} canEdit={has("admin")} />,
   "/settings/duty": ({ admin, has }) => <DutyPage api={admin} canEdit={has("admin")} />,
+  "/settings/working-hours": ({ admin, has }) => <WorkingHoursPage api={admin} canEdit={has("admin")} />,
   "/settings/templates": ({ admin, has }) => <TemplatesPage api={admin} canEdit={has("admin")} />,
   "/settings/alert-types": ({ admin, has }) => <AlertTypesPage api={admin} canEdit={has("admin")} />,
   "/settings/thresholds": ({ admin, has }) => <ThresholdsPage api={admin} canEdit={has("admin")} />,

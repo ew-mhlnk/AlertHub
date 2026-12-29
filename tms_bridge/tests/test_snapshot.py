@@ -48,6 +48,14 @@ def test_fractional_range_is_narrowed_to_whole_degrees() -> None:
     assert (compartment["temp_min"], compartment["temp_max"]) == (2, 6)
 
 
+@pytest.mark.parametrize(
+    ("low", "high", "expected"), [(2.2, 2.8, (2, 3)), (-18.7, -18.2, (-19, -18)), (2.5, 3.5, (3, 3)), (2, 2, (2, 2))]
+)
+def test_narrow_range_is_never_reversed(low: float, high: float, expected: tuple[int, int]) -> None:
+    [compartment] = _leg(TEMP_MIN_1=low, TEMP_MAX_1=high)["compartments"]
+    assert (compartment["temp_min"], compartment["temp_max"]) == expected
+
+
 @pytest.mark.parametrize("changes", [{"LOADING_LAT": 0}, {"LOADING_LON": None}, {"LOADING_LAT": 539.0}])
 def test_empty_or_impossible_coordinates_are_missing(changes: dict[str, Any]) -> None:
     point = _leg(**changes)["loading_point"]

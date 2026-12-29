@@ -7,9 +7,10 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from contracts import problems
+from tms_bridge.ports import RowsRead
 from tms_bridge.sync_records import SyncEmployees, SyncOrders
 from tms_bridge.sync_trips import SyncRules
-from tms_data import START, FakePublisher, FakeRecords, FakeTms, employee_row, order_row
+from tms_data import NOW, START, FakePublisher, FakeRecords, FakeTms, employee_row, order_row
 
 
 class Bridge:
@@ -86,6 +87,19 @@ async def test_order_that_stopped_waiting_is_reported_once(bridge: Bridge, chang
     bridge.tms.orders = [order_row(**changes)]
     assert await bridge.sent(bridge.orders) == {"501": {"state": state}}
     assert await bridge.sent(bridge.orders) == {}
+
+
+async def test_incomplete_waiting_list_does_not_close_requests(bridge: Bridge, monkeypatch: pytest.MonkeyPatch) -> None:
+    bridge.tms.orders = [order_row(number) for number in range(1, 21)]
+    await bridge.sent(bridge.orders)
+
+    async def nothing(_max_age_days: int) -> RowsRead:
+        return RowsRead([], NOW)
+
+    with monkeypatch.context() as broken:
+        broken.setattr(bridge.tms, "waiting_orders", nothing)
+        assert await bridge.sent(bridge.orders) == {}
+    assert await bridge.sent(bridge.orders) == {}  # список снова полон: менеджеров второй раз не просим
 
 
 async def test_deleted_order_is_gone_and_returned_order_waits_again(bridge: Bridge) -> None:

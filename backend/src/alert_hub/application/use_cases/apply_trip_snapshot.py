@@ -73,7 +73,7 @@ class ApplyTripSnapshot:
         await _schedule_documents_check(store, event)
         # Ответственные — до прогона правил: алерты, созданные прогоном, сразу назначаются водителю (FR-30).
         await self._sync_employees.execute(store, trip, snapshot.employees)
-        await _close_removed_orders(self._alerts.journal, store, existing, trip)
+        await _close_removed_orders(self._alerts, store, existing, trip)
         # После ответственных: просьбу заполнить заказ получает менеджер этого рейса (D-14).
         await self._alerts.hygiene.check_trip(store, trip, snapshot)
         if unit_id is not None or snapshot.tms_trailer_id is None:
@@ -101,7 +101,7 @@ async def _save_completed_legs(store: TripEventStore, existing: Trip | None, tri
 
 
 async def _close_removed_orders(
-    journal: RecordAlertEvent, store: TripEventStore, existing: Trip | None, trip: Trip
+    alerts: TripSnapshotAlerts, store: TripEventStore, existing: Trip | None, trip: Trip
 ) -> None:
     # Менеджер убрал заказ из рейса (перенёс в другой): машина его не везёт, алерты по нему закрываем (D-11).
     if existing is None:
@@ -110,10 +110,11 @@ async def _close_removed_orders(
     if not removed:
         return
     open_alerts = await store.alerts.list_open_by_trip(trip.id)
-    alerts = [alert for alert in open_alerts if alert.criteria_snapshot.tms_order_id in removed]
+    removed_alerts = [alert for alert in open_alerts if alert.criteria_snapshot.tms_order_id in removed]
     details = (("reason", "order_removed"),)
     closing = AlertClosing(AlertEvent.ORDER_CANCELLED, trip.snapshot_version, details)
-    await close_trip_alerts(journal, store, alerts, closing)
+    await close_trip_alerts(alerts.journal, store, removed_alerts, closing)
+    await alerts.hygiene.settle_left(store, removed)
 
 
 async def _schedule_documents_check(store: TripEventStore, event: TripEvent) -> None:

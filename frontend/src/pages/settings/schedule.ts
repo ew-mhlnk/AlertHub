@@ -2,6 +2,8 @@
 import type { DutyShift, RoleAssignmentRecord } from "./model";
 
 export const WEEKDAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
+/** Параметр с рабочими часами офиса: правится на своей странице, в общем списке параметров его нет. */
+export const WORKING_HOURS_KEY = "working_hours";
 export const DEFAULT_TIMEZONE = "Europe/Minsk";
 export const DEFAULT_SHIFT: DutyShift = { weekdays: [1, 2, 3, 4, 5], from: "08:00", to: "20:00" };
 

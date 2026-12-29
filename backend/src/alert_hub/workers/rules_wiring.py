@@ -75,7 +75,7 @@ def build_rules_services(
             SyncTripEmployees(identify),
         ),
         cancel_order=CancelOrder(journal),
-        cancel_trip=CancelTrip(journal),
+        cancel_trip=CancelTrip(journal, hygiene),
         apply_order=ApplyOrder(identify, hygiene),
         apply_employee=ApplyEmployee(identify),
         waiting_trips=BindWaitingTrips(unit_of_work, reevaluate_trip, trip_unit_alerts),

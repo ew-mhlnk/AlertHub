@@ -16,7 +16,7 @@ from alert_hub.application.ports.documents_store import DocumentsParametersSourc
 from alert_hub.application.ports.scheduled_jobs import ClaimedJob, JobKind, NewJob
 from alert_hub.application.use_cases.check_trip_documents import CheckTripDocuments, DocumentCheckRequest
 from alert_hub.application.use_cases.record_document_findings import CheckTrigger
-from alert_hub.domain.models.trip import TRIP_CLOSED, Trip
+from alert_hub.domain.models.trip import TRIP_CLOSED, TRIP_OPEN, Trip
 from alert_hub.domain.rules.document_check import next_daily_run
 
 logger = structlog.get_logger(__name__)
@@ -55,7 +55,8 @@ class RunTripDocumentsCheck:
             return None
         if trigger is CheckTrigger.DAILY and trip.status == TRIP_CLOSED:
             return None  # Рейс закрылся, пока задача ждала: его проверила задача trip.closed.
-        await self._check.execute(DocumentCheckRequest(_query(trip), trigger, tms_trip_id))
+        planned_end = trip.planned_end if trip.status == TRIP_OPEN else None
+        await self._check.execute(DocumentCheckRequest(_query(trip), trigger, tms_trip_id, planned_end=planned_end))
         return None
 
 

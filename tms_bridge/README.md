@@ -28,6 +28,8 @@
 
 ## Запуск
 
+Порядок выкладки: сначала `broker-setup` и Alert Hub, потом TmsBridge. Если очереди для нового события ещё нет, брокер вернёт сообщение, и TmsBridge остановит отправку до следующей попытки.
+
 ```bash
 # .env: TMS_BRIDGE_ORACLE_DSN=host:1521/service, TMS_BRIDGE_ORACLE_PASSWORD=..., ALERTHUB_TMS_BRIDGE_URL=http://tms-bridge:8082
 docker compose --profile oracle up -d --build --wait

@@ -9,6 +9,7 @@ import type { ConsoleSession, ConsoleUser } from "../../auth/session";
 import { HOT_CATEGORIES, OPEN_ALERT_STATUSES } from "../../components/alertLabels";
 import { Loading } from "../../components/ListState";
 import { PageHeader } from "../../components/PageHeader";
+import { RefreshStatus } from "../../components/RefreshStatus";
 import { useAutoRefresh } from "../../components/useAutoRefresh";
 import { StatusBadge } from "../../components/StatusBadge";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
@@ -17,7 +18,6 @@ import { DayChart, OpenTiles } from "./AlertStrip";
 import { OpenAlerts } from "./OpenAlerts";
 import { OrderRequests } from "./OrderRequests";
 import { OtherGroups } from "./OtherGroups";
-import { RefreshStatus } from "./RefreshStatus";
 import { useAlertScan } from "./useAlertScan";
 
 interface HomePageProps {

@@ -20,8 +20,12 @@ export function AlertTitle({ alert, onOpen, showCode = false }: AlertTitleProps)
             href={`/alerts/${alert.id}`}
             className="font-medium hover:underline"
             onClick={(event) => {
-              event.preventDefault();
               event.stopPropagation();
+              // Ctrl, Cmd и Shift оставляем браузеру: новая вкладка или окно.
+              if (event.ctrlKey || event.metaKey || event.shiftKey) {
+                return;
+              }
+              event.preventDefault();
               onOpen(alert.id);
             }}
           >

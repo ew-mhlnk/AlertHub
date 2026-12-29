@@ -1,4 +1,4 @@
-// Таблица алертов: вся строка кликабельна, первая колонка — ссылка (можно открыть в новой вкладке).
+// Таблица алертов: вся строка кликабельна, название — ссылка (можно открыть в новой вкладке).
 import type { AlertSummary } from "../../api/alerts";
 import { AlertStatusBadge, SeverityBadge } from "../../components/AlertBadges";
 import { AlertTitle } from "../../components/AlertTitle";
@@ -34,20 +34,10 @@ export function AlertsTable({ items, onOpen }: AlertsTableProps) {
           <TableRow key={alert.id} data-testid="alert-row" className="cursor-pointer" onClick={() => onOpen(alert.id)}>
             <TableCell className="relative whitespace-nowrap">
               <span aria-hidden className={cn("absolute inset-y-0 left-0 w-1", SEVERITY_SWATCH[alert.severity])} />
-              <a
-                href={`/alerts/${alert.id}`}
-                className="text-primary hover:underline"
-                onClick={(event) => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  onOpen(alert.id);
-                }}
-              >
-                {formatTime(alert.triggered_at)}
-              </a>
+              {formatTime(alert.triggered_at)}
             </TableCell>
             <TableCell className="max-w-0">
-              <AlertTitle alert={alert} showCode />
+              <AlertTitle alert={alert} onOpen={onOpen} showCode />
             </TableCell>
             <TableCell>
               <SeverityBadge severity={alert.severity} />

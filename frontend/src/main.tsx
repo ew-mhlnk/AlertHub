@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { App } from "./App";
+import { LeaveGuardProvider } from "./components/LeaveGuard";
 import { applySavedTheme } from "./components/layout/theme";
 import "./index.css";
 
@@ -14,6 +15,8 @@ if (container === null) {
 }
 createRoot(container).render(
   <StrictMode>
-    <App />
+    <LeaveGuardProvider>
+      <App />
+    </LeaveGuardProvider>
   </StrictMode>,
 );

@@ -1,11 +1,14 @@
 // Страница «Алерты»: вкладки-срезы и список от новых к старым с фильтрами (ТЗ 7.1). Вкладка и фильтры — в адресе.
 // Фильтры применяются кнопкой «Найти», следующая страница — кнопкой «Показать ещё» (курсор API).
+// Раз в 30 с показанные строки читаются заново.
 import { BellOffIcon } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 
 import type { AlertsApi } from "../../api/alerts";
 import { EmptyState, LoadMore } from "../../components/ListState";
 import { PageHeader } from "../../components/PageHeader";
+import { RefreshStatus } from "../../components/RefreshStatus";
+import { useAutoRefresh } from "../../components/useAutoRefresh";
 import { Card } from "../../components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "../../components/ui/tabs";
 import { usePagedList } from "../../components/usePagedList";
@@ -22,7 +25,8 @@ export function AlertsPage({ api, onOpen }: AlertsPageProps) {
   const [view, setView] = useState(() => viewFromSearch(window.location.search));
   const filter = useMemo(() => filterFromView(view), [view]);
   const load = useCallback((cursor: string | null) => api.listAlerts(filter, cursor), [api, filter]);
-  const list = usePagedList(load);
+  const { startedAt, refresh } = useAutoRefresh();
+  const list = usePagedList(load, startedAt);
   const apply = (next: AlertsView) => {
     window.history.replaceState(null, "", `/alerts${searchFromView(next)}`);
     setView(next);
@@ -37,7 +41,11 @@ export function AlertsPage({ api, onOpen }: AlertsPageProps) {
 
   return (
     <>
-      <PageHeader title="Алерты" description={view.tab.hint} />
+      <PageHeader
+        title="Алерты"
+        description={view.tab.hint}
+        actions={<RefreshStatus loadedAt={list.loadedAt} stale={list.stale} onRefresh={refresh} />}
+      />
       <Tabs value={view.tab.id} onValueChange={openTab} className="mb-4">
         <TabsList aria-label="Срезы алертов">
           {ALERT_TABS.map((tab) => (

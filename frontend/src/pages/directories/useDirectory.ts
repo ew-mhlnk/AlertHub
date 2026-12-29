@@ -3,9 +3,10 @@ import { useEffect, useState } from "react";
 
 import type { AdminApi, Directory, DirectoryName } from "../../api/admin";
 import type { ApiFailure } from "../../api/http";
+import { useUnsavedChanges } from "../../components/LeaveGuard";
 
 /** Содержимое справочника, его ETag и текст редактора. */
-export function useDirectory(api: AdminApi, name: DirectoryName) {
+export function useDirectory(api: AdminApi, name: DirectoryName, canEdit: boolean) {
   const [loaded, setLoaded] = useState<{
     directory: Directory;
     etag: string;
@@ -24,7 +25,7 @@ export function useDirectory(api: AdminApi, name: DirectoryName) {
           directory: response.data,
           etag: response.etag ?? `"${response.data.revision}"`,
         });
-        setText(JSON.stringify(response.data.items, null, 2));
+        setText(textOf(response.data));
       } else {
         setError(response);
       }
@@ -33,7 +34,12 @@ export function useDirectory(api: AdminApi, name: DirectoryName) {
       cancelled = true;
     };
   }, [api, name]);
+  useUnsavedChanges(canEdit && loaded !== null && text !== textOf(loaded.directory));
   return { loaded, text, setText, error, setError };
+}
+
+function textOf(directory: Directory): string {
+  return JSON.stringify(directory.items, null, 2);
 }
 
 export function parseItems(text: string): object[] | null {

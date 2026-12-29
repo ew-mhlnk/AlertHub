@@ -1,6 +1,6 @@
 // Вкладки списка алертов. Каждая группа типов лежит ровно в одной вкладке открытых алертов.
 import type { AlertCategory, AlertFilter, AlertStatus } from "../../api/alerts";
-import { CLOSED_ALERT_STATUSES, OPEN_ALERT_STATUSES } from "../../components/alertLabels";
+import { CLOSED_ALERT_STATUSES, HOT_CATEGORIES, OPEN_ALERT_STATUSES } from "../../components/alertLabels";
 
 export interface AlertTab {
   id: string;
@@ -16,7 +16,7 @@ const HOT: AlertTab = {
   id: "hot",
   label: "Горят сейчас",
   hint: "Открытые алерты по грузу, безопасности рейса, связи и датчикам: на них реагируют круглосуточно.",
-  categories: ["cargo", "link"],
+  categories: HOT_CATEGORIES,
   statuses: OPEN_ALERT_STATUSES,
 };
 
@@ -25,14 +25,14 @@ export const ALERT_TABS: AlertTab[] = [
   {
     id: "documents",
     label: "Документы и офис",
-    hint: "Открытые алерты по документам водителя, тягача и прицепа: можно решать в рабочее время.",
-    categories: ["documents"],
+    hint: "Открытые алерты по документам рейса и просьбы заполнить заказ в TMS: можно решать в рабочее время.",
+    categories: ["documents", "order"],
     statuses: OPEN_ALERT_STATUSES,
   },
   {
     id: "service",
     label: "Технические",
-    hint: "Открытые служебные алерты TECH-*: качество данных, доставка сообщений, настройка рейсов.",
+    hint: "Открытые служебные алерты TECH-*: сбои сервиса, доставка сообщений, привязка трекеров.",
     categories: ["service"],
     statuses: OPEN_ALERT_STATUSES,
   },

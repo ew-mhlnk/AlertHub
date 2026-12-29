@@ -14,7 +14,7 @@
 | Технический алерт | `AlertType` с кодом `TECH-*` (`TECH-DLQ`, `TECH-GAP`, `TECH-TRIP-UNIT`, `TECH-EMPLOYEE`, `TECH-DELIVERY`, `TECH-DOCS`); открывает `RaiseTechnicalAlert` | `adapters/db/directories.py`, `application/use_cases/raise_technical_alert.py` | 5.2, 5.9; AGENTS 4, п. 1 |
 | Доказательства нарушения | `AlertEvidence` (только добавление) | `domain/models/`, `adapters/db/alert_journal.py` | AGENTS 4, п. 16 |
 | Тип алерта | `AlertType` (справочник), `type_code` | `domain/models/`, `adapters/db/directories.py` | 6.1 |
-| Группа типа алерта | `AlertCategory` (Enum: `cargo`, `documents`, `link`, `service`), поле `alert_types.category`; по ней делятся вкладки и списки консоли | `domain/models/enums.py` | 4.1 |
+| Группа типа алерта | `AlertCategory` (Enum: `cargo`, `documents`, `order`, `link`, `service`), поле `alert_types.category`; по ней делятся вкладки и списки консоли | `domain/models/enums.py` | 4.1 |
 | График к алерту по температуре | `ShowAlertEvidence` (`GET /api/v1/alerts/{id}/evidence`): показания, норма, точка срабатывания, место | `application/use_cases/show_alert_evidence.py`, `domain/rules/evidence_norm.py` | FR-1, FR-1a, FR-2 |
 | Критичность | `Severity` (Enum), `default_severity` | `domain/models/` | 4.1 |
 | Ключ дедупликации алерта | `Alert.dedup_key`, шаблон `AlertType.dedup_template` | `domain/alerts/` | FR-14, FR-17; AGENTS 4.1 |

@@ -3,8 +3,9 @@
 import { apiRequest, type ApiResponse } from "./http";
 import type { components } from "./schema";
 
-export type AlertSummary = components["schemas"]["AlertSummary"];
 export type AlertPage = components["schemas"]["AlertPage"];
+/** Строка списка алертов. */
+export type AlertSummary = AlertPage["items"][number];
 export type AlertDetails = components["schemas"]["AlertDetails"];
 export type Assignment = components["schemas"]["Assignment"];
 export type TimelineEntry = components["schemas"]["TimelineEntry"];
@@ -28,9 +29,10 @@ export interface AlertFilter {
   unit_id: string;
 }
 
-/** Выборка для обзора и счётчиков: статусы, важность и/или начало периода (ТЗ 7.1). */
+/** Выборка для обзора и счётчиков: статусы, группы, важность и/или начало периода (ТЗ 7.1). */
 export interface AlertScan {
   statuses?: AlertStatus[];
+  categories?: AlertCategory[];
   severity?: components["schemas"]["Severity"];
   /** UTC, ISO 8601; алерты, сработавшие начиная с этого момента. */
   triggeredFrom?: string;
@@ -108,10 +110,11 @@ export function createAlertsApi(accessToken: () => Promise<string | null>): Aler
           limit: PAGE_SIZE,
         })}`,
       ),
-    scanAlerts: ({ statuses, severity, triggeredFrom }, cursor) =>
+    scanAlerts: ({ statuses, categories, severity, triggeredFrom }, cursor) =>
       get<AlertPage>(
         `/api/v1/alerts?${query({
           status: statuses?.join(",") ?? null,
+          category: categories?.join(",") ?? null,
           severity: severity ?? null,
           triggered_from: triggeredFrom ?? null,
           cursor,

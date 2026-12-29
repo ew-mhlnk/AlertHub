@@ -31,11 +31,15 @@ export const SEVERITY_SWATCH: Record<string, string> = {
 };
 
 /** Группы типов алертов в порядке показа: сначала то, что угрожает грузу. Группа типа приходит из API. */
-export const CATEGORY_ORDER: AlertCategory[] = ["cargo", "documents", "link", "service"];
+export const CATEGORY_ORDER: AlertCategory[] = ["cargo", "documents", "order", "link", "service"];
+
+/** На что реагируют круглосуточно: вкладка «Горят сейчас» и такой же блок обзора. */
+export const HOT_CATEGORIES: AlertCategory[] = ["cargo", "link"];
 
 export const CATEGORY_LABELS: Record<AlertCategory, string> = {
   cargo: "Груз и безопасность рейса",
   documents: "Документы рейса",
+  order: "Заполнение заказа",
   link: "Связь и датчики",
   service: "Служебные",
 };
@@ -129,6 +133,9 @@ export function defaultCategory(code: string): AlertCategory {
   }
   if (["FR-7", "FR-8", "FR-9", "FR-10"].includes(code)) {
     return "link";
+  }
+  if (["TECH-TRIP-TEMP", "TECH-TRIP-DATES", "TECH-TRIP-POINT"].includes(code)) {
+    return "order";
   }
   return code.startsWith("FR-") ? "cargo" : "service";
 }

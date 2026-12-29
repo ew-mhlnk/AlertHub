@@ -1,11 +1,12 @@
-// Обзор: сколько алертов открыто, график за сутки, состояние сервиса (/health/ready) и список «Ждут реакции».
+// Обзор: сколько алертов открыто, график за сутки, состояние сервиса (/health/ready),
+// «Горят сейчас» и просьбы заполнить заказы по менеджерам.
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import type { AlertsApi } from "../../api/alerts";
 import type { HealthReady } from "../../api/client";
 import { ROLE_LABELS } from "../../auth/roles";
 import type { ConsoleSession, ConsoleUser } from "../../auth/session";
-import { OPEN_ALERT_STATUSES } from "../../components/alertLabels";
+import { HOT_CATEGORIES, OPEN_ALERT_STATUSES } from "../../components/alertLabels";
 import { Loading } from "../../components/ListState";
 import { PageHeader } from "../../components/PageHeader";
 import { useAutoRefresh } from "../../components/useAutoRefresh";
@@ -14,6 +15,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/ca
 import { LoginScreen } from "../login/LoginScreen";
 import { DayChart, OpenTiles } from "./AlertStrip";
 import { OpenAlerts } from "./OpenAlerts";
+import { OrderRequests } from "./OrderRequests";
+import { OtherGroups } from "./OtherGroups";
 import { RefreshStatus } from "./RefreshStatus";
 import { useAlertScan } from "./useAlertScan";
 
@@ -86,20 +89,26 @@ interface AlertsOverviewProps {
   onNavigate: (path: string) => void;
 }
 
-/** Две выборки на весь обзор: открытые сейчас и сработавшие за сутки. Раз в 30 с всё читается заново. */
+/** Три выборки: все открытые, горящие отдельно (поток просьб по заказам их не вытеснит) и сработавшие за сутки. Раз в 30 с всё читается заново. */
 function AlertsOverview({ user, api, loadHealth, onOpenAll, onNavigate }: AlertsOverviewProps) {
   const { startedAt: now, refresh } = useAutoRefresh();
   // now в зависимостях: каждый запуск обновления — новая выборка.
   const openScan = useMemo(() => ({ statuses: OPEN_ALERT_STATUSES }), [now]); // eslint-disable-line react-hooks/exhaustive-deps
+  const hotScan = useMemo(() => ({ ...openScan, categories: HOT_CATEGORIES }), [openScan]);
   const dayScan = useMemo(() => ({ triggeredFrom: new Date(now - 24 * 3_600_000).toISOString() }), [now]);
   const open = useAlertScan(api, openScan);
+  const hot = useAlertScan(api, hotScan);
   const day = useAlertScan(api, dayScan);
-  const loadedAt = open.loadedAt === null || day.loadedAt === null ? null : Math.min(open.loadedAt, day.loadedAt);
+  const scans = [open, hot, day];
+  const times = scans.map((scan) => scan.loadedAt).filter((time) => time !== null);
+  const loadedAt = times.length === scans.length ? Math.min(...times) : null;
+  const openAlert = (id: string) => onNavigate(`/alerts/${id}`);
+  const openTab = (tab: string) => onNavigate(`/alerts?tab=${tab}`);
   return (
     <>
       <HomeHeader
         user={user}
-        actions={<RefreshStatus loadedAt={loadedAt} stale={open.stale || day.stale} onRefresh={refresh} />}
+        actions={<RefreshStatus loadedAt={loadedAt} stale={scans.some((scan) => scan.stale)} onRefresh={refresh} />}
       />
       <div className="flex flex-col gap-4">
         <OpenTiles open={open} />
@@ -108,7 +117,18 @@ function AlertsOverview({ user, api, loadHealth, onOpenAll, onNavigate }: Alerts
           <DayChart day={day} now={now} />
           <HealthCard loadHealth={loadHealth} refreshKey={now} />
         </div>
-        <OpenAlerts open={open} onOpenAll={onOpenAll} onOpen={(id) => onNavigate(`/alerts/${id}`)} />
+        <OpenAlerts
+          open={hot}
+          onOpenAll={onOpenAll}
+          onOpen={openAlert}
+          footer={<OtherGroups alerts={open.items} onOpenTab={openTab} />}
+        />
+        <OrderRequests
+          alerts={open.items.filter((alert) => alert.category === "order")}
+          now={now}
+          onOpen={openAlert}
+          onOpenAll={() => openTab("documents")}
+        />
       </div>
     </>
   );

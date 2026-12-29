@@ -98,10 +98,33 @@ describe("HomePage: сводка алертов", () => {
     // Плитка видна сразу с «…», число появляется после ответа API.
     await waitFor(() => expect(screen.getByTestId("open-total")).toHaveTextContent("2"));
     expect(await screen.findByTestId("day-total")).toHaveTextContent("1");
-    expect(screen.getByText("Ждут реакции")).toBeInTheDocument();
-    expect(scanAlerts).toHaveBeenCalledWith({ statuses: ["created", "notified", "acknowledged", "escalated"] }, null);
+    expect(screen.getByText("Горят сейчас")).toBeInTheDocument();
+    const statuses = ["created", "notified", "acknowledged", "escalated"];
+    expect(scanAlerts).toHaveBeenCalledWith({ statuses }, null);
+    expect(scanAlerts).toHaveBeenCalledWith({ statuses, categories: ["cargo", "link"] }, null);
   });
+});
 
+describe("HomePage: просьбы по заказам", () => {
+  it("просьбы по заказам не попадают в «Горят сейчас», а собраны по менеджеру", async () => {
+    const base = { status: "notified", late: false, severity: "high", triggered_at: new Date().toISOString() };
+    const hot = { ...base, id: "h", type_code: "FR-1", category: "cargo" } as AlertSummary;
+    const order = { ...base, id: "o", type_code: "TECH-TRIP-DATES", category: "order" } as AlertSummary;
+    const items = [hot, { ...order, tms_order_id: "501", manager_name: "Анна Ковальчук" }];
+    const scanAlerts: AlertsApi["scanAlerts"] = (scan) =>
+      Promise.resolve({ kind: "ok", data: { items: scan.categories ? [hot] : items, next_cursor: null } });
+    render(
+      <HomePage
+        session={fakeSession({ name: "Оператор (тест)", roles: ["operator"] })}
+        loadHealth={() => Promise.resolve(degradedHealth)}
+        alertsApi={{ scanAlerts } as unknown as AlertsApi}
+        onOpenAlerts={() => undefined}
+        onNavigate={() => undefined}
+      />,
+    );
+    expect(await screen.findByTestId("manager-row")).toHaveTextContent("Анна Ковальчукдаты501");
+    expect(screen.getAllByTestId("open-alert-row")).toHaveLength(1);
+  });
 });
 
 describe("HomePage: автообновление", () => {
@@ -126,10 +149,10 @@ describe("HomePage: автообновление", () => {
         />,
       );
       await waitFor(() => expect(screen.getByTestId("open-total")).toHaveTextContent("1"));
-      expect(scanAlerts).toHaveBeenCalledTimes(2);
+      expect(scanAlerts).toHaveBeenCalledTimes(3);
       online = false;
       await act(() => vi.advanceTimersByTimeAsync(30_000));
-      expect(scanAlerts).toHaveBeenCalledTimes(4);
+      expect(scanAlerts).toHaveBeenCalledTimes(6);
       expect(screen.getByTestId("open-total")).toHaveTextContent("1");
       expect(screen.getByTestId("refreshed")).toHaveTextContent("Не удалось обновить");
     } finally {

@@ -13,14 +13,22 @@ from uuid import UUID
 from sqlalchemy import Row, TextClause, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from alert_hub.adapters.db.alert_context import with_context
+from alert_hub.adapters.db.alert_evidence_reads import load_evidence
 from alert_hub.adapters.db.alerts import ALERT_COLUMNS, alert_from_row
 from alert_hub.adapters.db.assignments import ASSIGNMENT_COLUMNS, assignment_from_row
 from alert_hub.adapters.db.paging import cursor_values
-from alert_hub.application.ports.alert_queries import AlertFilter, AlertView, RecipientView
+from alert_hub.adapters.db.recipients import SqlRecipients
+from alert_hub.application.ports.alert_queries import (
+    AlertFilter,
+    AlertListItem,
+    AlertView,
+    EvidenceRecord,
+    RecipientView,
+)
 from alert_hub.application.ports.pages import Page, PageCursor, PageRequest
-from alert_hub.domain.alerts.statuses import AssignmentStatus
+from alert_hub.domain.alerts.statuses import CLOSED_ALERT_STATUSES, AssignmentStatus
 from alert_hub.domain.journal.timeline import ActorType, TimelineEntry
-from alert_hub.domain.models.alert import Alert
 from alert_hub.domain.models.enums import IdentitySystem
 
 _NEWEST_FIRST = (
@@ -30,6 +38,9 @@ _NEWEST_FIRST = (
 _LIST = text(
     f"SELECT {ALERT_COLUMNS} FROM alerts WHERE (cardinality(CAST(:statuses AS text[])) = 0 "
     "  OR status = ANY(CAST(:statuses AS text[]))) "
+    "AND (cardinality(CAST(:categories AS text[])) = 0 "
+    "  OR type_code IN (SELECT code FROM alert_types WHERE category = ANY(CAST(:categories AS text[])))) "
+    "AND (CAST(:severity AS text) IS NULL OR severity = :severity) "
     "AND (CAST(:type_code AS text) IS NULL OR type_code = :type_code) "
     "AND (CAST(:tms_trip_id AS text) IS NULL OR trip_id = (SELECT id FROM trips WHERE tms_trip_id = :tms_trip_id)) "
     "AND (CAST(:unit_id AS text) IS NULL OR unit_id = :unit_id) "
@@ -63,10 +74,12 @@ class SqlAlertQueries:
     def __init__(self, engine: AsyncEngine) -> None:
         self._engine = engine
 
-    async def list_alerts(self, alert_filter: AlertFilter, page: PageRequest) -> Page[Alert]:
+    async def list_alerts(self, alert_filter: AlertFilter, page: PageRequest) -> Page[AlertListItem]:
         """Страница алертов по фильтру, от новых к старым."""
         values = {
             "statuses": sorted(status.value for status in alert_filter.statuses),
+            "categories": sorted(category.value for category in alert_filter.categories),
+            "severity": None if alert_filter.severity is None else alert_filter.severity.value,
             "type_code": alert_filter.type_code,
             "tms_trip_id": alert_filter.tms_trip_id,
             "unit_id": alert_filter.unit_id,
@@ -78,20 +91,31 @@ class SqlAlertQueries:
 
     async def employee_alerts(
         self, employee_id: UUID, statuses: frozenset[AssignmentStatus], page: PageRequest
-    ) -> Page[Alert]:
+    ) -> Page[AlertListItem]:
         """Алерты, где сотрудник — получатель."""
         values = {"employee_id": employee_id, "statuses": sorted(status.value for status in statuses)}
         return await self._alert_page(_EMPLOYEE_ALERTS, values, page)
 
     async def get_view(self, alert_id: UUID) -> AlertView | None:
-        """Карточка алерта с получателями и их именами."""
+        """Карточка алерта с получателями, их именами и следующими уровнями эскалации."""
         async with self._engine.connect() as connection:
             row = (await connection.execute(_GET, {"id": alert_id})).first()
             if row is None:
                 return None
+            alert = alert_from_row(row)
             recipients = (await connection.execute(_RECIPIENTS, {"alert_id": alert_id})).all()
-        views = [RecipientView(assignment_from_row(item), item.full_name) for item in recipients]
-        return AlertView(alert_from_row(row), tuple(views))
+            item = (await with_context(connection, [alert]))[0]
+            rules = await SqlRecipients(connection).rules_for(alert.type_code)
+        views = [RecipientView(assignment_from_row(row), row.full_name) for row in recipients]
+        reached = max((view.assignment.level for view in views), default=-1)
+        is_open = alert.status not in CLOSED_ALERT_STATUSES
+        return AlertView(item, tuple(views), tuple(rule for rule in rules if is_open and rule.level > reached))
+
+    async def evidence(self, alert_id: UUID) -> EvidenceRecord | None:
+        """Показания и место срабатывания алерта."""
+        async with self._engine.connect() as connection:
+            row = (await connection.execute(_GET, {"id": alert_id})).first()
+            return None if row is None else await load_evidence(connection, alert_from_row(row))
 
     async def timeline(self, alert_id: UUID, page: PageRequest) -> Page[TimelineEntry]:
         """Страница журнала по времени записи."""
@@ -110,12 +134,13 @@ class SqlAlertQueries:
             found: UUID | None = (await connection.execute(_EMPLOYEE, values)).scalar_one_or_none()
         return found
 
-    async def _alert_page(self, query: TextClause, values: dict[str, Any], page: PageRequest) -> Page[Alert]:
+    async def _alert_page(self, query: TextClause, values: dict[str, Any], page: PageRequest) -> Page[AlertListItem]:
         async with self._engine.connect() as connection:
             rows = (await connection.execute(query, {**values, **cursor_values(page)})).all()
-        alerts = [alert_from_row(row) for row in rows[: page.limit]]
+            alerts = [alert_from_row(row) for row in rows[: page.limit]]
+            items = await with_context(connection, alerts)
         last = alerts[-1] if len(rows) > page.limit else None
-        return Page(alerts, None if last is None else PageCursor(last.triggered_at, last.id))
+        return Page(items, None if last is None else PageCursor(last.triggered_at, last.id))
 
 
 def _entry(row: Row[Any]) -> TimelineEntry:

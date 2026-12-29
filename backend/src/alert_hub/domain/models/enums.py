@@ -12,6 +12,19 @@ class Severity(StrEnum):
     CRITICAL = "critical"
 
 
+class AlertCategory(StrEnum):
+    """Группа типа алерта: по ней консоль делит алерты на вкладки (FR-11).
+
+    cargo — груз, рефустановка и безопасность рейса; documents — документы рейса; link — связь с PFT и датчики;
+    service — служебные алерты и качество данных (TECH-*).
+    """
+
+    CARGO = "cargo"
+    DOCUMENTS = "documents"
+    LINK = "link"
+    SERVICE = "service"
+
+
 class ReeferMode(StrEnum):
     """Режим рефустановки, один на все камеры (4.1.1). Коды TMS переводятся в него по справочнику."""
 

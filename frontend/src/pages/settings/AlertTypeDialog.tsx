@@ -1,8 +1,17 @@
 // Окно настройки типа алерта: название, важность, задержки, закрытие и параметры правила.
 import { useState } from "react";
 
+import type { AlertCategory } from "../../api/alerts";
+import { CATEGORY_LABELS, CATEGORY_ORDER, defaultCategory } from "../../components/alertLabels";
 import { Button } from "../../components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../../components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "../../components/ui/dialog";
 import { Input, Label, NativeSelect } from "../../components/ui/input";
 import { AlertTypeOptions } from "./AlertTypeOptions";
 import { SEVERITY_OPTIONS, toMinutes, toSeconds, type AlertTypeRecord, type Severity } from "./model";
@@ -29,6 +38,10 @@ export function AlertTypeDialog({ type, readOnly, onClose, onApply }: AlertTypeD
             Название
             <Input value={draft.title} onChange={(event) => set({ title: event.target.value })} />
           </Label>
+          <CategoryField
+            value={draft.category ?? defaultCategory(draft.code)}
+            onChange={(category) => set({ category })}
+          />
           <Label>
             Важность
             <NativeSelect
@@ -61,5 +74,21 @@ export function AlertTypeDialog({ type, readOnly, onClose, onApply }: AlertTypeD
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Группа решает, на какой вкладке «Алертов» виден тип. */
+function CategoryField({ value, onChange }: { value: AlertCategory; onChange: (value: AlertCategory) => void }) {
+  return (
+    <Label className="sm:col-span-2">
+      Группа
+      <NativeSelect value={value} onChange={(event) => onChange(event.target.value as AlertCategory)}>
+        {CATEGORY_ORDER.map((category) => (
+          <option key={category} value={category}>
+            {CATEGORY_LABELS[category]}
+          </option>
+        ))}
+      </NativeSelect>
+    </Label>
   );
 }

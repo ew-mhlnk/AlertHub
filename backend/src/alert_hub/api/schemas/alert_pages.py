@@ -5,10 +5,11 @@ from uuid import UUID
 from pydantic import BaseModel
 
 from alert_hub.api.pagination import encode_cursor
+from alert_hub.api.schemas.response_deadline import ResponseDeadlineBody, response_deadline
 from alert_hub.api.schemas.utc_time import UtcDateTime
+from alert_hub.application.ports.alert_queries import AlertListItem
 from alert_hub.application.ports.pages import Page
 from alert_hub.domain.journal.timeline import TimelineEntry
-from alert_hub.domain.models.alert import Alert
 
 
 class AlertSummaryBody(BaseModel):
@@ -16,6 +17,7 @@ class AlertSummaryBody(BaseModel):
 
     id: UUID
     type_code: str
+    category: str
     severity: str
     status: str
     resolution: str | None
@@ -26,6 +28,7 @@ class AlertSummaryBody(BaseModel):
     sensor: str | None
     triggered_at: UtcDateTime
     resolved_at: UtcDateTime | None
+    response_deadline: ResponseDeadlineBody | None
 
 
 class AlertPageBody(BaseModel):
@@ -53,18 +56,20 @@ class TimelinePageBody(BaseModel):
     next_cursor: str | None
 
 
-def alert_page(page: Page[Alert]) -> AlertPageBody:
+def alert_page(page: Page[AlertListItem]) -> AlertPageBody:
     """Ответ AlertPage."""
     return AlertPageBody(
-        items=[alert_summary(alert) for alert in page.items], next_cursor=encode_cursor(page.next_cursor)
+        items=[alert_summary(item) for item in page.items], next_cursor=encode_cursor(page.next_cursor)
     )
 
 
-def alert_summary(alert: Alert) -> AlertSummaryBody:
+def alert_summary(item: AlertListItem) -> AlertSummaryBody:
     """Строка AlertSummary."""
+    alert = item.alert
     return AlertSummaryBody(
         id=alert.id,
         type_code=alert.type_code,
+        category=item.category.value,
         severity=alert.severity.value,
         status=alert.status.value,
         resolution=None if alert.resolution is None else alert.resolution.value,
@@ -75,6 +80,7 @@ def alert_summary(alert: Alert) -> AlertSummaryBody:
         sensor=alert.sensor,
         triggered_at=alert.triggered_at,
         resolved_at=alert.resolved_at,
+        response_deadline=response_deadline(item.deadline),
     )
 
 

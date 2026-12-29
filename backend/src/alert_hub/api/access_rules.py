@@ -25,6 +25,7 @@ ACCESS_RULES: dict[str, Access] = {
     "checkTrip": Access("checks:write"),
     "listAlerts": Access("alerts:read", _EVERYONE),
     "getAlert": Access("alerts:read", _EVERYONE),
+    "getAlertEvidence": Access("alerts:read", _EVERYONE),
     "getAlertTimeline": Access("alerts:read", _EVERYONE),
     "postAlertReaction": Access("reactions:write", frozenset({OPERATOR})),
     "closeAlertManually": Access("alerts:close", frozenset({OPERATOR})),

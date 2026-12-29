@@ -1,4 +1,8 @@
 // Записи справочников настроек (contracts/directories.schema.json) и подписи к ним для людей.
+import type { AlertCategory } from "../../api/alerts";
+import type { EscalationStep } from "../../components/EscalationSteps";
+import { CATEGORY_ORDER, defaultCategory, ROLE_SHORT_LABELS } from "../../components/alertLabels";
+
 export type Channel = "mail" | "viber" | "telegram" | "truckoffice" | "webhook";
 export type RecipientRole = "driver" | "manager" | "dispatcher" | "security" | "tech" | "admin";
 export type DutyRole = "dispatcher" | "security" | "tech" | "admin";
@@ -6,6 +10,7 @@ export type Severity = "low" | "medium" | "high" | "critical";
 
 export interface AlertTypeRecord {
   code: string;
+  category?: AlertCategory;
   title: string;
   default_severity: Severity;
   trigger_delay_sec: number;
@@ -108,4 +113,25 @@ export function formatDuration(seconds: number): string {
   const minutes = Math.round((seconds % 3600) / 60);
   const parts = [days && `${days} дн`, hours && `${hours} ч`, minutes && `${minutes} мин`].filter(Boolean);
   return parts.length > 0 ? parts.join(" ") : `${seconds} с`;
+}
+
+/** Короткая цепочка «сразу → через 15 мин → через 30 мин»: через сколько алерт дойдёт до каждого уровня. */
+export function escalationPlan(rules: RecipientRuleRecord[], allAtOnce: boolean): EscalationStep[] {
+  let afterSec = 0;
+  return [...new Set(rules.map((rule) => rule.level))]
+    .sort((left, right) => left - right)
+    .map((level) => {
+      const own = rules.filter((rule) => rule.level === level);
+      const note = allAtOnce || afterSec === 0 ? "сразу" : `через ${formatDuration(afterSec)}, если не ответили`;
+      afterSec += Math.min(...own.map((rule) => rule.sla_sec));
+      return { level, title: own.map((rule) => ROLE_SHORT_LABELS[rule.role]).join(", "), tone: "idle", note };
+    });
+}
+
+/** Типы по группам в порядке показа; пустых групп нет. */
+export function groupTypes(types: AlertTypeRecord[]): [AlertCategory, AlertTypeRecord[]][] {
+  return CATEGORY_ORDER.map((category): [AlertCategory, AlertTypeRecord[]] => [
+    category,
+    types.filter((type) => (type.category ?? defaultCategory(type.code)) === category),
+  ]).filter(([, items]) => items.length > 0);
 }

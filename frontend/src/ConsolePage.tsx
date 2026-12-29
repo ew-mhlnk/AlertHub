@@ -1,6 +1,6 @@
 // Выбор страницы консоли по адресу. Кнопки изменений показываются только ролям, которым API их разрешит.
 import { FileQuestionIcon } from "lucide-react";
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 
 import { createAdminApi, type AdminApi } from "./api/admin";
 import { createAlertsApi, type AlertsApi } from "./api/alerts";
@@ -41,6 +41,7 @@ interface RouteContext {
   has: (role: ConsoleRole) => boolean;
   session: ConsoleSession;
   navigate: (path: string) => void;
+  openAlert: (alertId: string) => void;
 }
 
 /** Админские страницы: «можно менять» только у администратора, остальные смотрят. */
@@ -54,7 +55,7 @@ const ROUTES: Record<string, (context: RouteContext) => ReactNode> = {
       onNavigate={navigate}
     />
   ),
-  "/alerts": ({ alerts, navigate }) => <AlertsPage api={alerts} onOpen={(id) => navigate(`/alerts/${id}`)} />,
+  "/alerts": ({ alerts, openAlert }) => <AlertsPage api={alerts} onOpen={openAlert} />,
   "/settings/recipients": ({ admin, has }) => <RecipientsPage api={admin} canEdit={has("admin")} />,
   "/settings/duty": ({ admin, has }) => <DutyPage api={admin} canEdit={has("admin")} />,
   "/settings/templates": ({ admin, has }) => <TemplatesPage api={admin} canEdit={has("admin")} />,
@@ -76,15 +77,28 @@ export function ConsolePage({ path, user, session, navigate }: ConsolePageProps)
   const admin = useMemo(() => createAdminApi(() => session.accessToken()), [session]);
   const has = (role: ConsoleRole) => user.roles.includes(role);
 
+  // Вкладка и фильтры списка, из которого открыли карточку: «Все алерты» возвращает к ним же.
+  const [listSearch, setListSearch] = useState("");
+  const openAlert = (id: string) => {
+    setListSearch(window.location.search);
+    navigate(`/alerts/${id}`);
+  };
+
   const alertId = ALERT_CARD_PATH.exec(path)?.[1];
   if (alertId !== undefined) {
     return (
-      <AlertCardPage api={alerts} alertId={alertId} canOperate={has("operator")} onBack={() => navigate("/alerts")} />
+      <AlertCardPage
+        key={alertId}
+        api={alerts}
+        alertId={alertId}
+        canOperate={has("operator")}
+        onBack={() => navigate(`/alerts${listSearch}`)}
+      />
     );
   }
   const route = ROUTES[path];
   if (route === undefined) {
     return <EmptyState icon={FileQuestionIcon} title="Страница не найдена" />;
   }
-  return route({ admin, alerts, has, session, navigate });
+  return route({ admin, alerts, has, session, navigate, openAlert });
 }

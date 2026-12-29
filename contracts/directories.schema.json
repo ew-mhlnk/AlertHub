@@ -114,6 +114,17 @@
         "notify_all_levels": {
           "type": "boolean",
           "default": false
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "cargo",
+            "documents",
+            "link",
+            "service"
+          ],
+          "default": "service",
+          "description": "Группа типа: груз и рейс, документы, связь и датчики, служебные. По ней консоль делит алерты на вкладки"
         }
       }
     },

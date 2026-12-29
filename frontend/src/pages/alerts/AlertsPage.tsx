@@ -1,17 +1,17 @@
-// Страница «Алерты»: список от новых к старым с фильтрами по статусу, типу, рейсу и трекеру (ТЗ 7.1).
+// Страница «Алерты»: вкладки-срезы и список от новых к старым с фильтрами (ТЗ 7.1). Вкладка и фильтры — в адресе.
 // Фильтры применяются кнопкой «Найти», следующая страница — кнопкой «Показать ещё» (курсор API).
-import { BellOffIcon, SearchIcon } from "lucide-react";
-import { useCallback, useState, type FormEvent } from "react";
+import { BellOffIcon } from "lucide-react";
+import { useCallback, useMemo, useState } from "react";
 
-import { EMPTY_FILTER, type AlertFilter, type AlertsApi, type AlertStatus } from "../../api/alerts";
-import { ALERT_STATUS_LABELS, ALERT_TYPE_TITLES } from "../../components/alertLabels";
+import type { AlertsApi } from "../../api/alerts";
 import { EmptyState, LoadMore } from "../../components/ListState";
 import { PageHeader } from "../../components/PageHeader";
-import { Button } from "../../components/ui/button";
 import { Card } from "../../components/ui/card";
-import { Input, Label, NativeSelect } from "../../components/ui/input";
+import { Tabs, TabsList, TabsTrigger } from "../../components/ui/tabs";
 import { usePagedList } from "../../components/usePagedList";
+import { AlertFilters } from "./AlertFilters";
 import { AlertsTable } from "./AlertsTable";
+import { ALERT_TABS, filterFromView, searchFromView, viewFromSearch, type AlertsView } from "./alertTabs";
 
 interface AlertsPageProps {
   api: AlertsApi;
@@ -19,14 +19,35 @@ interface AlertsPageProps {
 }
 
 export function AlertsPage({ api, onOpen }: AlertsPageProps) {
-  const [filter, setFilter] = useState<AlertFilter>(EMPTY_FILTER);
+  const [view, setView] = useState(() => viewFromSearch(window.location.search));
+  const filter = useMemo(() => filterFromView(view), [view]);
   const load = useCallback((cursor: string | null) => api.listAlerts(filter, cursor), [api, filter]);
   const list = usePagedList(load);
+  const apply = (next: AlertsView) => {
+    window.history.replaceState(null, "", `/alerts${searchFromView(next)}`);
+    setView(next);
+  };
+  // Рейс и трекер при смене вкладки остаются, а статус и тип — нет: на другой вкладке их может не быть.
+  const openTab = (id: string) => {
+    const tab = ALERT_TABS.find((item) => item.id === id);
+    if (tab !== undefined) {
+      apply({ ...view, tab, status: "", type_code: "" });
+    }
+  };
 
   return (
     <>
-      <PageHeader title="Алерты" description="Все сработавшие алерты, новые сверху. Нажмите на строку, чтобы открыть карточку." />
-      <Filters onApply={setFilter} />
+      <PageHeader title="Алерты" description={view.tab.hint} />
+      <Tabs value={view.tab.id} onValueChange={openTab} className="mb-4">
+        <TabsList aria-label="Срезы алертов">
+          {ALERT_TABS.map((tab) => (
+            <TabsTrigger key={tab.id} value={tab.id}>
+              {tab.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
+      <AlertFilters key={view.tab.id} view={view} onApply={apply} />
       <Card className="overflow-hidden">
         {list.error !== null && (
           <p role="alert" className="p-4 text-sm text-destructive">
@@ -35,60 +56,12 @@ export function AlertsPage({ api, onOpen }: AlertsPageProps) {
         )}
         <AlertsTable items={list.items} onOpen={onOpen} />
         {!list.loading && list.error === null && list.items.length === 0 && (
-          <EmptyState icon={BellOffIcon} title="Алертов не найдено">
-            Попробуйте изменить фильтры.
+          <EmptyState icon={BellOffIcon} title="Здесь алертов нет">
+            Проверьте другие вкладки или измените фильтры.
           </EmptyState>
         )}
         <LoadMore loading={list.loading} hasMore={list.hasMore} onMore={list.loadMore} />
       </Card>
     </>
-  );
-}
-
-function Filters({ onApply }: { onApply: (filter: AlertFilter) => void }) {
-  const [draft, setDraft] = useState<AlertFilter>(EMPTY_FILTER);
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    onApply(draft);
-  };
-  return (
-    <form onSubmit={submit} aria-label="Фильтры" className="mb-4 flex flex-wrap items-end gap-3">
-      <Label className="w-44">
-        Статус
-        <NativeSelect
-          value={draft.status}
-          onChange={(event) => setDraft({ ...draft, status: event.target.value as AlertStatus | "" })}
-        >
-          <option value="">Все</option>
-          {Object.entries(ALERT_STATUS_LABELS).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </NativeSelect>
-      </Label>
-      <Label className="w-64">
-        Тип
-        <NativeSelect value={draft.type_code} onChange={(event) => setDraft({ ...draft, type_code: event.target.value })}>
-          <option value="">Все типы</option>
-          {Object.entries(ALERT_TYPE_TITLES).map(([code, title]) => (
-            <option key={code} value={code}>
-              {title}
-            </option>
-          ))}
-        </NativeSelect>
-      </Label>
-      <Label className="w-36">
-        Рейс TMS
-        <Input value={draft.tms_trip_id} onChange={(event) => setDraft({ ...draft, tms_trip_id: event.target.value })} />
-      </Label>
-      <Label className="w-36">
-        Трекер
-        <Input value={draft.unit_id} onChange={(event) => setDraft({ ...draft, unit_id: event.target.value })} />
-      </Label>
-      <Button type="submit">
-        <SearchIcon /> Найти
-      </Button>
-    </form>
   );
 }

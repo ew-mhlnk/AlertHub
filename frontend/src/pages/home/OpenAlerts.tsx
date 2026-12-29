@@ -1,25 +1,27 @@
-// Блок обзора «Ждут реакции»: открытые алерты таблицей, сначала самые важные. Клик открывает карточку.
+// Блок обзора «Ждут реакции»: открытые алерты таблицей, сначала самые важные, затем самые срочные. Клик открывает карточку.
 import { BellOffIcon } from "lucide-react";
 
 import type { AlertSummary } from "../../api/alerts";
 import { AlertStatusBadge, SeverityBadge } from "../../components/AlertBadges";
-import { alertTypeTitle, formatTime } from "../../components/alertLabels";
+import { AlertTitle } from "../../components/AlertTitle";
+import { formatTime } from "../../components/alertLabels";
 import { EmptyState, Loading } from "../../components/ListState";
 import { Button } from "../../components/ui/button";
 import { Card, CardHeader, CardTitle } from "../../components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
+import { SlaCountdown } from "../../components/SlaCountdown";
+import { useNow } from "../../components/useNow";
 import { ageLabel, byUrgency } from "./alertStrip";
 import type { AlertScanState } from "./useAlertScan";
 
 interface OpenAlertsProps {
   open: AlertScanState;
-  now: number;
   onOpen: (alertId: string) => void;
   onOpenAll: () => void;
   limit?: number;
 }
 
-export function OpenAlerts({ open, now, onOpen, onOpenAll, limit = 8 }: OpenAlertsProps) {
+export function OpenAlerts({ open, onOpen, onOpenAll, limit = 8 }: OpenAlertsProps) {
   const items = byUrgency(open.items).slice(0, limit);
   const rest = open.items.length - items.length;
   return (
@@ -37,9 +39,7 @@ export function OpenAlerts({ open, now, onOpen, onOpenAll, limit = 8 }: OpenAler
           Новые появятся здесь, как только сработают.
         </EmptyState>
       )}
-      {items.length > 0 && (
-        <OpenAlertsTable items={items} now={now} onOpen={onOpen} />
-      )}
+      {items.length > 0 && <OpenAlertsTable items={items} onOpen={onOpen} />}
       {rest > 0 && (
         <button
           onClick={onOpenAll}
@@ -52,7 +52,8 @@ export function OpenAlerts({ open, now, onOpen, onOpenAll, limit = 8 }: OpenAler
   );
 }
 
-function OpenAlertsTable({ items, now, onOpen }: Pick<OpenAlertsProps, "now" | "onOpen"> & { items: AlertSummary[] }) {
+function OpenAlertsTable({ items, onOpen }: Pick<OpenAlertsProps, "onOpen"> & { items: AlertSummary[] }) {
+  const now = useNow(5000);
   return (
     <Table>
       <TableHeader>
@@ -62,7 +63,8 @@ function OpenAlertsTable({ items, now, onOpen }: Pick<OpenAlertsProps, "now" | "
           <TableHead>Рейс</TableHead>
           <TableHead>Трекер</TableHead>
           <TableHead>Статус</TableHead>
-          <TableHead className="text-right">Ждёт</TableHead>
+          <TableHead>Срок ответа</TableHead>
+          <TableHead className="text-right">Открыт</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -76,23 +78,16 @@ function OpenAlertsTable({ items, now, onOpen }: Pick<OpenAlertsProps, "now" | "
             <TableCell>
               <SeverityBadge severity={alert.severity} />
             </TableCell>
-            <TableCell className="max-w-0 truncate" title={alertTypeTitle(alert.type_code)}>
-              <a
-                href={`/alerts/${alert.id}`}
-                className="font-medium hover:underline"
-                onClick={(event) => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  onOpen(alert.id);
-                }}
-              >
-                {alertTypeTitle(alert.type_code)}
-              </a>
+            <TableCell className="max-w-0">
+              <AlertTitle alert={alert} onOpen={onOpen} />
             </TableCell>
             <TableCell className="whitespace-nowrap">{alert.tms_trip_id ?? "—"}</TableCell>
             <TableCell className="whitespace-nowrap">{alert.unit_id ?? "—"}</TableCell>
             <TableCell>
               <AlertStatusBadge status={alert.status} />
+            </TableCell>
+            <TableCell>
+              {alert.response_deadline ? <SlaCountdown deadline={alert.response_deadline} now={now} /> : "—"}
             </TableCell>
             <TableCell
               className="text-right whitespace-nowrap text-muted-foreground"

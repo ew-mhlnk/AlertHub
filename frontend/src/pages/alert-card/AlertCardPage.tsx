@@ -2,9 +2,15 @@
 import { ArrowLeftIcon, CircleCheckIcon } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 
-import type { AlertDetails, AlertsApi, ApiResult } from "../../api/alerts";
+import type { AlertDetails, AlertEvidence, AlertsApi, ApiResult } from "../../api/alerts";
 import { AlertStatusBadge, SeverityBadge } from "../../components/AlertBadges";
-import { alertTypeTitle, formatTime } from "../../components/alertLabels";
+import {
+  alertTypeTitle,
+  CATEGORY_LABELS,
+  defaultCategory,
+  formatTime,
+  OPEN_ALERT_STATUSES,
+} from "../../components/alertLabels";
 import { ApiErrorView } from "../../components/ApiErrorView";
 import { Loading } from "../../components/ListState";
 import { PageHeader } from "../../components/PageHeader";
@@ -13,7 +19,11 @@ import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
 import { toast } from "../../components/ui/sonner";
-import { Recipients } from "./Recipients";
+import { CategoryIcon } from "../../components/CategoryIcon";
+import { useAutoRefresh } from "../../components/useAutoRefresh";
+import { Escalation } from "./Escalation";
+import { EvidenceCard } from "./EvidenceCard";
+import { Place } from "./Place";
 import { Timeline } from "./Timeline";
 
 interface AlertCardPageProps {
@@ -24,24 +34,42 @@ interface AlertCardPageProps {
   onBack: () => void;
 }
 
-const OPEN_STATUSES = ["created", "notified", "acknowledged", "escalated"];
-
 export function AlertCardPage({ api, alertId, canOperate = false, onBack }: AlertCardPageProps) {
   const [card, setCard] = useState<ApiResult<AlertDetails> | null>(null);
+  const [evidence, setEvidence] = useState<AlertEvidence | null>(null);
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((value) => value + 1), []);
+  const { startedAt } = useAutoRefresh();
+  // Закрытый алерт больше не меняется: по таймеру перечитывается только открытый.
+  const isOpen = card?.kind !== "ok" || OPEN_ALERT_STATUSES.includes(card.data.status);
+  const refreshKey = isOpen ? startedAt : 0;
   useEffect(() => {
     let cancelled = false;
-    void api.getAlert(alertId).then((response) => {
-      if (!cancelled) {
-        setCard(response);
-      }
-    });
+    api.getAlert(alertId).then(
+      (response) => {
+        if (!cancelled) {
+          // Сбой обновления не стирает карточку, которая уже на экране.
+          setCard((previous) => (response.kind === "error" && previous?.kind === "ok" ? previous : response));
+        }
+      },
+      () => undefined,
+    );
+    api.getEvidence(alertId).then(
+      (response) => {
+        if (!cancelled && response.kind === "ok") {
+          setEvidence(response.data);
+        }
+      },
+      () => undefined,
+    );
     return () => {
       cancelled = true;
     };
-  }, [api, alertId, version]);
+  }, [api, alertId, version, refreshKey]);
 
+  const timeline = (alert: AlertDetails) => (
+    <Timeline key={`${version}:${journalKey(alert)}`} api={api} alertId={alertId} />
+  );
   return (
     <>
       <Button variant="ghost" size="sm" className="-ml-2 mb-3" onClick={onBack}>
@@ -52,20 +80,26 @@ export function AlertCardPage({ api, alertId, canOperate = false, onBack }: Aler
       {card?.kind === "ok" && (
         <>
           <Header alert={card.data} api={api} canOperate={canOperate} onChanged={reload} />
-          {/* Верхний ряд — карточки одной высоты, журнал ниже на всю ширину. */}
-          <div className="grid gap-4 lg:grid-cols-3">
-            <div className="grid min-w-0 lg:col-span-2">
-              <Recipients alert={card.data} api={api} canOperate={canOperate} onChanged={reload} />
+          <div className="flex flex-col gap-4">
+            <Escalation alert={card.data} api={api} canOperate={canOperate} onChanged={reload} />
+            {/* Карточки ряда — одной высоты. Без числовой нормы (дверь, документы) вместо графика стоит журнал. */}
+            <div className="grid gap-4 lg:grid-cols-3">
+              <div className="grid min-w-0 lg:col-span-2">
+                {evidence?.norm ? <EvidenceCard evidence={evidence} norm={evidence.norm} /> : timeline(card.data)}
+              </div>
+              <Facts alert={card.data} evidence={evidence} />
             </div>
-            <Facts alert={card.data} />
-            <div className="min-w-0 lg:col-span-3">
-              <Timeline key={version} api={api} alertId={alertId} />
-            </div>
+            {evidence?.norm && timeline(card.data)}
           </div>
         </>
       )}
     </>
   );
+}
+
+/** Меняется, когда в карточке что-то произошло: журнал тогда читается заново, а иначе остаётся как есть. */
+function journalKey(alert: AlertDetails): string {
+  return [alert.status, ...alert.assignments.map((item) => `${item.id}:${item.status}`)].join(",");
 }
 
 interface HeaderProps {
@@ -85,7 +119,7 @@ function Header({ alert, api, canOperate, onChanged }: HeaderProps) {
     onChanged();
     return null;
   };
-  const actions = canOperate && OPEN_STATUSES.includes(alert.status) && (
+  const actions = canOperate && OPEN_ALERT_STATUSES.includes(alert.status) && (
     <ReasonDialog
       trigger={
         <Button variant="outline">
@@ -111,8 +145,15 @@ function Header({ alert, api, canOperate, onChanged }: HeaderProps) {
   );
 }
 
-function Facts({ alert }: { alert: AlertDetails }) {
+function Facts({ alert, evidence }: { alert: AlertDetails; evidence: AlertEvidence | null }) {
+  const category = alert.category ?? defaultCategory(alert.type_code);
   const rows: [string, ReactNode][] = [
+    [
+      "Группа",
+      <span key="c" className="inline-flex items-center gap-1.5">
+        <CategoryIcon category={category} decorative /> {CATEGORY_LABELS[category]}
+      </span>,
+    ],
     ["Важность", <SeverityBadge key="s" severity={alert.severity} />],
     ["Сработал", formatTime(alert.triggered_at)],
     ["Закрыт", formatTime(alert.resolved_at)],
@@ -120,6 +161,7 @@ function Facts({ alert }: { alert: AlertDetails }) {
     ["Трекер", alert.unit_id ?? "—"],
     ["Камера", alert.compartment ?? "—"],
     ["Датчик", alert.sensor ?? "—"],
+    ["Место", evidence?.position ? <Place key="p" position={evidence.position} /> : "—"],
   ];
   return (
     <Card>

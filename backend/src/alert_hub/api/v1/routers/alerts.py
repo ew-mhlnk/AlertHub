@@ -1,4 +1,7 @@
-"""Алерты в API: список, карточка, журнал (ТЗ 7.1), ручное закрытие и повтор уведомления (D-2; AGENTS 4, пп. 10, 29)."""
+"""Алерты в API: список, карточка, доказательства, журнал, ручное закрытие и повтор уведомления.
+
+ТЗ 7.1; D-2; AGENTS 4, пп. 10, 16, 29.
+"""
 
 from typing import Annotated
 from uuid import UUID
@@ -8,7 +11,8 @@ from fastapi import APIRouter, Depends, Query, Request
 from alert_hub.api.alert_reads import AlertReads
 from alert_hub.api.auth import require_access
 from alert_hub.api.schemas.alert_pages import AlertPageBody, TimelinePageBody, alert_page, timeline_page
-from alert_hub.api.schemas.alerts import AcceptedBody, AlertDetailsBody, alert_details
+from alert_hub.api.schemas.alerts import AcceptedBody, AlertDetailsBody, alert_card, alert_details
+from alert_hub.api.schemas.evidence import AlertEvidenceBody, alert_evidence
 from alert_hub.api.schemas.list_queries import AlertListQuery, PageQuery
 from alert_hub.api.schemas.reactions import ReasonBody
 from alert_hub.api.services import ApiServices
@@ -35,9 +39,15 @@ async def get_alert(
     alert_id: UUID, request: Request, _caller: Annotated[Caller, Depends(require_access("getAlert"))]
 ) -> AlertDetailsBody:
     """Карточка с получателями, их реакциями и именами (scope alerts:read)."""
-    view = await reads(request).show_alert.execute(alert_id)
-    names = {item.assignment.id: item.employee_name for item in view.recipients}
-    return alert_details(view.alert, [item.assignment for item in view.recipients], names)
+    return alert_card(await reads(request).show_alert.execute(alert_id))
+
+
+@router.get("/alerts/{alert_id}/evidence", response_model=AlertEvidenceBody, operation_id="getAlertEvidence")
+async def get_alert_evidence(
+    alert_id: UUID, request: Request, _caller: Annotated[Caller, Depends(require_access("getAlertEvidence"))]
+) -> AlertEvidenceBody:
+    """Показания, на которых сработал алерт, норма из заказа и место (AGENTS 4, пп. 16, 23)."""
+    return alert_evidence(await reads(request).show_evidence.execute(alert_id))
 
 
 @router.get("/alerts/{alert_id}/timeline", response_model=TimelinePageBody, operation_id="getAlertTimeline")

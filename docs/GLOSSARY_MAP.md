@@ -14,6 +14,8 @@
 | Технический алерт | `AlertType` с кодом `TECH-*` (`TECH-DLQ`, `TECH-GAP`, `TECH-TRIP-UNIT`, `TECH-EMPLOYEE`, `TECH-DELIVERY`, `TECH-DOCS`); открывает `RaiseTechnicalAlert` | `adapters/db/directories.py`, `application/use_cases/raise_technical_alert.py` | 5.2, 5.9; AGENTS 4, п. 1 |
 | Доказательства нарушения | `AlertEvidence` (только добавление) | `domain/models/`, `adapters/db/alert_journal.py` | AGENTS 4, п. 16 |
 | Тип алерта | `AlertType` (справочник), `type_code` | `domain/models/`, `adapters/db/directories.py` | 6.1 |
+| Группа типа алерта | `AlertCategory` (Enum: `cargo`, `documents`, `link`, `service`), поле `alert_types.category`; по ней делятся вкладки и списки консоли | `domain/models/enums.py` | 4.1 |
+| График к алерту по температуре | `ShowAlertEvidence` (`GET /api/v1/alerts/{id}/evidence`): показания, норма, точка срабатывания, место | `application/use_cases/show_alert_evidence.py`, `domain/rules/evidence_norm.py` | FR-1, FR-1a, FR-2 |
 | Критичность | `Severity` (Enum), `default_severity` | `domain/models/` | 4.1 |
 | Ключ дедупликации алерта | `Alert.dedup_key`, шаблон `AlertType.dedup_template` | `domain/alerts/` | FR-14, FR-17; AGENTS 4.1 |
 | Опоздавший алерт | `Alert.late` | `domain/models/` | FR-13 |
@@ -34,6 +36,7 @@
 | Тихое письмо при авто-закрытии | `follow_up_closed_alert` (отмена таймеров и отправок при любом закрытии), `TemplatePurpose.SILENT_RESOLVE`, `schedule_silent_resolve` | `application/use_cases/alert_close_follow_up.py`, `notification_jobs.py` | FR-44 |
 | Матрица получателей | `RecipientRule` (справочник `recipient_rules`), `plan_assignments` — одно назначение на сотрудника | `domain/notifications/` | FR-30, FR-41 |
 | SLA | `RecipientRule.sla_sec`, `AlertAssignment.sla_deadline` | `domain/models/` | 2, FR-41 |
+| Ближайший срок ответа | `ResponseDeadline`, `current_deadline` (считается при чтении, в базе не хранится) | `domain/alerts/response_deadline.py` | FR-41 |
 | Уровень эскалации | `level` | `RecipientRule`, `AlertAssignment` | FR-41 |
 | Матрица получателей | `RecipientRule` | `domain/models/`, `adapters/db/directories.py` | FR-30 |
 | Журнал алерта (модуль Journal) | `AlertTimeline` (только добавление) | `domain/journal/`, `adapters/db/alert_journal.py` | 3.2, 6.2 |

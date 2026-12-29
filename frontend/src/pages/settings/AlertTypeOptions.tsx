@@ -58,6 +58,16 @@ export function AlertTypeOptions({ draft, set }: OptionsProps) {
           />
         </Label>
       )}
+      <DeliveryToggles draft={draft} set={set} />
+      <RuleSettings settings={settings} onChange={(rule_settings) => set({ rule_settings })} />
+    </>
+  );
+}
+
+/** Как алерт доходит до людей: уровни, сводка, срочность и рабочие часы. */
+function DeliveryToggles({ draft, set }: OptionsProps) {
+  return (
+    <>
       <Toggle
         label="Сообщать всем уровням сразу"
         checked={draft.notify_all_levels ?? false}
@@ -73,7 +83,11 @@ export function AlertTypeOptions({ draft, set }: OptionsProps) {
         checked={draft.urgent ?? false}
         onChange={(urgent) => set({ urgent })}
       />
-      <RuleSettings settings={settings} onChange={(rule_settings) => set({ rule_settings })} />
+      <Toggle
+        label="Только в рабочие часы: в другое время молчит"
+        checked={draft.office_hours ?? false}
+        onChange={(office_hours) => set({ office_hours })}
+      />
     </>
   );
 }

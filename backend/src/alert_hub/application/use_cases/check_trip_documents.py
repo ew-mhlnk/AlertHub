@@ -34,12 +34,16 @@ MAX_REASON_LENGTH = 200
 
 @dataclass(frozen=True, slots=True)
 class DocumentCheckRequest:
-    """Что проверить и почему. planned_start — плановое начало рейса из запроса TMS (может быть в будущем)."""
+    """Что проверить и почему. planned_start — плановое начало рейса из запроса TMS (может быть в будущем).
+
+    planned_end — плановый конец открытого рейса: документы должны действовать до него (D-21).
+    """
 
     query: DocumentsQuery
     trigger: CheckTrigger
     tms_trip_id: str | None = None
     planned_start: datetime | None = None
+    planned_end: datetime | None = None
     actor: Actor = SYSTEM_ACTOR
 
 
@@ -77,7 +81,8 @@ class CheckTripDocuments:
         except DocumentsUnavailableError as error:
             await self._report_unavailable(request, error)
             raise
-        check_date = check_date_for(self._deps.clock.now(), parameters.zone, request.planned_start)
+        now = self._deps.clock.now()
+        check_date = check_date_for(now, parameters.zone, request.planned_start, request.planned_end)
         query = request.query
         findings = DocumentFindings(
             tms_trip_id=request.tms_trip_id,

@@ -66,5 +66,7 @@ class RaiseSilenceLevel:
         now = self._clock.now()
         members = await self._roles.members(store.recipients, RoleQuery(alert, rule.role, now))
         planned = plan_assignments((rule,), {rule.role: members})
-        created = await start_assignments(store, AssignmentStart(alert.id, now, Routing.NORMAL), planned)
+        alert_type = await store.alert_types.get(alert.type_code)
+        hours = None if alert_type is None else alert_type.working_hours
+        created = await start_assignments(store, AssignmentStart(alert.id, now, Routing.NORMAL, hours), planned)
         return len(created)

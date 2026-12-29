@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from alert_hub.domain.alerts.statuses import ClosingPolicy, LatePolicy
 from alert_hub.domain.models.enums import Severity
+from alert_hub.domain.notifications.duty_schedule import DutySchedule
 from alert_hub.domain.rules.rule import RuleSettings
 
 
@@ -17,6 +18,7 @@ class AlertType:
     title — название типа для текста уведомления (FR-53). digest_allowed — можно ли склеивать уведомления
     этого типа в сводку при шторме (AGENTS 4, п. 26); для FR-3 и FR-4 — нельзя никогда.
     urgent — личного кабинета мало, алерт должен прийти и другим каналом (D-17).
+    working_hours — рабочие часы офиса, если тип их соблюдает: ночью и в выходные молчит и срок ответа стоит (D-20).
     notify_all_levels — все уровни матрицы получают алерт сразу, без ожидания SLA (FR-42: FR-3, FR-4).
     """
 
@@ -32,3 +34,4 @@ class AlertType:
     digest_allowed: bool = True
     notify_all_levels: bool = False
     urgent: bool = False
+    working_hours: DutySchedule | None = None

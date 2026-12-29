@@ -7,7 +7,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta, tzinfo
 
-from alert_hub.domain.models.document import DocumentProblem, DocumentRecord, ProblemKind
+from alert_hub.domain.models.document import DocumentProblem, DocumentRecord, ProblemKind, SubjectKind
 from alert_hub.domain.rules.fr05_document_expired import DOCUMENT_EXPIRED_CODE, is_document_expired
 from alert_hub.domain.rules.fr06_document_expiring import DOCUMENT_EXPIRING_CODE, is_document_expiring
 
@@ -35,17 +35,19 @@ class WarnDaysPolicy:
         return self.by_type.get(record.document_type, self.default_days)
 
 
-def check_date_for(now: datetime, zone: tzinfo, planned_start: datetime | None = None) -> date:
+def check_date_for(
+    now: datetime, zone: tzinfo, planned_start: datetime | None = None, planned_end: datetime | None = None
+) -> date:
     """На какую дату проверять документы.
 
     Даты в TMS — местные, поэтому «сегодня» берётся в часовом поясе справочника, а не в UTC (NFR-6: UTC
     в хранении, местное время — только для дат документов и текста). Проверка перед рейсом с будущим
-    плановым началом смотрит на день начала: документ должен действовать, когда рейс начнётся.
+    плановым началом смотрит на день начала: документ должен действовать, когда рейс начнётся. У открытого
+    рейса смотрим на плановый конец: документ не должен кончиться в пути (D-21).
     """
     today = now.astimezone(zone).date()
-    if planned_start is None:
-        return today
-    return max(today, planned_start.astimezone(zone).date())
+    planned = [moment.astimezone(zone).date() for moment in (planned_start, planned_end) if moment is not None]
+    return max([today, *planned])
 
 
 def find_document_problems(
@@ -53,12 +55,23 @@ def find_document_problems(
 ) -> tuple[DocumentProblem, ...]:
     """Проблемные документы в устойчивом порядке (чей, чей номер, тип, срок): так сравниваются проверки."""
     problems: list[DocumentProblem] = []
-    for record in records:
+    for record in _latest(records):
         if is_document_expired(record, check_date):
             problems.append(DocumentProblem(record, ProblemKind.EXPIRED))
         elif is_document_expiring(record, check_date, policy.warn_days_for(record)):
             problems.append(DocumentProblem(record, ProblemKind.EXPIRING))
     return tuple(sorted(problems, key=_order))
+
+
+def _latest(records: Sequence[DocumentRecord]) -> list[DocumentRecord]:
+    # Документ продлили, а старый в архив не убрали: решает самый поздний срок того же типа у того же владельца (D-21).
+    latest: dict[tuple[SubjectKind, str, str], DocumentRecord] = {}
+    for record in records:
+        key = (record.subject_kind, record.subject_id, record.document_type)
+        known = latest.get(key)
+        if known is None or record.valid_until > known.valid_until:
+            latest[key] = record
+    return list(latest.values())
 
 
 def problems_of_kind(problems: Sequence[DocumentProblem], kind: ProblemKind) -> tuple[DocumentProblem, ...]:

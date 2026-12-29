@@ -65,7 +65,7 @@ class DirectoryTable:
 _ALERT_TYPE_COLUMNS = (
     "code", "title", "default_severity", "trigger_delay_sec", "auto_resolve_window_sec", "closing_policy",
     "auto_resolvable", "late_policy", "dedup_template", "evidence_before_sec", "rule_settings", "active",
-    "digest_allowed", "notify_all_levels", "category", "urgent",
+    "digest_allowed", "notify_all_levels", "category", "urgent", "office_hours",
 )  # fmt: skip
 
 DIRECTORY_TABLES: dict[DirectoryName, DirectoryTable] = {

@@ -30,6 +30,10 @@ class TmsOrder:
 class TmsOrderRepository(Protocol):
     """Заказы TMS, о которых сообщило order.updated (D-18)."""
 
+    async def find(self, tms_order_id: str) -> TmsOrder | None:
+        """Сохранённое состояние заказа."""
+        ...
+
     async def save(self, order: TmsOrder) -> bool:
         """False — уже сохранено более новое состояние. manager_id = None прежнего менеджера не стирает."""
         ...

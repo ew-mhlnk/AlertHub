@@ -25,6 +25,7 @@ from alert_hub.domain.journal.timeline import Actor, ActorType
 from helpers.database import MigratedDatabase
 from helpers.documents_bridge import Document
 from helpers.ingestion_stack import IngestionStack, running_ingestion
+from shared.clock import to_contract_time
 from tms_mock import events
 
 TIMEOUT_SEC = 30.0
@@ -136,6 +137,16 @@ async def test_trip_closed_checks_documents_again(stack: IngestionStack, app: as
     closed = {**snapshot, "status": 2, "closed_at": snapshot["planned_end"]}
     await _publish_trip(stack, "trip.closed", tms_trip_id, closed)
     await _wait_for(lambda: _has_alerts(app, f"FR-6:trip:{tms_trip_id}", 1), "FR-6 после trip.closed")
+
+
+async def test_document_ending_on_the_way_is_reported(stack: IngestionStack, app: asyncpg.Connection) -> None:
+    # Сегодня страховка действует, но кончится раньше планового конца рейса (D-21).
+    tms_trip_id, suffix = f"J{uuid4().hex[:8]}", uuid4().hex[:6]
+    today = (datetime.now(UTC) + timedelta(hours=3)).date()
+    stack.documents.set_documents(Document("trailer", f"P{suffix}", "INSURANCE", today + timedelta(days=3), 0))
+    planned_end = to_contract_time(datetime.now(UTC) + timedelta(days=6))
+    await _publish_trip(stack, "trip.opened", tms_trip_id, {**_snapshot(suffix), "planned_end": planned_end})
+    await _wait_for(lambda: _has_alerts(app, f"FR-5:trip:{tms_trip_id}", 1), "FR-5: документ кончится в пути")
 
 
 def _snapshot(suffix: str) -> dict[str, object]:

@@ -7,7 +7,7 @@
 
 import structlog
 
-from alert_hub.application.ports.admin import AdminUnitOfWorkFactory
+from alert_hub.application.ports.admin import AdminUnitOfWork, AdminUnitOfWorkFactory
 from alert_hub.application.ports.directories import (
     DirectoryChange,
     DirectoryContent,
@@ -16,7 +16,8 @@ from alert_hub.application.ports.directories import (
     DirectorySchemas,
     InvalidDirectoryError,
 )
-from alert_hub.domain.directories.consistency import consistency_problems
+from alert_hub.domain.directories.consistency import consistency_problems, urgent_problems
+from alert_hub.domain.directories.names import DirectoryName
 from alert_hub.domain.journal.timeline import Actor
 
 logger = structlog.get_logger(__name__)
@@ -44,6 +45,7 @@ class ReplaceDirectory:
                 )
             before = await store.directories.items(change.name)
             await store.directories.replace(change.name, items)
+            await _check_urgent(store, change.name)
             after = await store.directories.items(change.name)
             record = DirectoryRevisionRecord(change.name, head.revision + 1, actor, change.reason, before, after)
             new_head = await store.directories.record_revision(record)
@@ -51,3 +53,13 @@ class ReplaceDirectory:
         logger.info("directory_replaced", directory=change.name.value, revision=new_head.revision,
                     items=len(after))  # fmt: skip
         return DirectoryContent(new_head, after)
+
+
+async def _check_urgent(store: AdminUnitOfWork, changed: DirectoryName) -> None:
+    # Правило связывает два справочника, поэтому проверяется в той же транзакции, что и замена любого из них (D-17).
+    if changed not in (DirectoryName.ALERT_TYPES, DirectoryName.RECIPIENT_RULES):
+        return
+    alert_types = await store.directories.items(DirectoryName.ALERT_TYPES)
+    problems = urgent_problems(alert_types, await store.directories.items(DirectoryName.RECIPIENT_RULES))
+    if problems:
+        raise InvalidDirectoryError("Срочному алерту мало личного кабинета", problems)

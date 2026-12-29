@@ -4,28 +4,29 @@ import { Trash2Icon } from "lucide-react";
 import { CheckboxList } from "../../components/CheckboxList";
 import { Button } from "../../components/ui/button";
 import { Card, CardContent } from "../../components/ui/card";
+import { Choice } from "../../components/ui/choice";
 import { FieldHint, Input, Label, NativeSelect } from "../../components/ui/input";
 import { Switch } from "../../components/ui/switch";
 import {
   CHANNELS,
   formatDuration,
-  RECIPIENT_ROLE_LABELS,
   toMinutes,
   toSeconds,
   type Channel,
-  type RecipientRole,
   type RecipientRuleRecord,
 } from "./model";
+import { withCurrent } from "./useRoleTitles";
 
 interface LevelCardProps {
   rule: RecipientRuleRecord;
+  roles: Record<string, string>;
   index: number;
   readOnly: boolean;
   onChange: (rule: RecipientRuleRecord) => void;
   onRemove: () => void;
 }
 
-export function LevelCard({ rule, index, readOnly, onChange, onRemove }: LevelCardProps) {
+export function LevelCard({ rule, roles, index, readOnly, onChange, onRemove }: LevelCardProps) {
   const set = (patch: Partial<RecipientRuleRecord>) => onChange({ ...rule, ...patch });
   return (
     <Card data-testid="level-card">
@@ -45,7 +46,7 @@ export function LevelCard({ rule, index, readOnly, onChange, onRemove }: LevelCa
       </div>
       <CardContent>
         <fieldset disabled={readOnly} className="grid gap-4">
-          <LevelFields rule={rule} onChange={set} />
+          <LevelFields rule={rule} roles={roles} onChange={set} />
           <ChannelsField rule={rule} onChange={set} />
           <label className="flex items-center gap-3 text-sm">
             <Switch
@@ -67,18 +68,12 @@ interface FieldsProps {
 }
 
 /** Три поля в одну строку: подписи и поля стоят на одной высоте. */
-function LevelFields({ rule, onChange }: FieldsProps) {
+function LevelFields({ rule, roles, onChange }: FieldsProps & { roles: Record<string, string> }) {
   return (
     <div className="grid gap-4 md:grid-cols-3">
       <Label>
         Кому
-        <NativeSelect value={rule.role} onChange={(event) => onChange({ role: event.target.value as RecipientRole })}>
-          {Object.entries(RECIPIENT_ROLE_LABELS).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </NativeSelect>
+        <Choice value={rule.role} labels={withCurrent(roles, rule.role)} onChange={(role) => onChange({ role })} />
       </Label>
       <Label>
         Срок ответа, минут

@@ -13,8 +13,8 @@ from alert_hub.application.ports.pages import Page
 from alert_hub.domain.models.enums import IdentitySystem
 
 ApiClientScope = Literal[
-    "events:write", "checks:write", "alerts:read", "alerts:read:all", "alerts:close", "reactions:write",
-    "webhooks:manage", "directories:manage", "units:manage", "ops:manage", "api_clients:manage",
+    "events:write", "checks:write", "alerts:read", "alerts:read:own", "alerts:read:all", "alerts:close",
+    "reactions:write", "webhooks:manage", "directories:manage", "units:manage", "ops:manage", "api_clients:manage",
 ]  # fmt: skip
 PREVIEW_BYTES = 200
 PERSONAL_DATA_SOURCES = ("tms",)

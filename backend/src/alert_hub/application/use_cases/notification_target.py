@@ -30,6 +30,8 @@ class DeliveryTarget:
     employee_id: UUID
     address_masked: str | None
     fallback_channel: Channel | None
+    urgent: bool = False
+    """Срочный тип: доставки в кабинет мало, резервный канал всё равно нужен (D-17)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,7 +46,7 @@ class NotificationContext:
     def target(self, address_masked: str | None, purpose: TemplatePurpose = TemplatePurpose.ALERT) -> DeliveryTarget:
         """Получатель попытки для журнала доставки. У тихого письма резервного канала нет (FR-44: только email)."""
         fallback = self.assignment.fallback_channel if purpose is TemplatePurpose.ALERT else None
-        return DeliveryTarget(self.alert.id, self.employee.id, address_masked, fallback)
+        return DeliveryTarget(self.alert.id, self.employee.id, address_masked, fallback, self.alert_type.urgent)
 
 
 @dataclass(frozen=True, slots=True)

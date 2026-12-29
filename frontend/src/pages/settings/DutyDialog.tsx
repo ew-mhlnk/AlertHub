@@ -5,12 +5,15 @@ import type { AdminApi } from "../../api/admin";
 import { EmployeePicker } from "../../components/EmployeePicker";
 import { Button } from "../../components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "../../components/ui/dialog";
-import { FieldHint, Input, Label, NativeSelect } from "../../components/ui/input";
-import { DUTY_ROLES, RECIPIENT_ROLE_LABELS, type DutyRole, type RoleAssignmentRecord } from "./model";
+import { Choice } from "../../components/ui/choice";
+import { FieldHint, Input, Label } from "../../components/ui/input";
+import { TRIP_ROLES, type RoleAssignmentRecord } from "./model";
 import { ScheduleEditor } from "./ScheduleEditor";
+import { withCurrent } from "./useRoleTitles";
 
 interface DutyDialogProps {
   api: AdminApi;
+  roles: Record<string, string>;
   record: RoleAssignmentRecord;
   onClose: () => void;
   onApply: (record: RoleAssignmentRecord) => void;
@@ -20,9 +23,12 @@ const toDate = (value: string | null | undefined) => (value ? value.slice(0, 10)
 const fromDate = (value: string, endOfDay: boolean) =>
   value === "" ? null : `${value}T${endOfDay ? "23:59:59" : "00:00:00"}Z`;
 
-export function DutyDialog({ api, record, onClose, onApply }: DutyDialogProps) {
+export function DutyDialog({ api, roles, record, onClose, onApply }: DutyDialogProps) {
   const [draft, setDraft] = useState(record);
   const set = (patch: Partial<RoleAssignmentRecord>) => setDraft((current) => ({ ...current, ...patch }));
+  const dutyRoles = Object.fromEntries(
+    Object.entries(withCurrent(roles, draft.role)).filter(([code]) => !TRIP_ROLES.includes(code)),
+  );
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-2xl">
@@ -32,13 +38,7 @@ export function DutyDialog({ api, record, onClose, onApply }: DutyDialogProps) {
         <div className="grid gap-4 sm:grid-cols-2">
           <Label>
             Роль
-            <NativeSelect value={draft.role} onChange={(event) => set({ role: event.target.value as DutyRole })}>
-              {DUTY_ROLES.map((role) => (
-                <option key={role} value={role}>
-                  {RECIPIENT_ROLE_LABELS[role]}
-                </option>
-              ))}
-            </NativeSelect>
+            <Choice value={draft.role} labels={dutyRoles} onChange={(role) => set({ role })} />
           </Label>
           <div className="flex flex-col gap-1.5">
             <span className="text-sm font-medium">Сотрудник</span>

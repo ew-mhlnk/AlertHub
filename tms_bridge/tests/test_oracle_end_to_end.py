@@ -35,25 +35,6 @@ ROOT = Path(__file__).resolve().parents[1]
 MINSK = ZoneInfo("Europe/Minsk")
 pytestmark = pytest.mark.skipif(not DSN, reason="нет учебной Oracle")
 
-SEED = """
-INSERT INTO TPOINTS VALUES (1, 53.9006, 27.5590, 300);
-INSERT INTO TPOINTS VALUES (2, 0, 0, 0);
-INSERT INTO TPRICEP VALUES (4, 'A1234B-7');
-INSERT INTO TSOTR (ID, TABN, FIO, MOBIL, MED) VALUES (10, 1010, 'Тестовый Водитель', 375290000000, SYSDATE + 200);
-INSERT INTO TSOTR (ID, TABN, FIO) VALUES (20, 1020, 'Тестовый Менеджер');
-INSERT INTO TSOTR (ID, TABN, FIO, PRDEL) VALUES (30, 1030, 'Уволенный Водитель', SYSDATE - 1);
-INSERT INTO RULES SELECT USER_ID, 20 FROM ALL_USERS WHERE USERNAME = 'PERSONA';
-INSERT INTO TVADOK VALUES (1, 'Страховка', 10);
-INSERT INTO TDOKP VALUES (4, 1, SYSDATE + 5, 0);
-INSERT INTO TDOKP VALUES (4, 1, SYSDATE - 400, 1);
-INSERT INTO TPUTLIST VALUES (7, 10, 30, 3, 4, 2);
-INSERT INTO TZACAZ VALUES (500, SYSDATE, SYSDATE + 1, SYSDATE - 2, 0, NULL, 'PERSONA');
-INSERT INTO TGREIS VALUES (100, SYSDATE - 1, NULL, 0, 7);
-INSERT INTO TIREIS VALUES (900, 100, 500, 1, 2, 3, 4, 2, 6, 0, 0, 0, 'NOBODY');
-INSERT INTO TPUTLIST VALUES (8, 10, NULL, 3, NULL, 2);
-INSERT INTO TGREIS VALUES (99, SYSDATE - 6000, NULL, 0, 8)
-"""
-
 
 def _statements(text: str) -> list[str]:
     without_comments = re.sub(r"--[^\n]*", "", text)
@@ -86,10 +67,12 @@ async def tms() -> AsyncIterator[oracledb.AsyncConnection]:
             for name in ("persona_schema.sql", "persona_audit_triggers.sql"):
                 await _execute(persona, (ROOT / "tests/oracle" / name).read_text(encoding="utf-8"))
             await _execute(persona, (ROOT / "sql/01_views.sql").read_text(encoding="utf-8"))
-            user_script = (ROOT / "sql/02_user.sql").read_text(encoding="utf-8").replace("&ro_password", LOCAL_PASSWORD)
+            user_script = (
+                (ROOT / "sql/02_user.sql").read_text(encoding="utf-8").replace("${ro_password}", LOCAL_PASSWORD)
+            )
             only_sql = "\n".join(line for line in user_script.splitlines() if line.startswith(("CREATE", "GRANT")))
             await _execute(admin, only_sql)
-            await _execute(persona, SEED)
+            await _execute(persona, (ROOT / "tests/oracle/seed.sql").read_text(encoding="utf-8"))
             yield persona
 
 
@@ -99,6 +82,8 @@ class Stand:
 
     tms: oracledb.AsyncConnection
     queue: aio_pika.abc.AbstractQueue
+    records: aio_pika.abc.AbstractQueue
+    """Сотрудники и заказы вне рейсов — отдельно, чтобы порядок событий рейса не зависел от них."""
     status: BridgeStatus
 
     async def change(self, statement: str) -> None:
@@ -107,9 +92,17 @@ class Stand:
         await self.tms.commit()
 
     async def next_event(self) -> dict[str, Any]:
-        """Следующее событие, проверенное по контракту."""
+        """Следующее событие рейса."""
+        return await self._next(self.queue)
+
+    async def next_record(self) -> dict[str, Any]:
+        """Следующее событие сотрудника или заказа вне рейса."""
+        return await self._next(self.records)
+
+    async def _next(self, queue: aio_pika.abc.AbstractQueue) -> dict[str, Any]:
+        """Событие, проверенное по контракту."""
         async with asyncio.timeout(20):
-            while (message := await self.queue.get(fail=False)) is None:  # noqa: ASYNC110 — очередь опрашивается
+            while (message := await queue.get(fail=False)) is None:  # noqa: ASYNC110 — очередь опрашивается
                 await asyncio.sleep(0.1)
         await message.ack()
         body: dict[str, Any] = json.loads(message.body)
@@ -123,7 +116,7 @@ def _settings() -> Settings:
         rabbitmq_url=RABBIT_URL,
         state_database_url=POSTGRES_URL,
         tms_zone=MINSK,
-        sync=SyncSettings(poll_sec=0.2, quiet_sec=0.6, max_wait_sec=3, full_sync_sec=1.5),
+        sync=SyncSettings(poll_sec=0.2, quiet_sec=0.6, max_wait_sec=3, full_sync_sec=1.5, employee_sync_sec=1.5),
     )
 
 
@@ -131,7 +124,8 @@ async def _reset_state() -> None:
     connection = await asyncpg.connect(POSTGRES_URL)
     try:
         await connection.execute("CREATE SCHEMA IF NOT EXISTS tms_bridge")
-        await connection.execute("DROP TABLE IF EXISTS tms_bridge.published_trips")
+        for table in ("published_trips", "published_orders", "published_employees"):
+            await connection.execute(f"DROP TABLE IF EXISTS tms_bridge.{table}")
     finally:
         await connection.close()
 
@@ -159,9 +153,12 @@ async def stand(tms: oracledb.AsyncConnection) -> AsyncIterator[Stand]:
         exchange = await channel.declare_exchange("tms.events", aio_pika.ExchangeType.TOPIC, durable=True)
         queue = await channel.declare_queue(exclusive=True)
         await queue.bind(exchange, "trip.*")
-        await queue.bind(exchange, "order.*")
+        await queue.bind(exchange, "order.cancelled")
+        records = await channel.declare_queue(exclusive=True)
+        await records.bind(exchange, "order.updated")
+        await records.bind(exchange, "employee.*")
         async with _running_bridge() as status:
-            yield Stand(tms, queue, status)
+            yield Stand(tms, queue, records, status)
 
 
 async def test_trip_life_from_waybill_to_deletion(stand: Stand) -> None:
@@ -192,6 +189,23 @@ async def test_trip_life_from_waybill_to_deletion(stand: Stand) -> None:
     assert (await stand.next_event())["event"] == "trip.opened"
     await stand.change("DELETE FROM TGREIS WHERE KREIS = 100")
     assert (await stand.next_event())["event"] == "trip.cancelled"
+
+
+async def test_employees_and_waiting_order(stand: Stand) -> None:
+    first = [await stand.next_record() for _ in range(3)]
+    staff = {body["tms_employee_id"]: body["snapshot"] for body in first if body["event"] == "employee.updated"}
+    assert staff["20"]["position_code"] == "7" and "30" not in staff  # уволенного Alert Hub не узнаёт
+    [order] = [body for body in first if body["event"] == "order.updated"]
+    assert (order["tms_order_id"], order["snapshot"]["manager"]["tms_employee_id"]) == ("501", "20")
+    assert order["snapshot"]["order"]["unloading_point"] is None  # точку менеджер ещё не выбрал
+
+    await stand.change("UPDATE TZACAZ SET KPRAZ = 1 WHERE KZAC = 501")
+    assert (await stand.next_record())["snapshot"]["order"]["unloading_point"]["tms_point_id"] == "1"
+    await stand.change("UPDATE TZACAZ SET IS_CANCELLED = 1 WHERE KZAC = 501")
+    assert (await stand.next_record())["snapshot"] == {"state": "gone"}
+    await stand.change("UPDATE TSOTR SET PRDEL = SYSDATE - 1 WHERE ID = 20")
+    dismissed = await stand.next_record()
+    assert (dismissed["tms_employee_id"], dismissed["snapshot"]) == ("20", {"active": False})
 
 
 async def test_changes_during_downtime_are_not_lost(stand: Stand) -> None:

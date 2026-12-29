@@ -7,6 +7,8 @@ _IDENTITY_FOR_CHANNEL: dict[Channel, IdentitySystem] = {
     Channel.TELEGRAM: IdentitySystem.TELEGRAM,
     Channel.VIBER: IdentitySystem.VIBER,
     Channel.TRUCKOFFICE: IdentitySystem.TRUCKOFFICE,
+    # Кабинету адрес не нужен: достаточно, что сотрудник есть в TMS (D-17).
+    Channel.CABINET: IdentitySystem.TMS,
 }
 
 

@@ -82,7 +82,7 @@ def test_ladder_returns_highest_reached_step() -> None:
     assert first is not None and first.level == 0
     assert ladder.reached(tracker, in_trip, timedelta(minutes=29)) is None
     reached = ladder.reached(tracker, in_trip, timedelta(minutes=30))
-    assert reached is not None and reached.role is RecipientRole.DISPATCHER
+    assert reached is not None and reached.role == RecipientRole.DISPATCHER
     reached = ladder.reached(tracker, in_trip, timedelta(hours=5))
     assert reached is not None and reached.level == 1
 

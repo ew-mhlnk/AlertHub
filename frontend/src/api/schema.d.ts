@@ -330,11 +330,71 @@ export interface paths {
         /**
          * «Мои алерты» для встраивания в приложения
          * @description `employee_id` — ID сотрудника во внешней системе `system`. Клиент видит только сотрудников своей `identity_system`,
-         *     если у него нет scope `alerts:read:all` (AGENTS 4, п. 21).
+         *     если у него нет scope `alerts:read:all` (AGENTS 4, п. 21). Scope `alerts:read` включает `alerts:read:own`.
          */
         get: operations["listEmployeeAlerts"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/employees/{employee_id}/alerts/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Счётчик «Мои тревоги»
+         * @description Для личного кабинета (AGENTS 10, D-19). `employee_id` — ID сотрудника в системе `system`.
+         */
+        get: operations["getEmployeeAlertSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/employees/{employee_id}/alerts/{alert_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Карточка своего алерта; чужой — 404
+         * @description Для личного кабинета (AGENTS 10, D-19). `employee_id` — ID сотрудника в системе `system`.
+         */
+        get: operations["getEmployeeAlert"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/employees/{employee_id}/alerts/{alert_id}/opened": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Сотрудник открыл алерт в кабинете
+         * @description Для личного кабинета (AGENTS 10, D-19). `employee_id` — ID сотрудника в системе `system`.
+         */
+        post: operations["markEmployeeAlertOpened"];
         delete?: never;
         options?: never;
         head?: never;
@@ -929,8 +989,16 @@ export interface components {
             /** @description Сколько всего давалось на ответ */
             sla_sec: number;
         };
-        /** @enum {string} */
-        RecipientRole: "driver" | "manager" | "dispatcher" | "security" | "tech" | "admin";
+        /**
+         * @description Код роли из справочника recipient_roles (AGENTS 10, D-16)
+         * @example driver
+         * @example manager
+         * @example dispatcher
+         * @example security
+         * @example tech
+         * @example admin
+         */
+        RecipientRole: string;
         /**
          * @description Вычисляется из реакций и политики закрытия, напрямую не выставляется (4.6)
          * @enum {string}
@@ -948,7 +1016,7 @@ export interface components {
         /** @enum {string} */
         IdentitySystem: "tms" | "truckoffice" | "telegram" | "viber" | "email";
         /** @enum {string} */
-        Channel: "mail" | "viber" | "telegram" | "truckoffice" | "webhook";
+        Channel: "mail" | "viber" | "telegram" | "truckoffice" | "cabinet" | "webhook";
         /** @description Ссылка на сотрудника по его ID во внешней системе (7.3) */
         EmployeeRef: {
             system: components["schemas"]["IdentitySystem"];
@@ -959,6 +1027,8 @@ export interface components {
             id: string;
             /** @example FR-1 */
             type_code: string;
+            /** @description Что случилось — название типа. В ответе ручного закрытия не заполняется */
+            title?: string | null;
             /** @description Группа типа. В ответе ручного закрытия не заполняется */
             category?: components["schemas"]["AlertCategory"] | null;
             severity: components["schemas"]["Severity"];
@@ -968,6 +1038,8 @@ export interface components {
             late: boolean;
             /** @description Номер рейса в TMS (TGREIS.KREIS) */
             tms_trip_id?: string | null;
+            /** @description Номер заказа в TMS (TZACAZ.KZAC) */
+            tms_order_id?: string | null;
             /** @description null для системных алертов (FR-7, TECH-*) */
             unit_id?: string | null;
             compartment?: number | null;
@@ -976,6 +1048,36 @@ export interface components {
             resolved_at?: components["schemas"]["UtcDateTime"] | null;
             /** @description null — алерт закрыт, уже в работе или идёт без таймеров SLA */
             response_deadline?: components["schemas"]["ResponseDeadline"] | null;
+        };
+        /** @description Моя часть алерта — статус, срок и кнопки. Кнопки решает Alert Hub */
+        MyAssignment: {
+            status: components["schemas"]["AssignmentStatus"];
+            sla_deadline: components["schemas"]["UtcDateTime"];
+            sla_sec: number;
+            /** @description Срок ответа прошёл */
+            overdue: boolean;
+            /** @description Доступные сейчас реакции; у закрытого алерта пусто */
+            reactions: components["schemas"]["ReactionKind"][];
+            opened_at: components["schemas"]["UtcDateTime"] | null;
+        };
+        EmployeeAlert: components["schemas"]["AlertSummary"] & {
+            mine: components["schemas"]["MyAssignment"];
+        };
+        EmployeeAlertPage: {
+            items: components["schemas"]["EmployeeAlert"][];
+            next_cursor: string | null;
+        };
+        EmployeeAlertDetails: components["schemas"]["EmployeeAlert"] & {
+            /** @description Критерии рейса на момент срабатывания */
+            criteria_snapshot: Record<string, never>;
+        };
+        EmployeeAlertSummary: {
+            /** @description Открытые алерты сотрудника */
+            open: number;
+            /** @description Из них ждут его ответа, включая просроченные */
+            waiting: number;
+            /** @description Из них срок ответа прошёл */
+            overdue: number;
         };
         Assignment: {
             /** Format: uuid */
@@ -1184,7 +1286,7 @@ export interface components {
          * @description Справочники, которые меняются без деплоя (FR-11, 6.2)
          * @enum {string}
          */
-        DirectoryName: "alert_types" | "recipient_rules" | "notification_templates" | "liveness_thresholds" | "role_assignments" | "unit_mappings" | "parameters" | "retention_policies";
+        DirectoryName: "alert_types" | "recipient_roles" | "recipient_rules" | "notification_templates" | "liveness_thresholds" | "role_assignments" | "unit_mappings" | "parameters" | "retention_policies";
         DirectoryHead: {
             name: components["schemas"]["DirectoryName"];
             revision: number;
@@ -1217,20 +1319,21 @@ export interface components {
             /** @example {type_code}:trip:{trip_id}:c{compartment} */
             dedup_template: string;
             evidence_before_sec?: number;
+            /** @description Срочный тип: одного личного кабинета мало (AGENTS 10, D-17) */
+            urgent?: boolean;
         };
         /** @description Запись матрицы «тип × роль × уровень» (FR-30, FR-41) */
         RecipientRuleEntry: {
             alert_type_code: string;
             level: number;
-            /** @enum {string} */
-            role: "driver" | "manager" | "dispatcher" | "security" | "tech" | "admin";
+            role: components["schemas"]["RecipientRole"];
             sla_sec: number;
             reaction_required: boolean;
             channels: components["schemas"]["Channel"][];
             fallback_channel?: components["schemas"]["Channel"] | null;
         };
         /** @enum {string} */
-        ApiClientScope: "events:write" | "checks:write" | "alerts:read" | "alerts:read:all" | "alerts:close" | "reactions:write" | "webhooks:manage" | "directories:manage" | "units:manage" | "ops:manage" | "api_clients:manage";
+        ApiClientScope: "events:write" | "checks:write" | "alerts:read" | "alerts:read:own" | "alerts:read:all" | "alerts:close" | "reactions:write" | "webhooks:manage" | "directories:manage" | "units:manage" | "ops:manage" | "api_clients:manage";
         ApiClientCreate: {
             name: string;
             scopes: components["schemas"]["ApiClientScope"][];
@@ -2080,12 +2183,104 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AlertPage"];
+                    "application/json": components["schemas"]["EmployeeAlertPage"];
                 };
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    getEmployeeAlertSummary: {
+        parameters: {
+            query: {
+                system: components["schemas"]["IdentitySystem"];
+            };
+            header?: never;
+            path: {
+                employee_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Счётчик */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeeAlertSummary"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    getEmployeeAlert: {
+        parameters: {
+            query: {
+                system: components["schemas"]["IdentitySystem"];
+            };
+            header?: never;
+            path: {
+                employee_id: string;
+                alert_id: components["parameters"]["AlertId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Карточка */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeeAlertDetails"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    markEmployeeAlertOpened: {
+        parameters: {
+            query: {
+                system: components["schemas"]["IdentitySystem"];
+            };
+            header?: {
+                /** @description Ключ идемпотентности (7.2, NFR-2). Хранится 24 часа. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                employee_id: string;
+                alert_id: components["parameters"]["AlertId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Отмечено; повтор ничего не меняет */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Accepted"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
             429: components["responses"]["TooManyRequests"];
         };
     };

@@ -88,7 +88,9 @@ class RecordDelivery:
         await store.deliveries.append(_record(report, now))
         if report.result.status is DeliveryStatus.DELIVERED:
             await self._mark_notified(store, report.recipient.alert_id, now)
-        delivered = await store.deliveries.has_delivered(report.task.assignment_id)
+        delivered = await store.deliveries.has_delivered(
+            report.task.assignment_id, count_cabinet=not report.recipient.urgent
+        )
         decision = decide_next_step(_attempt(report), report.result.status, schedule, delivered)
         # Задачу завершаем здесь же: следующая попытка того же канала использует тот же dedup_key.
         await store.jobs.complete(report.job_id)

@@ -77,7 +77,7 @@ async def test_manager_is_asked_to_set_temperature_and_alert_closes_when_set() -
     await use_case.execute(_trip_event("trip.opened", ZEROS, -60))
     await use_case.execute(_trip_event("trip.updated", ZEROS, -50))  # повтор той же проблемы — тот же алерт
     [alert] = store.rules.alerts
-    assert (alert.type_code, alert.dedup_key) == ("TECH-TRIP-TEMP", "TECH-TRIP-TEMP:trip:T-100")
+    assert (alert.type_code, alert.dedup_key) == ("TECH-TRIP-TEMP", "TECH-TRIP-TEMP:order:660001")
     assert alert.criteria_snapshot.tms_trip_id == "T-100"  # номер рейса попадёт в текст уведомления
     assert store.rules.events_of(alert) == ["created"]
 

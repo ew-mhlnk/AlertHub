@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, tzinfo
 import structlog
 
 from tms_bridge.events import CurrentTrip, PublishedTrip, TripChange, cancellation_of, change_of
+from tms_bridge.mass_loss import is_mass_loss
 from tms_bridge.ports import EventPublisher, PublishedTrips, TmsSource, TripsRead
 from tms_bridge.snapshot import build_snapshot
 from tms_bridge.tms_rows import TmsTrip, TripState
@@ -20,10 +21,6 @@ class SyncRules:
 
     zone: tzinfo
     trip_max_age_days: int
-
-
-MASS_CANCEL_MIN = 5
-"""До стольких отмен за один проход — обычная работа."""
 
 
 class SyncTrips:
@@ -82,10 +79,8 @@ class SyncTrips:
         # Контроль с таких рейсов не снимаем, остальные события отправляем (разбор — в runbook).
         kept = [change for change in changes if change.published.state is not TripState.CANCELLED]
         cancelled = len(changes) - len(kept)
-        if cancelled <= MASS_CANCEL_MIN:
-            return changes
         known = len(await self._published.open_trip_ids())
-        if cancelled * 2 <= known:
+        if not is_mass_loss(cancelled, known):
             return changes
         logger.error("mass_cancellation_blocked", cancelled=cancelled, open_trips=known)
         return kept

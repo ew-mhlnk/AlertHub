@@ -21,9 +21,13 @@ Alert Hub не ходит в Oracle сам: документы он читает
 
 За один проход пропало больше половины открытых рейсов. Обычно это сбой view или прав в Oracle, поэтому контроль с рейсов не снят. Проверьте `SELECT COUNT(*) FROM PERSONA.V_ALERT_TRIP WHERE WAYBILL_STATUS = 2`. Если рейсы действительно удалили, снимайте контроль частями: в PostgreSQL `UPDATE tms_bridge.published_trips SET state = 'cancelled' WHERE trip_id IN (...)` и закройте алерты этих рейсов в консоли.
 
-## Alert Hub восстановили из копии: переслать все открытые рейсы
+## Ошибка `mass_disappearance_blocked` в логах TmsBridge
 
-`UPDATE tms_bridge.published_trips SET content_hash = '' WHERE state = 'open'` — в течение минуты TmsBridge отправит снимки заново.
+За один проход из Oracle пропало больше половины сотрудников или ждущих заказов (`record_event` говорит, кого). Обычно это тоже сбой view или прав, поэтому никто не выключен и просьбы по заказам не закрыты. Проверьте `SELECT COUNT(*) FROM PERSONA.V_ALERT_EMPLOYEE` и `SELECT COUNT(*) FROM PERSONA.V_ALERT_ORDER`. Когда строки вернутся, ошибка уйдёт сама.
+
+## Alert Hub восстановили из копии: переслать всё заново
+
+`UPDATE tms_bridge.published_trips SET content_hash = '' WHERE state = 'open'` — в течение минуты TmsBridge отправит снимки заново. То же для заказов и сотрудников: `UPDATE tms_bridge.published_orders SET content_hash = '' WHERE tracked` и `UPDATE tms_bridge.published_employees SET content_hash = '' WHERE tracked` (сотрудники — в течение 10 минут).
 
 ## После восстановления
 

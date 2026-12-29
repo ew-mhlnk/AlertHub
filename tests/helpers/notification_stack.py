@@ -53,6 +53,7 @@ def _channels() -> dict[Channel, FakeChannel]:
         Channel.TELEGRAM: FakeChannel(Channel.TELEGRAM, needs_reaction_link=False),
         Channel.VIBER: FakeChannel(Channel.VIBER, needs_reaction_link=False),
         Channel.TRUCKOFFICE: FakeChannel(Channel.TRUCKOFFICE, needs_reaction_link=False),
+        Channel.CABINET: FakeChannel(Channel.CABINET, needs_reaction_link=False),
     }
 
 
@@ -111,9 +112,11 @@ class NotificationScene:
         rule = RecipientRule(TEST_TYPE, 0, RecipientRole.DISPATCHER, 900, required, channels, fallback)
         self.notifications.rules[TEST_TYPE] = [rule]
 
-    async def open_alert(self, policy: ClosingPolicy = ClosingPolicy.ALL_REQUIRED, digest: bool = True) -> Alert:
+    async def open_alert(
+        self, policy: ClosingPolicy = ClosingPolicy.ALL_REQUIRED, digest: bool = True, urgent: bool = False
+    ) -> Alert:
         """Новый алерт тестового типа с назначениями и задачами отправки."""
-        kind = build_alert_type(TEST_TYPE, settings(), closing_policy=policy, digest_allowed=digest)
+        kind = build_alert_type(TEST_TYPE, settings(), closing_policy=policy, digest_allowed=digest, urgent=urgent)
         self.store.rules.alert_types[TEST_TYPE] = kind
         clock = FixedClock()
         journal = RecordAlertEvent(clock)

@@ -81,6 +81,8 @@ interface TargetProps {
 }
 
 function TemplateTarget({ draft, types, set }: TargetProps) {
+  // Кабинет показывает поля алерта сам, текст шаблона в нём не виден.
+  const channels = CHANNELS.filter((channel) => channel.value !== "cabinet" || draft.channel === "cabinet");
   return (
     <div className="grid gap-4 sm:grid-cols-3">
       <Label>
@@ -110,7 +112,7 @@ function TemplateTarget({ draft, types, set }: TargetProps) {
       <Label>
         Канал
         <NativeSelect value={draft.channel} onChange={(event) => set({ channel: event.target.value as Channel })}>
-          {CHANNELS.map((channel) => (
+          {channels.map((channel) => (
             <option key={channel.value} value={channel.value}>
               {channel.label}
             </option>

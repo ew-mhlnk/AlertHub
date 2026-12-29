@@ -12,17 +12,19 @@ import { Button } from "../../components/ui/button";
 import { Card } from "../../components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
 import { DutyDialog } from "./DutyDialog";
-import { RECIPIENT_ROLE_LABELS, type RoleAssignmentRecord } from "./model";
+import { type RoleAssignmentRecord } from "./model";
 import { SaveBar } from "./SaveBar";
 import { describeSchedule } from "./schedule";
 import { useDirectoryDraft } from "./useDirectoryDraft";
 import { useEmployeeNames } from "./useEmployeeNames";
+import { useRoleTitles } from "./useRoleTitles";
 
 type Editing = { index: number | null; record: RoleAssignmentRecord };
 
 export function DutyPage({ api, canEdit }: { api: AdminApi; canEdit: boolean }) {
   const duty = useDirectoryDraft<RoleAssignmentRecord>(api, "role_assignments");
   const names = useEmployeeNames(api, duty.items?.map((item) => item.employee_id) ?? []);
+  const roles = useRoleTitles(api);
   const [editing, setEditing] = useState<Editing | null>(null);
   const apply = (record: RoleAssignmentRecord) => {
     duty.setItems((items) =>
@@ -35,7 +37,7 @@ export function DutyPage({ api, canEdit }: { api: AdminApi; canEdit: boolean }) 
     <>
       <PageHeader
         title="Дежурные"
-        description="Кто получает алерты в роли диспетчера, службы безопасности, техслужбы и администратора. Водителя и менеджера рейса Alert Hub берёт из TMS."
+        description="Конкретные люди и их график. Кто назначен здесь, тот получает алерты роли по графику, а не по должности. Водителя и менеджера рейса Alert Hub берёт из TMS."
         actions={
           canEdit && (
             <Button onClick={() => setEditing({ index: null, record: { role: "dispatcher", employee_id: "" } })}>
@@ -50,12 +52,13 @@ export function DutyPage({ api, canEdit }: { api: AdminApi; canEdit: boolean }) 
         <Card className="overflow-hidden">
           {duty.items.length === 0 && (
             <EmptyState icon={UserRoundCogIcon} title="Никто не назначен">
-              Без дежурных алерты для этих ролей никому не уйдут.
+              Алерты получают все сотрудники с должностями из раздела «Роли».
             </EmptyState>
           )}
           <DutyTable
             items={duty.items}
             names={names}
+            roles={roles}
             canEdit={canEdit}
             onEdit={(index) => setEditing({ index, record: duty.items?.[index] as RoleAssignmentRecord })}
             onRemove={(index) => duty.setItems((items) => items.filter((_, position) => position !== index))}
@@ -63,7 +66,7 @@ export function DutyPage({ api, canEdit }: { api: AdminApi; canEdit: boolean }) 
         </Card>
       )}
       {editing !== null && (
-        <DutyDialog api={api} record={editing.record} onClose={() => setEditing(null)} onApply={apply} />
+        <DutyDialog api={api} roles={roles} record={editing.record} onClose={() => setEditing(null)} onApply={apply} />
       )}
       <SaveBar dirty={duty.dirty} canEdit={canEdit} onSave={duty.save} onReset={duty.reset} />
     </>
@@ -73,12 +76,13 @@ export function DutyPage({ api, canEdit }: { api: AdminApi; canEdit: boolean }) 
 interface TableProps {
   items: RoleAssignmentRecord[];
   names: Map<string, string>;
+  roles: Record<string, string>;
   canEdit: boolean;
   onEdit: (index: number) => void;
   onRemove: (index: number) => void;
 }
 
-function DutyTable({ items, names, canEdit, onEdit, onRemove }: TableProps) {
+function DutyTable({ items, names, roles, canEdit, onEdit, onRemove }: TableProps) {
   if (items.length === 0) {
     return null;
   }
@@ -97,7 +101,7 @@ function DutyTable({ items, names, canEdit, onEdit, onRemove }: TableProps) {
         {items.map((item, index) => (
           <TableRow key={`${item.role}:${item.employee_id}:${index}`} data-testid="duty-row">
             <TableCell>
-              <Badge variant="default">{RECIPIENT_ROLE_LABELS[item.role]}</Badge>
+              <Badge variant="default">{roles[item.role] ?? item.role}</Badge>
             </TableCell>
             <TableCell className="font-medium">{names.get(item.employee_id) ?? item.employee_id}</TableCell>
             <TableCell className="text-muted-foreground">{describeSchedule(item)}</TableCell>

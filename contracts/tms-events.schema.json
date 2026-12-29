@@ -2,19 +2,23 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://alerthub.local/contracts/tms-events.schema.json",
   "title": "События рейса TmsBridge → Alert Hub (ТЗ 5.7, 5.10)",
-  "description": "Сообщения exchange `tms.events` (topic, persistent), routing key равен полю `event`. Каждое событие несёт полный снимок рейса из V_ALERT_TRIP, поэтому порядок доставки не важен: событие со `snapshot_version` старше сохранённого игнорируется (AGENTS 4, п. 13). `message_id` = uuid5(tms_trip_id + event + snapshot_version), для `order.cancelled` ещё и номер заказа: повтор отправки даёт тот же ID. Все времена в UTC: местное время TMS переводит TmsBridge.",
+  "description": "Сообщения exchange `tms.events` (topic, persistent), routing key равен полю `event`. Событие рейса несёт полный снимок из V_ALERT_TRIP, поэтому порядок доставки не важен: событие со `snapshot_version` старше сохранённого игнорируется (AGENTS 4, п. 13). `message_id` = uuid5(tms_trip_id + event + snapshot_version), для `order.cancelled` ещё и номер заказа, для `order.updated` и `employee.updated` вместо рейса — номер заказа или сотрудника: повтор отправки даёт тот же ID. Все времена в UTC: местное время TMS переводит TmsBridge.",
   "x-exchange": "tms.events",
   "x-routing-keys": {
     "trip.opened": "#/$defs/tripEvent",
     "trip.updated": "#/$defs/tripEvent",
     "trip.closed": "#/$defs/tripEvent",
     "trip.cancelled": "#/$defs/tripCancelledEvent",
-    "order.cancelled": "#/$defs/orderCancelledEvent"
+    "order.cancelled": "#/$defs/orderCancelledEvent",
+    "order.updated": "#/$defs/orderUpdatedEvent",
+    "employee.updated": "#/$defs/employeeUpdatedEvent"
   },
   "oneOf": [
     { "$ref": "#/$defs/tripEvent" },
     { "$ref": "#/$defs/tripCancelledEvent" },
-    { "$ref": "#/$defs/orderCancelledEvent" }
+    { "$ref": "#/$defs/orderCancelledEvent" },
+    { "$ref": "#/$defs/orderUpdatedEvent" },
+    { "$ref": "#/$defs/employeeUpdatedEvent" }
   ],
   "$defs": {
     "utcDateTime": {
@@ -95,6 +99,76 @@
           }
         }
       ]
+    },
+    "orderUpdatedEvent": {
+      "type": "object",
+      "description": "Заказ вне открытого рейса (AGENTS 10, D-18).",
+      "required": ["schema_version", "message_id", "event", "tms_order_id", "snapshot_version", "occurred_at", "snapshot"],
+      "properties": {
+        "event": { "const": "order.updated" },
+        "tms_order_id": { "$ref": "#/$defs/tmsId", "description": "TZACAZ.KZAC." },
+        "schema_version": { "type": "string", "pattern": "^1\\.[0-9]+$" },
+        "message_id": { "$ref": "#/$defs/uuid" },
+        "snapshot_version": { "$ref": "#/$defs/utcDateTime" },
+        "occurred_at": { "$ref": "#/$defs/utcDateTime" },
+        "snapshot": {
+          "type": "object",
+          "required": ["state"],
+          "properties": {
+            "state": {
+              "type": "string",
+              "enum": ["waiting", "in_trip", "gone"],
+              "description": "waiting — ждёт рейса, поля проверяются; in_trip — рейс открыт, дальше заказ виден в его снимке; gone — отменён, удалён или устарел."
+            },
+            "order": { "$ref": "#/$defs/order" },
+            "manager": { "anyOf": [{ "$ref": "#/$defs/tripEmployee" }, { "type": "null" }] }
+          },
+          "if": { "properties": { "state": { "const": "waiting" } } },
+          "then": { "required": ["order", "manager"] }
+        }
+      }
+    },
+    "employeeUpdatedEvent": {
+      "type": "object",
+      "description": "Сотрудник TMS, участвует он в рейсах или нет (AGENTS 10, D-15).",
+      "required": ["schema_version", "message_id", "event", "tms_employee_id", "snapshot_version", "occurred_at", "snapshot"],
+      "properties": {
+        "event": { "const": "employee.updated" },
+        "tms_employee_id": { "$ref": "#/$defs/tmsId", "description": "TSOTR.ID." },
+        "schema_version": { "type": "string", "pattern": "^1\\.[0-9]+$" },
+        "message_id": { "$ref": "#/$defs/uuid" },
+        "snapshot_version": { "$ref": "#/$defs/utcDateTime" },
+        "occurred_at": { "$ref": "#/$defs/utcDateTime" },
+        "snapshot": {
+          "type": "object",
+          "required": ["active"],
+          "properties": {
+            "active": { "type": "boolean", "description": "false — уволен: остальных полей может не быть." },
+            "tabn": { "type": ["string", "null"], "description": "TSOTR.TABN." },
+            "full_name": { "type": ["string", "null"] },
+            "email": { "type": ["string", "null"] },
+            "phone": { "type": ["string", "null"] },
+            "position_code": { "type": ["string", "null"], "description": "TSOTR.KDOL: по нему справочник recipient_roles определяет роль." }
+          },
+          "if": { "properties": { "active": { "const": true } } },
+          "then": { "required": ["tabn"] }
+        }
+      }
+    },
+    "order": {
+      "type": "object",
+      "description": "Поля заказа TZACAZ, как в задании рейса.",
+      "required": ["is_reefer", "reefer_mode_code", "compartments", "loading_point", "unloading_point", "planned_loading_at", "planned_unloading_at", "order_created_at"],
+      "properties": {
+        "is_reefer": { "$ref": "#/$defs/tripLeg/properties/is_reefer" },
+        "reefer_mode_code": { "$ref": "#/$defs/tripLeg/properties/reefer_mode_code" },
+        "compartments": { "$ref": "#/$defs/tripLeg/properties/compartments" },
+        "loading_point": { "$ref": "#/$defs/tripLeg/properties/loading_point" },
+        "unloading_point": { "$ref": "#/$defs/tripLeg/properties/unloading_point" },
+        "planned_loading_at": { "$ref": "#/$defs/tripLeg/properties/planned_loading_at" },
+        "planned_unloading_at": { "$ref": "#/$defs/tripLeg/properties/planned_unloading_at" },
+        "order_created_at": { "$ref": "#/$defs/tripLeg/properties/order_created_at" }
+      }
     },
     "tripSnapshot": {
       "type": "object",

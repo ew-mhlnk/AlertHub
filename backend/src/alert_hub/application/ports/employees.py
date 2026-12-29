@@ -2,6 +2,7 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
@@ -18,6 +19,15 @@ class EmployeeCard:
     full_name: str | None
     email: str | None
     phone: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class Employment:
+    """Работает ли сотрудник и кем: код должности TMS и время чтения этих данных (D-15, D-16)."""
+
+    position_code: str | None
+    active: bool
+    version: datetime
 
 
 class EmployeeRepository(Protocol):
@@ -43,6 +53,10 @@ class EmployeeRepository(Protocol):
 
         Псевдонимизированная карточка не оживает: её контакты не восстанавливаются (AGENTS 4, п. 23).
         """
+        ...
+
+    async def save_employment(self, employee_id: UUID, employment: Employment) -> None:
+        """Записывает должность и признак «работает». Неактивный сотрудник уведомлений не получает (5.9)."""
         ...
 
     async def external_ids(self, employee_id: UUID, system: IdentitySystem) -> Sequence[str]:

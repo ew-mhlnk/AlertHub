@@ -18,6 +18,7 @@ import { parseItems, useDirectory } from "./useDirectory";
 
 const DIRECTORY_LABELS: Record<DirectoryName, string> = {
   alert_types: "Типы алертов",
+  recipient_roles: "Роли и должности",
   recipient_rules: "Кому и куда слать (уровни, SLA, каналы)",
   notification_templates: "Шаблоны уведомлений",
   liveness_thresholds: "Пороги молчания трекеров и датчиков",

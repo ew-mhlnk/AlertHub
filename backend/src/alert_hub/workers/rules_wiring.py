@@ -9,6 +9,8 @@ from alert_hub.application.ports.clock import Clock
 from alert_hub.application.ports.ingestion_unit_of_work import IngestionUnitOfWorkFactory
 from alert_hub.application.ports.rules_store import RulesParametersSource
 from alert_hub.application.ports.tokens import TokenHasher
+from alert_hub.application.use_cases.apply_employee import ApplyEmployee
+from alert_hub.application.use_cases.apply_order import ApplyOrder
 from alert_hub.application.use_cases.apply_rule_decision import ApplyRuleDecision
 from alert_hub.application.use_cases.apply_trip_snapshot import ApplyTripSnapshot, TripSnapshotAlerts
 from alert_hub.application.use_cases.assign_recipients import AssignRecipients
@@ -16,6 +18,7 @@ from alert_hub.application.use_cases.bind_waiting_trips import BindWaitingTrips,
 from alert_hub.application.use_cases.cancel_order import CancelOrder
 from alert_hub.application.use_cases.cancel_trip import CancelTrip
 from alert_hub.application.use_cases.evaluate_rules import EvaluateRules
+from alert_hub.application.use_cases.identify_tms_employee import IdentifyTmsEmployee
 from alert_hub.application.use_cases.open_alert import OpenAlert
 from alert_hub.application.use_cases.order_hygiene_alerts import OrderHygieneAlerts
 from alert_hub.application.use_cases.raise_technical_alert import RaiseTechnicalAlert
@@ -40,6 +43,8 @@ class RulesServices:
     apply_snapshot: ApplyTripSnapshot
     cancel_order: CancelOrder
     cancel_trip: CancelTrip
+    apply_order: ApplyOrder
+    apply_employee: ApplyEmployee
     waiting_trips: BindWaitingTrips
     invalid_clock: ReportInvalidClock
 
@@ -57,6 +62,8 @@ def build_rules_services(
     technical_alerts = RaiseTechnicalAlert(opener, journal, clock)
     reevaluate_trip = ReevaluateTrip(evaluate_rules)
     trip_unit_alerts = TripUnitAlerts(technical_alerts)
+    hygiene = OrderHygieneAlerts(technical_alerts, parameters)
+    identify = IdentifyTmsEmployee(tokens, technical_alerts)
     return RulesServices(
         run_rules=RunRulesForMessage(evaluate_rules, TrackLegProgress()),
         reject=RejectMessage(unit_of_work, technical_alerts),
@@ -64,11 +71,13 @@ def build_rules_services(
         apply_snapshot=ApplyTripSnapshot(
             parameters,
             reevaluate_trip,
-            TripSnapshotAlerts(trip_unit_alerts, OrderHygieneAlerts(technical_alerts, parameters), journal),
-            SyncTripEmployees(tokens, technical_alerts),
+            TripSnapshotAlerts(trip_unit_alerts, hygiene, journal),
+            SyncTripEmployees(identify),
         ),
         cancel_order=CancelOrder(journal),
         cancel_trip=CancelTrip(journal),
+        apply_order=ApplyOrder(identify, hygiene),
+        apply_employee=ApplyEmployee(identify),
         waiting_trips=BindWaitingTrips(unit_of_work, reevaluate_trip, trip_unit_alerts),
         invalid_clock=ReportInvalidClock(technical_alerts),
     )

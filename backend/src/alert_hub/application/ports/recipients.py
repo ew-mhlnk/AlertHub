@@ -27,8 +27,9 @@ class RoleMember:
 class RecipientDirectory(Protocol):
     """Справочник recipient_rules и превращение роли в конкретных сотрудников.
 
-    driver и manager — ответственные рейса из TMS (TripResponsible); dispatcher, security, tech, admin —
-    справочник role_assignments. Возвращаются только активные сотрудники (5.9: уволенный алерт не получает).
+    driver и manager — ответственные рейса из TMS (TripResponsible); остальные роли — справочник
+    role_assignments и должности из recipient_roles.
+    Возвращаются только активные сотрудники (5.9: уволенный алерт не получает).
     """
 
     async def rules_for(self, alert_type_code: str) -> Sequence[RecipientRule]:
@@ -39,8 +40,14 @@ class RecipientDirectory(Protocol):
         """Сотрудники рейса в роли driver или manager."""
         ...
 
+    async def order_manager(self, tms_order_id: str) -> UUID | None:
+        """Активный менеджер заказа, который ещё не в рейсе (D-18)."""
+        ...
+
     async def role_members(self, role: RecipientRole, at: datetime) -> Sequence[RoleMember]:
-        """Сотрудники роли из role_assignments, действующие в момент at (valid_from / valid_to).
+        """Сотрудники роли в момент at: из role_assignments (valid_from / valid_to) и по должности (D-16).
+
+        Если сотрудник записан в роль явно, действует запись: иначе его график или срок ничего бы не значили.
 
         График дежурств проверяет RoleResolver, а не адаптер: это бизнес-правило, а не запрос к БД.
         """

@@ -75,7 +75,7 @@ class ApplyTripSnapshot:
         await self._sync_employees.execute(store, trip, snapshot.employees)
         await _close_removed_orders(self._alerts.journal, store, existing, trip)
         # После ответственных: просьбу заполнить заказ получает менеджер этого рейса (D-14).
-        await self._alerts.hygiene.check(store, trip, snapshot)
+        await self._alerts.hygiene.check_trip(store, trip, snapshot)
         if unit_id is not None or snapshot.tms_trailer_id is None:
             await self._alerts.unit.resolve(store, trip)
         if _needs_rerun(existing, trip, event):

@@ -1,11 +1,9 @@
 // Записи справочников настроек (contracts/directories.schema.json) и подписи к ним для людей.
 import type { AlertCategory } from "../../api/alerts";
 import type { EscalationStep } from "../../components/EscalationSteps";
-import { CATEGORY_ORDER, defaultCategory, ROLE_SHORT_LABELS } from "../../components/alertLabels";
+import { CATEGORY_ORDER, defaultCategory, roleShortLabel } from "../../components/alertLabels";
 
-export type Channel = "mail" | "viber" | "telegram" | "truckoffice" | "webhook";
-export type RecipientRole = "driver" | "manager" | "dispatcher" | "security" | "tech" | "admin";
-export type DutyRole = "dispatcher" | "security" | "tech" | "admin";
+export type Channel = "mail" | "viber" | "telegram" | "truckoffice" | "cabinet" | "webhook";
 export type Severity = "low" | "medium" | "high" | "critical";
 
 export interface AlertTypeRecord {
@@ -24,12 +22,20 @@ export interface AlertTypeRecord {
   active?: boolean;
   digest_allowed?: boolean;
   notify_all_levels?: boolean;
+  urgent?: boolean;
+}
+
+/** Роль получателя. У водителя и менеджера должностей нет: их берём из рейса или заказа. */
+export interface RecipientRoleRecord {
+  code: string;
+  title: string;
+  position_codes?: string[];
 }
 
 export interface RecipientRuleRecord {
   alert_type_code: string;
   level: number;
-  role: RecipientRole;
+  role: string;
   sla_sec: number;
   reaction_required: boolean;
   channels: Channel[];
@@ -50,7 +56,7 @@ export interface ThresholdRecord {
   context: "in_trip" | "off_trip";
   level: number;
   silence_sec: number;
-  role: RecipientRole;
+  role: string;
 }
 
 export interface DutyShift {
@@ -60,7 +66,7 @@ export interface DutyShift {
 }
 
 export interface RoleAssignmentRecord {
-  role: DutyRole;
+  role: string;
   employee_id: string;
   branch?: string | null;
   duty_schedule?: { timezone: string; shifts: DutyShift[] } | null;
@@ -73,6 +79,7 @@ export const CHANNELS: { value: Channel; label: string }[] = [
   { value: "telegram", label: "Telegram" },
   { value: "viber", label: "Viber" },
   { value: "mail", label: "Почта" },
+  { value: "cabinet", label: "Личный кабинет" },
   { value: "webhook", label: "Webhook" },
 ];
 
@@ -81,16 +88,10 @@ export const CHANNEL_LABELS = Object.fromEntries(CHANNELS.map((item) => [item.va
   string
 >;
 
-export const RECIPIENT_ROLE_LABELS: Record<RecipientRole, string> = {
-  driver: "Водитель рейса",
-  manager: "Менеджер рейса",
-  dispatcher: "Дежурный диспетчер",
-  security: "Служба безопасности",
-  tech: "Техслужба",
-  admin: "Администратор Alert Hub",
-};
-
-export const DUTY_ROLES: DutyRole[] = ["dispatcher", "security", "tech", "admin"];
+/** Роли рейса и заказа: кто это, решает TMS, поэтому дежурных и должностей у них нет. */
+export const TRIP_ROLES = ["driver", "manager"];
+/** Роли, без которых Alert Hub не работает: удалить их нельзя. */
+export const REQUIRED_ROLES = [...TRIP_ROLES, "admin"];
 
 export const SEVERITY_OPTIONS: { value: Severity; label: string }[] = [
   { value: "low", label: "Низкая" },
@@ -116,7 +117,7 @@ export function formatDuration(seconds: number): string {
 }
 
 /** Короткая цепочка «сразу → через 15 мин → через 30 мин»: через сколько алерт дойдёт до каждого уровня. */
-export function escalationPlan(rules: RecipientRuleRecord[], allAtOnce: boolean): EscalationStep[] {
+export function escalationPlan(rules: RecipientRuleRecord[], allAtOnce: boolean, titles: Record<string, string>): EscalationStep[] {
   let afterSec = 0;
   return [...new Set(rules.map((rule) => rule.level))]
     .sort((left, right) => left - right)
@@ -124,7 +125,7 @@ export function escalationPlan(rules: RecipientRuleRecord[], allAtOnce: boolean)
       const own = rules.filter((rule) => rule.level === level);
       const note = allAtOnce || afterSec === 0 ? "сразу" : `через ${formatDuration(afterSec)}, если не ответили`;
       afterSec += Math.min(...own.map((rule) => rule.sla_sec));
-      return { level, title: own.map((rule) => ROLE_SHORT_LABELS[rule.role]).join(", "), tone: "idle", note };
+      return { level, title: own.map((rule) => roleShortLabel(rule.role, titles)).join(", "), tone: "idle", note };
     });
 }
 

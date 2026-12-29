@@ -16,11 +16,13 @@ _APPEND = text(
     ":error, :sent_at, :is_fallback)"
 )
 _HAS_DELIVERED = text(
-    "SELECT EXISTS (SELECT 1 FROM deliveries WHERE assignment_id = :assignment_id AND status = 'delivered')"
+    "SELECT EXISTS (SELECT 1 FROM deliveries WHERE assignment_id = :assignment_id AND status = 'delivered' "
+    "AND (CAST(:count_cabinet AS boolean) OR channel <> 'cabinet'))"
 )
 _DELIVERED_SINCE = text(
     "SELECT count(*) FROM deliveries d JOIN alert_assignments a ON a.id = d.assignment_id "
-    "WHERE a.employee_id = :employee_id AND d.status = 'delivered' AND d.created_at >= :since"
+    "WHERE a.employee_id = :employee_id AND d.status = 'delivered' AND d.created_at >= :since "
+    "AND d.channel <> 'cabinet'"  # кабинет не отвлекает, шторм уведомлений он не создаёт (D-17)
 )
 # Отложенные в сводку: есть строка digested по каналу, и после неё по этому каналу ничего не было.
 _AWAITING_DIGEST = text(
@@ -56,9 +58,10 @@ class SqlDeliveries:
             },
         )
 
-    async def has_delivered(self, assignment_id: UUID) -> bool:
+    async def has_delivered(self, assignment_id: UUID, count_cabinet: bool = True) -> bool:
         """Дошло ли хоть одно уведомление по назначению."""
-        return bool((await self._connection.execute(_HAS_DELIVERED, {"assignment_id": assignment_id})).scalar_one())
+        parameters = {"assignment_id": assignment_id, "count_cabinet": count_cabinet}
+        return bool((await self._connection.execute(_HAS_DELIVERED, parameters)).scalar_one())
 
     async def delivered_to_employee_since(self, employee_id: UUID, since: datetime) -> int:
         """Сколько уведомлений сотрудник получил с момента since."""

@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 import pytest
 
 from helpers.contracts import errors, validator_for, validator_for_routing_key
-from tms_mock.events import deterministic_message_id, sample_trip_snapshot, trip_event
+from tms_mock.events import deterministic_message_id, employee_event, order_event, sample_trip_snapshot, trip_event
 
 SCHEMA = "tms-events.schema.json"
 NOW = datetime(2026, 11, 30, 10, 0, 0, tzinfo=UTC)
@@ -80,3 +80,23 @@ def test_trip_without_trailer_and_point_without_coordinates_are_valid() -> None:
     message["snapshot"]["trailer"] = None  # type: ignore[index]
     message["snapshot"]["legs"][0]["loading_point"].update(lat=None, lon=None, radius_m=None)  # type: ignore[index]
     assert errors(validator_for(SCHEMA), message) == []
+
+
+@pytest.mark.parametrize("state", ["waiting", "in_trip", "gone"])
+def test_order_updated_is_valid(state: str) -> None:
+    message = order_event("660001", state, NOW)
+    assert errors(validator_for_routing_key(SCHEMA, "order.updated"), message) == []
+    assert errors(validator_for(SCHEMA), message) == []
+
+
+def test_waiting_order_without_fields_is_rejected() -> None:
+    message = {**order_event("660001", "waiting", NOW), "snapshot": {"state": "waiting"}}
+    assert errors(validator_for_routing_key(SCHEMA, "order.updated"), message)
+
+
+def test_employee_updated_is_valid_and_dismissed_needs_no_personal_data() -> None:
+    working = {"active": True, "tabn": "1", "full_name": "Тест", "email": None, "phone": None, "position_code": "22"}
+    for snapshot in (working, {"active": False}):
+        message = employee_event("3003", snapshot, NOW)
+        assert errors(validator_for_routing_key(SCHEMA, "employee.updated"), message) == []
+    assert errors(validator_for(SCHEMA), employee_event("3003", {"active": True}, NOW))

@@ -15,7 +15,9 @@ from typing import Any
 from alert_hub.domain.alerts.dedup import validate_dedup_template
 from alert_hub.domain.alerts.errors import InvalidDedupTemplateError
 from alert_hub.domain.directories.names import DirectoryName
+from alert_hub.domain.models.enums import Channel, RecipientRole
 from alert_hub.domain.notifications.duty_schedule import DutyScheduleError, parse_duty_schedule
+from alert_hub.domain.notifications.recipient_rule import TRIP_ROLES
 from alert_hub.domain.notifications.template import TemplateRenderError, validate_template
 
 Item = Mapping[str, Any]
@@ -48,6 +50,32 @@ def _notification_templates(items: Sequence[Item]) -> list[str]:
     return problems
 
 
+def _recipient_roles(items: Sequence[Item]) -> list[str]:
+    """Коды ролей, на которые опирается код, удалять нельзя; роли рейса определяет TMS, а не должность (D-16)."""
+    codes = {item["code"] for item in items}
+    required = sorted({*TRIP_ROLES, RecipientRole.ADMIN} - codes)
+    problems = [f"Роль {code} обязательна" for code in required]
+    problems += [
+        f"Роль {item['code']} берётся из рейса или заказа: должности ей не задаются"
+        for item in items
+        if item["code"] in TRIP_ROLES and item.get("position_codes")
+    ]
+    return problems
+
+
+def urgent_problems(alert_types: Sequence[Item], rules: Sequence[Item]) -> list[str]:
+    """Срочный тип с одним личным кабинетом: пока человек не откроет страницу, он ничего не узнает (D-17)."""
+    urgent = {item["code"] for item in alert_types if item.get("urgent")}
+    return [
+        f"{rule['alert_type_code']}, уровень {rule['level']}: для срочного алерта кроме кабинета нужен ещё один "
+        "основной канал, а резервным кабинет быть не может"
+        for rule in rules
+        if rule["alert_type_code"] in urgent
+        # Резерв не спасает: кабинет «доставляет» всегда, и до резервного канала дело не дойдёт.
+        and (set(rule["channels"]) == {Channel.CABINET} or rule.get("fallback_channel") == Channel.CABINET)
+    ]
+
+
 def _recipient_rules(items: Sequence[Item]) -> list[str]:
     return [
         f"Запись {index}: резервный канал {item['fallback_channel']} уже есть среди основных каналов"
@@ -74,7 +102,12 @@ def _liveness_thresholds(items: Sequence[Item]) -> list[str]:
 
 
 def _role_assignments(items: Sequence[Item]) -> list[str]:
-    return [*_assignment_dates(items), *_duty_schedules(items)]
+    from_trip = [
+        f"Запись {index}: роль {item['role']} берётся из рейса или заказа, назначать её нельзя"
+        for index, item in enumerate(items)
+        if item["role"] in TRIP_ROLES
+    ]
+    return [*from_trip, *_assignment_dates(items), *_duty_schedules(items)]
 
 
 def _duty_schedules(items: Sequence[Item]) -> list[str]:
@@ -104,6 +137,7 @@ def _assignment_dates(items: Sequence[Item]) -> list[str]:
 _CHECKS: dict[DirectoryName, Callable[[Sequence[Item]], list[str]]] = {
     DirectoryName.ALERT_TYPES: _alert_types,
     DirectoryName.NOTIFICATION_TEMPLATES: _notification_templates,
+    DirectoryName.RECIPIENT_ROLES: _recipient_roles,
     DirectoryName.RECIPIENT_RULES: _recipient_rules,
     DirectoryName.LIVENESS_THRESHOLDS: _liveness_thresholds,
     DirectoryName.ROLE_ASSIGNMENTS: _role_assignments,

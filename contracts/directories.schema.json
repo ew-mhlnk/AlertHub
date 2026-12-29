@@ -5,6 +5,7 @@
   "description": "Формат одной записи каждого справочника для GET/PUT /api/v1/directories/{name}. Справочник проверяется этой схемой до сохранения; поле default — значение, которое подставляется, если поле не передано. Проверки между полями и записями (рост порогов молчания, резервный канал не среди основных, valid_from < valid_to) делает сервис.",
   "x-directories": {
     "alert_types": "#/$defs/alert_types",
+    "recipient_roles": "#/$defs/recipient_roles",
     "recipient_rules": "#/$defs/recipient_rules",
     "notification_templates": "#/$defs/notification_templates",
     "liveness_thresholds": "#/$defs/liveness_thresholds",
@@ -21,6 +22,7 @@
         "viber",
         "telegram",
         "truckoffice",
+        "cabinet",
         "webhook"
       ]
     },
@@ -125,6 +127,11 @@
           ],
           "default": "service",
           "description": "Группа типа: груз и рейс, документы, связь и датчики, служебные. По ней консоль делит алерты на вкладки"
+        },
+        "urgent": {
+          "type": "boolean",
+          "default": false,
+          "description": "Срочный тип: одного личного кабинета мало, нужен ещё канал на телефон или почту (AGENTS 10, D-17)"
         }
       }
     },
@@ -149,15 +156,7 @@
           "maximum": 32767
         },
         "role": {
-          "type": "string",
-          "enum": [
-            "driver",
-            "manager",
-            "dispatcher",
-            "security",
-            "tech",
-            "admin"
-          ]
+          "$ref": "#/$defs/roleCode"
         },
         "sla_sec": {
           "type": "integer",
@@ -267,15 +266,7 @@
           "minimum": 1
         },
         "role": {
-          "type": "string",
-          "enum": [
-            "driver",
-            "manager",
-            "dispatcher",
-            "security",
-            "tech",
-            "admin"
-          ]
+          "$ref": "#/$defs/roleCode"
         }
       }
     },
@@ -288,13 +279,7 @@
       ],
       "properties": {
         "role": {
-          "type": "string",
-          "enum": [
-            "dispatcher",
-            "security",
-            "tech",
-            "admin"
-          ]
+          "$ref": "#/$defs/roleCode"
         },
         "employee_id": {
           "type": "string",
@@ -417,6 +402,39 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 36500
+        }
+      }
+    },
+    "roleCode": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,31}$",
+      "description": "Код роли из справочника recipient_roles (AGENTS 10, D-16)"
+    },
+    "recipient_roles": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "title"
+      ],
+      "description": "Роль получателя. driver, manager и admin обязательны (AGENTS 10, D-16).",
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/roleCode"
+        },
+        "title": {
+          "$ref": "#/$defs/nonEmptyText"
+        },
+        "position_codes": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "default": [],
+          "description": "Коды должностей TMS (TSOTR.KDOL): такие сотрудники входят в роль сами"
         }
       }
     }

@@ -27,7 +27,7 @@ class SyncSettings:
 
     poll_sec — как часто смотреть аудит; audit_window_sec — за какой срок (с запасом на поздний коммит);
     quiet_sec и max_wait_sec — сколько ждать тишины по рейсу; full_sync_sec — как часто перечитывать все
-    открытые рейсы (D-12); trip_max_age_days — рейсы старше не берём: в TMS есть забытые открытые.
+    открытые рейсы (D-12); trip_max_age_days — рейсы и заказы старше не берём: в TMS есть забытые открытые.
     """
 
     poll_sec: float = 4.0
@@ -36,6 +36,8 @@ class SyncSettings:
     max_wait_sec: float = 30.0
     full_sync_sec: float = 60.0
     trip_max_age_days: int = 60
+    employee_sync_sec: float = 600.0
+    """Как часто перечитывать всех сотрудников: аудита у них нет, а меняются они редко (D-15)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,6 +60,7 @@ class Settings:
             quiet_sec=_positive("TMS_BRIDGE_QUIET_SEC", 6.0),
             max_wait_sec=_positive("TMS_BRIDGE_MAX_WAIT_SEC", 30.0),
             full_sync_sec=_positive("TMS_BRIDGE_FULL_SYNC_SEC", 60.0),
+            employee_sync_sec=_positive("TMS_BRIDGE_EMPLOYEE_SYNC_SEC", 600.0),
             trip_max_age_days=int(_positive("TMS_BRIDGE_TRIP_MAX_AGE_DAYS", 60)),
         )
         return cls(

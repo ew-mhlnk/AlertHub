@@ -51,6 +51,7 @@ class AlertDetailsBody(BaseModel):
     resolution: str | None
     late: bool
     tms_trip_id: str | None
+    tms_order_id: str | None
     unit_id: str | None
     compartment: int | None
     sensor: str | None
@@ -59,6 +60,7 @@ class AlertDetailsBody(BaseModel):
     assignments: list[AssignmentBody]
     criteria_snapshot: dict[str, object]
     directory_revision: int
+    title: str | None = None
     category: str | None = None
     response_deadline: ResponseDeadlineBody | None = None
     next_levels: list[NextLevelBody] = []
@@ -69,6 +71,7 @@ def alert_card(view: AlertView) -> AlertDetailsBody:
     names = {item.assignment.id: item.employee_name for item in view.recipients}
     details = alert_details(view.item.alert, [item.assignment for item in view.recipients], names)
     extra = {
+        "title": view.item.title,
         "category": view.item.category.value,
         "response_deadline": response_deadline(view.item.deadline),
         "next_levels": [_next_level(rule) for rule in view.next_levels],
@@ -93,15 +96,21 @@ def alert_details(
         resolution=None if alert.resolution is None else alert.resolution.value,
         late=alert.late,
         tms_trip_id=snapshot.tms_trip_id,
+        tms_order_id=snapshot.tms_order_id,
         unit_id=alert.unit_id,
         compartment=alert.compartment,
         sensor=alert.sensor,
         triggered_at=alert.triggered_at,
         resolved_at=alert.resolved_at,
         assignments=[_assignment(item, (names or {}).get(item.id)) for item in assignments],
-        criteria_snapshot={key: value for key, value in asdict(snapshot).items() if value is not None},
+        criteria_snapshot=criteria_body(alert),
         directory_revision=alert.directory_revision,
     )
+
+
+def criteria_body(alert: Alert) -> dict[str, object]:
+    """Критерии рейса на момент срабатывания без пустых полей."""
+    return {key: value for key, value in asdict(alert.criteria_snapshot).items() if value is not None}
 
 
 def _assignment(assignment: AlertAssignment, employee_name: str | None) -> AssignmentBody:

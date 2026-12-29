@@ -27,6 +27,6 @@ TMS_EVENTS_QUEUE = "alerthub.tms.events"
 QUEUE_BINDINGS: tuple[QueueBinding, ...] = (
     QueueBinding(PFT_TELEMETRY_EXCHANGE, PFT_TELEMETRY_QUEUE, ("telemetry.#",)),
     QueueBinding(PFT_TELEMETRY_EXCHANGE, PFT_HEARTBEAT_QUEUE, ("pft.heartbeat",)),
-    QueueBinding(TMS_EVENTS_EXCHANGE, TMS_EVENTS_QUEUE, ("trip.*", "order.*")),
+    QueueBinding(TMS_EVENTS_EXCHANGE, TMS_EVENTS_QUEUE, ("trip.*", "order.*", "employee.*")),
 )
 """Все долговечные очереди — quorum (AGENTS 4, п. 27). Consumers: pft.telemetry — этап 1, tms.events — этап 2."""

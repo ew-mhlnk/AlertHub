@@ -28,6 +28,8 @@ from alert_hub.domain.notifications.delivery import DeliveryStatus
 logger = structlog.get_logger(__name__)
 
 STATS_WINDOW = timedelta(hours=24)
+WITHOUT_CARD = frozenset({Channel.WEBHOOK, Channel.CABINET})
+"""У webhooks свой раздел, а личный кабинет (D-17) подключать и проверять незачем: он есть всегда."""
 TEST_TEXT = "Проверка связи Alert Hub: это тестовое сообщение, отвечать на него не нужно."
 
 
@@ -41,7 +43,7 @@ class ChannelState:
 
 
 class ListChannels:
-    """Состояние всех каналов, кроме webhooks (у них свой раздел)."""
+    """Состояние каналов, которые подключают на сервере."""
 
     def __init__(self, unit_of_work: ConsoleUnitOfWorkFactory, configured: frozenset[Channel], clock: Clock) -> None:
         self._unit_of_work = unit_of_work
@@ -53,7 +55,7 @@ class ListChannels:
         async with self._unit_of_work() as store:
             stats = await store.delivery_reports.channel_stats(self._clock.now() - STATS_WINDOW)
         by_channel = {item.channel: item for item in stats}
-        channels = [channel for channel in Channel if channel is not Channel.WEBHOOK]
+        channels = [channel for channel in Channel if channel not in WITHOUT_CARD]
         empty = {channel: ChannelStats(channel, 0, 0, None, None) for channel in channels}
         return [ChannelState(channel, channel in self._configured, by_channel.get(channel, empty[channel]))
                 for channel in channels]  # fmt: skip

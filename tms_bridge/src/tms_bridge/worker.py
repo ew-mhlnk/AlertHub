@@ -2,6 +2,7 @@
 
 import asyncio
 import time
+from dataclasses import dataclass
 
 import structlog
 
@@ -11,6 +12,7 @@ from tms_bridge.ports import AuditRecord, TmsSource
 from tms_bridge.settings import Settings
 from tms_bridge.state_store import leadership
 from tms_bridge.status import BridgeStatus, Role
+from tms_bridge.sync_records import SyncEmployees, SyncOrders
 from tms_bridge.sync_trips import SyncRules, SyncTrips
 
 logger = structlog.get_logger(__name__)
@@ -47,8 +49,8 @@ class BridgeWorker:
             await asyncio.sleep(delay)
 
     async def _run_once(self) -> None:
-        async with leadership(self._settings.state_database_url) as published:
-            if published is None:
+        async with leadership(self._settings.state_database_url) as memory:
+            if memory is None:
                 self._status.role = Role.STANDBY
                 await asyncio.sleep(STANDBY_CHECK_SEC)
                 return
@@ -56,29 +58,47 @@ class BridgeWorker:
                 self._status.role = Role.LEADER
                 logger.info("bridge_leader_started")
                 rules = SyncRules(self._settings.tms_zone, self._settings.sync.trip_max_age_days)
-                sync = SyncTrips(self._source, publisher, published, rules)
-                await TripWatcher(self._settings, self._source, sync).run(self._status)
+                syncs = Syncs(
+                    SyncTrips(self._source, publisher, memory.trips, rules),
+                    SyncOrders(self._source, publisher, memory.orders, rules),
+                    SyncEmployees(self._source, publisher, memory.employees),
+                )
+                await TmsWatcher(self._settings, self._source, syncs).run(self._status)
 
 
-class TripWatcher:
-    """Цикл ведущей копии: какие рейсы изменились и когда их перечитать."""
+@dataclass(frozen=True, slots=True)
+class Syncs:
+    """Что сверяет ведущая копия."""
 
-    def __init__(self, settings: Settings, source: TmsSource, sync: SyncTrips) -> None:
+    trips: SyncTrips
+    orders: SyncOrders
+    employees: SyncEmployees
+
+
+class TmsWatcher:
+    """Цикл ведущей копии: какие рейсы изменились и когда всё перечитать."""
+
+    def __init__(self, settings: Settings, source: TmsSource, syncs: Syncs) -> None:
         self._settings = settings.sync
         self._source = source
-        self._sync = sync
+        self._syncs = syncs
         self._debouncer = Debouncer(self._settings.quiet_sec, self._settings.max_wait_sec)
         self._seen: set[AuditRecord] = set()
 
     async def run(self, status: BridgeStatus) -> None:
         """Работает до первого сбоя: его обработает BridgeWorker."""
-        next_full_sync = time.monotonic()
+        next_full_sync = next_employee_sync = time.monotonic()
         while True:
             now = time.monotonic()
             await self._read_audit(now)
-            await self._sync.sync_changed(self._debouncer.take_due(now))
+            await self._syncs.trips.sync_changed(self._debouncer.take_due(now))
+            if now >= next_employee_sync:
+                # Раньше рейсов и заказов: их менеджер и водитель уже будут известны вместе с должностью.
+                await self._syncs.employees.sync_all()
+                next_employee_sync = now + self._settings.employee_sync_sec
             if now >= next_full_sync:
-                await self._sync.sync_all(self._debouncer.waiting())
+                await self._syncs.trips.sync_all(self._debouncer.waiting())
+                await self._syncs.orders.sync_all()
                 next_full_sync = now + self._settings.full_sync_sec
                 status.synced()
             await asyncio.sleep(self._settings.poll_sec)

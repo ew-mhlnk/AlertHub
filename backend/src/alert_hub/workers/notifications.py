@@ -34,7 +34,7 @@ from alert_hub.workers.notification_wiring import (
 
 logger = structlog.get_logger(__name__)
 
-NOTIFICATION_CHANNELS = (Channel.MAIL, Channel.TELEGRAM, Channel.VIBER, Channel.TRUCKOFFICE)
+NOTIFICATION_CHANNELS = (Channel.MAIL, Channel.TELEGRAM, Channel.VIBER, Channel.TRUCKOFFICE, Channel.CABINET)
 """Каналы уведомлений сотрудникам; webhook — отдельный воркер этапа 7."""
 
 

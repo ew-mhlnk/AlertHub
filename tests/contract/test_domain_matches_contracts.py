@@ -1,5 +1,6 @@
 """Перечисления домена совпадают с контрактами: код и схемы не разошлись (AGENTS 4, п. 30)."""
 
+import re
 from enum import StrEnum
 
 import pytest
@@ -20,7 +21,6 @@ from helpers.contracts import load_openapi, load_schema
         (Channel, "Channel"),
         (IdentitySystem, "IdentitySystem"),
         (AlertCategory, "AlertCategory"),
-        (RecipientRole, "RecipientRole"),
     ],
 )
 def test_openapi_enum_matches_domain(enum_type: type[StrEnum], schema_name: str) -> None:
@@ -36,3 +36,11 @@ def test_directory_categories_match_domain() -> None:
 def test_webhook_alert_statuses_match_domain() -> None:
     alert_schema = load_schema("webhook-events.schema.json")["$defs"]["alertSummary"]
     assert set(alert_schema["properties"]["status"]["enum"]) == {member.value for member in AlertStatus}
+
+
+def test_builtin_roles_are_listed_in_contract() -> None:
+    # Роль — код из справочника (D-16): контракт задаёт вид кода и называет роли, которые есть сразу.
+    schema = load_openapi()["components"]["schemas"]["RecipientRole"]
+    builtin = {value for value in vars(RecipientRole).values() if isinstance(value, RecipientRole)}
+    assert set(schema["examples"]) == builtin
+    assert all(re.fullmatch(schema["pattern"], role) for role in builtin)

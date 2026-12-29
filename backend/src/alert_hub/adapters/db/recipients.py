@@ -31,7 +31,15 @@ _TRIP_MEMBERS = text(
 _ROLE_MEMBERS = text(
     "SELECT a.employee_id, a.duty_schedule FROM role_assignments a JOIN employees e ON e.id = a.employee_id "
     "WHERE a.role = :role AND (a.valid_from IS NULL OR a.valid_from <= :at) "
-    f"AND (a.valid_to IS NULL OR a.valid_to > :at) AND {_ACTIVE_EMPLOYEE} ORDER BY a.employee_id, a.id"
+    f"AND (a.valid_to IS NULL OR a.valid_to > :at) AND {_ACTIVE_EMPLOYEE} "
+    "UNION ALL SELECT e.id, NULL::jsonb FROM recipient_roles r "
+    "JOIN employees e ON e.position_code = ANY(r.position_codes) "
+    f"WHERE r.code = :role AND {_ACTIVE_EMPLOYEE} AND NOT EXISTS "
+    "(SELECT 1 FROM role_assignments own WHERE own.role = r.code AND own.employee_id = e.id) ORDER BY employee_id"
+)
+_ORDER_MANAGER = text(
+    "SELECT e.id FROM tms_orders o JOIN employees e ON e.id = o.manager_id "
+    f"WHERE o.tms_order_id = :tms_order_id AND {_ACTIVE_EMPLOYEE}"
 )
 _SUPERVISOR = text(
     "SELECT e.id FROM employees s JOIN employees e ON e.id = s.supervisor_id "
@@ -53,6 +61,11 @@ class SqlRecipients:
         """Водитель или менеджер рейса."""
         rows = await self._connection.execute(_TRIP_MEMBERS, {"trip_id": trip_id, "role": role.value})
         return [row.employee_id for row in rows]
+
+    async def order_manager(self, tms_order_id: str) -> UUID | None:
+        """Менеджер заказа вне рейса, если он активен."""
+        row = (await self._connection.execute(_ORDER_MANAGER, {"tms_order_id": tms_order_id})).first()
+        return None if row is None else UUID(str(row.id))
 
     async def role_members(self, role: RecipientRole, at: datetime) -> Sequence[RoleMember]:
         """Сотрудники роли, действующие в момент at, с графиками дежурств (у одного может быть несколько строк)."""

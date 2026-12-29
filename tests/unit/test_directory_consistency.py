@@ -107,3 +107,17 @@ def test_urgent_alert_needs_more_than_cabinet(channels: list[str], fallback: str
 def test_working_hours_are_checked(value: object, good: bool) -> None:
     items = [{"key": "digest_threshold", "value": 10}, {"key": "working_hours", "value": value}]
     assert (consistency_problems(DirectoryName.PARAMETERS, items) == []) is good
+
+
+@pytest.mark.parametrize(
+    ("value", "good"),
+    [
+        ({"driver": ["Польская виза D"], "tractor": [], "trailer": []}, True),
+        ({"cargo": ["CMR"]}, False),
+        ({"driver": "Польская виза D"}, False),
+        (["Польская виза D"], False),
+    ],
+)
+def test_unchecked_documents_are_checked(value: object, good: bool) -> None:
+    items = [{"key": "documents_unchecked_types", "value": value}]
+    assert (consistency_problems(DirectoryName.PARAMETERS, items) == []) is good

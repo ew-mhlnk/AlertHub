@@ -148,7 +148,8 @@
             "full_name": { "type": ["string", "null"] },
             "email": { "type": ["string", "null"] },
             "phone": { "type": ["string", "null"] },
-            "position_code": { "type": ["string", "null"], "description": "TSOTR.KDOL: по нему справочник recipient_roles определяет роль." }
+            "position_code": { "type": ["string", "null"], "description": "TSOTR.KDOL: по нему справочник recipient_roles определяет роль." },
+            "position_title": { "type": ["string", "null"] }
           },
           "if": { "properties": { "active": { "const": true } } },
           "then": { "required": ["tabn"] }

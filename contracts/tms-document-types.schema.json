@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://alerthub.local/contracts/tms-document-types.schema.json",
+  "title": "Типы документов TMS: read-only эндпоинт TmsBridge → Alert Hub (AGENTS 10, D-23)",
+  "description": "Ответ `GET /document-types`: какие типы документов есть у водителей, тягачей и прицепов. По этому списку в консоли выбирают, что проверять.",
+  "type": "object",
+  "required": [
+    "items"
+  ],
+  "properties": {
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "subject_kind",
+          "document_type"
+        ],
+        "properties": {
+          "subject_kind": {
+            "type": "string",
+            "enum": [
+              "driver",
+              "tractor",
+              "trailer"
+            ],
+            "description": "Чей документ."
+          },
+          "document_type": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Как в document_type из tms-documents.schema.json."
+          }
+        }
+      }
+    }
+  }
+}

@@ -9,9 +9,14 @@ from datetime import date
 import httpx
 import pytest
 
-from alert_hub.adapters.documents.tms_bridge import TmsBridgeDocuments, load_documents_validator
+from alert_hub.adapters.documents.tms_bridge import (
+    TYPES_SCHEMA_FILE,
+    TmsBridgeDocuments,
+    TmsBridgeDocumentTypes,
+    load_documents_validator,
+)
 from alert_hub.application.ports.documents import DocumentsQuery, DocumentsUnavailableError
-from alert_hub.domain.models.document import DocumentRecord, SubjectKind
+from alert_hub.domain.models.document import DocumentRecord, DocumentType, SubjectKind
 from helpers.contracts import CONTRACTS_DIR
 
 QUERY = DocumentsQuery("1042", "3001", "4001")
@@ -76,3 +81,15 @@ async def test_any_failure_is_documents_unavailable(handler: Callable[[httpx.Req
     adapter, _seen = _adapter(handler)
     with pytest.raises(DocumentsUnavailableError):
         await adapter.find(QUERY)
+
+
+async def test_document_types_are_read_and_failure_is_unavailable() -> None:
+    def types(handler: Callable[[httpx.Request], httpx.Response]) -> TmsBridgeDocumentTypes:
+        http = httpx.AsyncClient(base_url="http://bridge.test", transport=httpx.MockTransport(handler))
+        return TmsBridgeDocumentTypes(http, load_documents_validator(CONTRACTS_DIR, TYPES_SCHEMA_FILE))
+
+    items = [{"subject_kind": "trailer", "document_type": "Авто-каско"}]
+    found = await types(lambda _request: httpx.Response(200, json={"items": items})).list_types()
+    assert found == [DocumentType(SubjectKind.TRAILER, "Авто-каско")]
+    with pytest.raises(DocumentsUnavailableError):
+        await types(lambda _request: httpx.Response(404, json={})).list_types()

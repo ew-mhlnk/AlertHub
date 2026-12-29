@@ -157,6 +157,28 @@ async def test_clean_check_is_audited_without_alert(documents_api: DocumentsApi,
     assert await app.fetchval("SELECT count(*) FROM alerts WHERE dedup_key LIKE $1", f"%{tms_trip_id}") == 0
 
 
+async def test_type_switched_off_in_console_gives_no_problem(
+    documents_api: DocumentsApi, app: asyncpg.Connection, owner: asyncpg.Connection
+) -> None:
+    # Тип выключили в консоли после тревоги: проверка его больше не видит (D-23). Уже открытый алерт закрывают
+    # вручную, как любой FR-5: в журнал он ничего нового не получает.
+    crew, tms_trip_id = _crew(), f"K{uuid4().hex[:8]}"
+    yesterday = (_today() + timedelta(hours=3)).date() - timedelta(days=1)
+    documents_api.bridge.set_documents(Document("driver", crew["driver_tms_employee_id"], "Польская виза D", yesterday))
+    body = {**crew, "tms_trip_id": tms_trip_id}
+    first = await documents_api.client.post(URL, json=body, headers=documents_api.headers)
+    assert first.json()["ok"] is False
+    set_types = "UPDATE parameters SET value = $1::jsonb WHERE key = 'documents_unchecked_types'"
+    await owner.execute(set_types, '{"driver": ["Польская виза D"]}')
+    try:
+        second = await documents_api.client.post(URL, json=body, headers=documents_api.headers)
+    finally:
+        await owner.execute(set_types, '{"driver": [], "tractor": [], "trailer": []}')
+    assert second.json() == {"ok": True, "problems": [], "alert_id": None}
+    [alert] = await _open_alerts(app, f"FR-5:trip:{tms_trip_id}")
+    assert [event for event, _documents in await _timeline(app, alert["id"])] == ["created"]
+
+
 async def test_unavailable_source_gives_503_and_tech_docs_until_it_answers(
     documents_api: DocumentsApi, app: asyncpg.Connection
 ) -> None:

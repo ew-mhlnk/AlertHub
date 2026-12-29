@@ -15,6 +15,11 @@ from typing import Any
 from alert_hub.domain.alerts.dedup import validate_dedup_template
 from alert_hub.domain.alerts.errors import InvalidDedupTemplateError
 from alert_hub.domain.directories.names import DirectoryName
+from alert_hub.domain.directories.unchecked_documents import (
+    UNCHECKED_TYPES_KEY,
+    UncheckedDocumentsError,
+    parse_unchecked_documents,
+)
 from alert_hub.domain.models.enums import Channel, RecipientRole
 from alert_hub.domain.notifications.duty_schedule import DutyScheduleError, parse_duty_schedule
 from alert_hub.domain.notifications.recipient_rule import TRIP_ROLES
@@ -127,14 +132,20 @@ def _duty_schedules(items: Sequence[Item]) -> list[str]:
 
 
 def _parameters(items: Sequence[Item]) -> list[str]:
-    for item in items:
-        if item["key"] != WORKING_HOURS_KEY:
-            continue
-        try:
-            parse_duty_schedule(item["value"] if isinstance(item["value"], Mapping) else {})
-        except DutyScheduleError as error:
-            return [f"{WORKING_HOURS_KEY}: {error}"]
-    return []
+    values = {item["key"]: item["value"] for item in items}
+    problems: list[str] = []
+    try:
+        if WORKING_HOURS_KEY in values:
+            hours = values[WORKING_HOURS_KEY]
+            parse_duty_schedule(hours if isinstance(hours, Mapping) else {})
+    except DutyScheduleError as error:
+        problems.append(f"{WORKING_HOURS_KEY}: {error}")
+    try:
+        if UNCHECKED_TYPES_KEY in values:
+            parse_unchecked_documents(values[UNCHECKED_TYPES_KEY])
+    except UncheckedDocumentsError as error:
+        problems.append(f"{UNCHECKED_TYPES_KEY}: {error}")
+    return problems
 
 
 def _assignment_dates(items: Sequence[Item]) -> list[str]:

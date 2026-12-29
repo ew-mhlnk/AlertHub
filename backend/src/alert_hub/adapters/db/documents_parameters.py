@@ -13,13 +13,19 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from alert_hub.application.ports.documents_store import DocumentsParameters
 from alert_hub.application.ports.parameters import MissingParameterError
+from alert_hub.domain.directories.unchecked_documents import (
+    UNCHECKED_TYPES_KEY,
+    UncheckedDocumentsError,
+    parse_unchecked_documents,
+)
+from alert_hub.domain.models.document import DocumentType
 from alert_hub.domain.rules.document_check import WarnDaysPolicy
 
 ZONE_KEY = "documents_timezone"
 DEFAULT_DAYS_KEY = "documents_warn_days_default"
 BY_TYPE_KEY = "documents_warn_days_by_type"
 DAILY_HOUR_KEY = "documents_daily_check_hour"
-_KEYS = [ZONE_KEY, DEFAULT_DAYS_KEY, BY_TYPE_KEY, DAILY_HOUR_KEY]
+_KEYS = [ZONE_KEY, DEFAULT_DAYS_KEY, BY_TYPE_KEY, DAILY_HOUR_KEY, UNCHECKED_TYPES_KEY]
 _LOAD = text("SELECT key, value::text AS value FROM parameters WHERE key = ANY(:keys)")
 """value — jsonb; читаем текстом и разбираем сами: иначе строку "Europe/Minsk" не отличить от JSON-текста."""
 HOURS_IN_DAY = 24
@@ -47,6 +53,7 @@ class SqlDocumentsParameters:
             zone=_zone(values),
             warn=WarnDaysPolicy(_whole_number(values, DEFAULT_DAYS_KEY, MAX_WARN_DAYS), _by_type(values)),
             daily_check_hour=_whole_number(values, DAILY_HOUR_KEY, HOURS_IN_DAY - 1),
+            unchecked=_unchecked(values),
         )
         self._loaded_at = time.monotonic()
         return self._cached
@@ -69,6 +76,13 @@ def _by_type(values: Mapping[str, object]) -> dict[str, int]:
             raise MissingParameterError(f"В {BY_TYPE_KEY} у {document_type} должно быть целое число дней")
         days[str(document_type)] = value
     return days
+
+
+def _unchecked(values: Mapping[str, object]) -> frozenset[DocumentType]:
+    try:
+        return parse_unchecked_documents(values.get(UNCHECKED_TYPES_KEY))
+    except UncheckedDocumentsError as error:
+        raise MissingParameterError(f"Параметр {UNCHECKED_TYPES_KEY}: {error}") from error
 
 
 def _zone(values: Mapping[str, object]) -> ZoneInfo:

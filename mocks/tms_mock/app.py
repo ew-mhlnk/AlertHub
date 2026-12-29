@@ -88,3 +88,15 @@ async def documents(
         if subject_id
     ]  # fmt: skip
     return {"items": items}
+
+
+@app.get("/document-types")
+async def document_types() -> dict[str, object]:
+    """Типы документов TmsBridge (contracts/tms-document-types.schema.json): по ним в консоли выбирают проверяемые."""
+    names = {
+        "driver": ("MED", "Водительское удостоверение", "Медицинская страховка", "Польская виза D"),
+        "tractor": ("INSURANCE", "Авто-каско", "ID_телефонного_аппарата", "Свидетельство о поверке тахографа"),
+        "trailer": ("INSURANCE", "Авто-каско", "ЕКМТ-сертификат пригодности к эксплуатации п/прицепов"),
+    }
+    items = [{"subject_kind": kind, "document_type": name} for kind, group in names.items() for name in group]
+    return {"items": items}

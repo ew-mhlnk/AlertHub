@@ -1,6 +1,6 @@
 """HTTP TmsBridge: документы рейса и состояние копии (ТЗ 5.8; AGENTS 4, пп. 9, 29). Только внутренняя сеть."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Awaitable, Mapping, Sequence
 from typing import Annotated, Any, Protocol
 
 import oracledb
@@ -22,6 +22,10 @@ class DocumentsSource(Protocol):
         """Действующие документы участников рейса."""
         ...
 
+    async def document_types(self) -> Sequence[Row]:
+        """Какие типы документов есть у водителей, тягачей и прицепов."""
+        ...
+
 
 def build_router(source: DocumentsSource, status: BridgeStatus) -> APIRouter:
     """Маршруты с уже собранными зависимостями: глобального состояния у сервиса нет."""
@@ -29,13 +33,15 @@ def build_router(source: DocumentsSource, status: BridgeStatus) -> APIRouter:
 
     @router.get("/documents")
     async def documents(driver: TmsKey = None, tractor: TmsKey = None, trailer: TmsKey = None) -> dict[str, Any]:
-        """Документы по contracts/tms-documents.schema.json. Сбой Oracle — 503: «не знаем» не значит «всё в порядке»."""
-        try:
-            rows = await source.documents({"driver": driver, "tractor": tractor, "trailer": trailer})
-        except oracledb.Error as error:
-            logger.error("documents_read_failed", error=type(error).__name__)
-            raise HTTPException(status_code=503, detail="oracle_unavailable") from error
+        """Документы по contracts/tms-documents.schema.json."""
+        rows = await _read(source.documents({"driver": driver, "tractor": tractor, "trailer": trailer}))
         return {"items": [_document(row) for row in rows]}
+
+    @router.get("/document-types")
+    async def document_types() -> dict[str, Any]:
+        """Типы документов по contracts/tms-document-types.schema.json."""
+        rows = await _read(source.document_types())
+        return {"items": [{"subject_kind": row["SUBJECT_KIND"], "document_type": row["DOCUMENT_TYPE"]} for row in rows]}
 
     @router.get("/health/live")
     async def live() -> dict[str, str]:
@@ -50,6 +56,15 @@ def build_router(source: DocumentsSource, status: BridgeStatus) -> APIRouter:
         return {"ready": status.is_ready, "role": status.role.value, "sync_age_sec": status.sync_age_sec}
 
     return router
+
+
+async def _read(reading: Awaitable[Sequence[Row]]) -> Sequence[Row]:
+    # Сбой Oracle — 503: «не знаем» не значит «всё в порядке».
+    try:
+        return await reading
+    except oracledb.Error as error:
+        logger.error("documents_read_failed", error=type(error).__name__)
+        raise HTTPException(status_code=503, detail="oracle_unavailable") from error
 
 
 def _document(row: Row) -> dict[str, Any]:

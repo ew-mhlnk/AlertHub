@@ -14,15 +14,17 @@ import httpx
 from jsonschema import Draft202012Validator, FormatChecker
 
 from alert_hub.application.ports.documents import DocumentsQuery, DocumentsUnavailableError
-from alert_hub.domain.models.document import DocumentRecord, SubjectKind
+from alert_hub.domain.models.document import DocumentRecord, DocumentType, SubjectKind
 
 SCHEMA_FILE = "tms-documents.schema.json"
+TYPES_SCHEMA_FILE = "tms-document-types.schema.json"
 DOCUMENTS_PATH = "/documents"
+TYPES_PATH = "/document-types"
 
 
-def load_documents_validator(contracts_dir: Path) -> Draft202012Validator:
-    """Валидатор ответа по contracts/tms-documents.schema.json (читается один раз при старте)."""
-    schema = json.loads((contracts_dir / SCHEMA_FILE).read_text(encoding="utf-8"))
+def load_documents_validator(contracts_dir: Path, schema_file: str = SCHEMA_FILE) -> Draft202012Validator:
+    """Валидатор ответа по схеме из contracts/ (читается один раз при старте)."""
+    schema = json.loads((contracts_dir / schema_file).read_text(encoding="utf-8"))
     return Draft202012Validator(schema, format_checker=FormatChecker())
 
 
@@ -38,24 +40,42 @@ class TmsBridgeDocuments:
         parameters = _parameters(query)
         if not parameters:
             return ()
-        document = await self._get(parameters)
+        document = await get_document(self._http, self._validator, DOCUMENTS_PATH, parameters)
         return tuple(_record(item) for item in document["items"])
 
-    async def _get(self, parameters: dict[str, str]) -> dict[str, Any]:
-        try:
-            response = await self._http.get(DOCUMENTS_PATH, params=parameters)
-        except httpx.HTTPError as error:
-            raise DocumentsUnavailableError(f"TmsBridge не ответил: {type(error).__name__}") from error
-        if response.status_code != httpx.codes.OK:
-            raise DocumentsUnavailableError(f"TmsBridge ответил {response.status_code}")
-        try:
-            document = response.json()
-        except ValueError as error:
-            raise DocumentsUnavailableError("TmsBridge вернул не JSON") from error
-        problem = next(iter(self._validator.iter_errors(document)), None)
-        if problem is not None:
-            raise DocumentsUnavailableError(f"Ответ TmsBridge не по контракту: {problem.message}")
-        return dict(document)
+
+class TmsBridgeDocumentTypes:
+    """Реализация DocumentTypesPort: GET /document-types, validator — по tms-document-types.schema.json."""
+
+    def __init__(self, http: httpx.AsyncClient, validator: Draft202012Validator) -> None:
+        self._http = http
+        self._validator = validator
+
+    async def list_types(self) -> Sequence[DocumentType]:
+        """Типы по владельцам и названию."""
+        document = await get_document(self._http, self._validator, TYPES_PATH, {})
+        types = {DocumentType(SubjectKind(item["subject_kind"]), item["document_type"]) for item in document["items"]}
+        return sorted(types)
+
+
+async def get_document(
+    http: httpx.AsyncClient, validator: Draft202012Validator, path: str, parameters: dict[str, str]
+) -> dict[str, Any]:
+    """Ответ TmsBridge, проверенный по контракту. Любой сбой — DocumentsUnavailableError."""
+    try:
+        response = await http.get(path, params=parameters)
+    except httpx.HTTPError as error:
+        raise DocumentsUnavailableError(f"TmsBridge не ответил: {type(error).__name__}") from error
+    if response.status_code != httpx.codes.OK:
+        raise DocumentsUnavailableError(f"TmsBridge ответил {response.status_code}")
+    try:
+        document = response.json()
+    except ValueError as error:
+        raise DocumentsUnavailableError("TmsBridge вернул не JSON") from error
+    problem = next(iter(validator.iter_errors(document)), None)
+    if problem is not None:
+        raise DocumentsUnavailableError(f"Ответ TmsBridge не по контракту: {problem.message}")
+    return dict(document)
 
 
 def _parameters(query: DocumentsQuery) -> dict[str, str]:

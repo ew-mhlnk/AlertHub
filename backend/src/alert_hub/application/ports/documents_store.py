@@ -13,6 +13,7 @@ from alert_hub.application.ports.audit import AuditLogWriter
 from alert_hub.application.ports.rules_store import TechnicalAlertStore
 from alert_hub.application.ports.trips import TripRepository
 from alert_hub.application.ports.unit_of_work import UnitOfWork
+from alert_hub.domain.models.document import DocumentType
 from alert_hub.domain.rules.document_check import WarnDaysPolicy
 
 
@@ -21,12 +22,14 @@ class DocumentsParameters:
     """Параметры из справочника parameters (FR-11).
 
     zone — часовой пояс дат документов TMS; warn — сроки предупреждения для дат без TVADOK.DAYEND;
-    daily_check_hour — в котором часу (по zone) идёт ежесуточная проверка активных рейсов (ТЗ 5.8).
+    daily_check_hour — в котором часу (по zone) идёт ежесуточная проверка активных рейсов (ТЗ 5.8);
+    unchecked — типы, которые в консоли выключены (D-23).
     """
 
     zone: tzinfo
     warn: WarnDaysPolicy
     daily_check_hour: int
+    unchecked: frozenset[DocumentType] = frozenset()
 
 
 class DocumentsParametersSource(Protocol):

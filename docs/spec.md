@@ -346,7 +346,7 @@ TMS написана на FoxPro, данные хранятся в Oracle 19 (с
 | Задания рейса и заказ | `TIREIS`: `KREIS`, `KZAC`; связь многие-ко-многим `TZACAZREIS` |
 | Температурный режим | `TIREIS`: `BITERMO`, `ZNACHENIEHOU`, `MINTEMP`, `MAXTEMP`, `ZNACHENIEHOU2`, `MINTEMP2`, `MAXTEMP2`, `REGIMHOU` |
 | Геозоны погрузки/выгрузки | `TIREIS.KPZAG`, `TIREIS.KPRAZ` → `TPOINTS`: `LAT`, `LON`, `RADIUS` |
-| Менеджер | Кто создал заказ: `TZACAZ.CREATORID` → `RULES.IDSOTR`, для заказов без номера — логин `USERCREATOR` |
+| Менеджер рейса | `TIREIS.USEREDITOR` (функция `f_get_manager_by_reis_on_date`) |
 | Отмена заказа | `TZACAZ.IS_CANCELLED`, `CANCELLED_AT` |
 | Прицеп ↔ трекер PFT | `TPRICEP.KPRIC`, `GNUMP` (сопоставление с `unit_id` PFT — справочник Alert Hub) |
 
@@ -385,7 +385,7 @@ TMS написана на FoxPro, данные хранятся в Oracle 19 (с
 - Карточка сотрудника в Alert Hub (`Employee`) ключуется табельным номером.
 - `ExternalIdentity` хранит связки: `tms` → `TSOTR.ID`, `truckoffice` → ID в TruckOffice, `telegram` → chat\_id, `viber` → id, `email`.
 - Контакты для уведомлений берутся из `TSOTR`: `EMAIL`, `MOBIL`.
-- Менеджер — тот, кто создал заказ. TMS хранит его как пользователя Oracle (`TZACAZ.CREATORID`, `USERCREATOR`); в сотрудника он переводится через таблицу `RULES`, как в функции `GET_SOTRFIO_BY_USER`.
+- Менеджер приходит из TMS как пользователь Oracle (`USEREDITOR`); он переводится в сотрудника через существующую функцию `GET_SOTRFIO_BY_USER` или таблицу пользователей.
 - Сотрудник без табельного номера или с дублем номера не может получить алерт: Alert Hub создаёт технический алерт администратору.
 
 ### 5.10. TmsBridge

@@ -676,6 +676,27 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
 
+  /api/v1/document-types:
+    get:
+      tags: [directories]
+      operationId: listDocumentTypes
+      summary: Типы документов, которые есть в TMS
+      description: |
+        По этому списку в консоли выбирают, какие документы проверять. Выключенные типы хранит параметр
+        `documents_unchecked_types` справочника `parameters` (AGENTS 10, D-23).
+      x-scope: directories:manage
+      x-console-roles: [admin, auditor]
+      responses:
+        "200":
+          description: Типы документов водителей, тягачей и прицепов
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DocumentTypeList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+
   /api/v1/directories:
     get:
       tags: [directories]
@@ -1796,6 +1817,17 @@ components:
         document_type: { type: string, description: Тип документа из TMS (TVADOK) или поле TSOTR }
         valid_until: { type: string, format: date }
         problem: { type: string, enum: [expired, expiring], description: "FR-5 — просрочен, FR-6 — истекает" }
+    DocumentType:
+      type: object
+      required: [subject_kind, document_type]
+      properties:
+        subject_kind: { type: string, enum: [driver, tractor, trailer], description: Чей документ }
+        document_type: { type: string, description: Тип документа из TMS (TVADOK) или поле TSOTR }
+    DocumentTypeList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/DocumentType" } }
     TripCheckResult:
       type: object
       required: [ok, problems, alert_id]

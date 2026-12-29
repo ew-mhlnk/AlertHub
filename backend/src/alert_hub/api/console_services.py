@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from alert_hub.application.ports.clock import Clock
 from alert_hub.application.ports.console_admin import ConsoleUnitOfWorkFactory
+from alert_hub.application.ports.documents import DocumentTypesPort
 from alert_hub.application.ports.notification_channel import NotificationChannel
 from alert_hub.application.ports.tokens import TokenHasher
 from alert_hub.application.use_cases.console_channels import ListChannels, SendTestNotification
@@ -32,6 +33,7 @@ class ConsolePorts:
     channels: Mapping[Channel, NotificationChannel]
     telegram_bot_username: str | None = None
     webhook_test: WebhookTestPorts | None = None
+    document_types: DocumentTypesPort | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +59,8 @@ class ConsoleServices:
     test_channel: SendTestNotification
     webhook_deliveries: ListWebhookDeliveries
     test_webhook: TestWebhookSubscription | None = None
+    document_types: DocumentTypesPort | None = None
+    """Типы документов из TmsBridge (D-23). None — роутер /document-types не подключается."""
 
 
 def build_console_services(ports: ConsolePorts, tokens: TokenHasher, clock: Clock) -> ConsoleServices:
@@ -78,4 +82,5 @@ def build_console_services(ports: ConsolePorts, tokens: TokenHasher, clock: Cloc
         test_channel=SendTestNotification(unit_of_work, ports.channels, clock),
         webhook_deliveries=ListWebhookDeliveries(unit_of_work),
         test_webhook=None if ports.webhook_test is None else TestWebhookSubscription(ports.webhook_test, clock),
+        document_types=ports.document_types,
     )

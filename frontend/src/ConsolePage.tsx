@@ -20,6 +20,7 @@ import { EmployeesPage } from "./pages/employees/EmployeesPage";
 import { HomePage } from "./pages/home/HomePage";
 import { ServicePage } from "./pages/service/ServicePage";
 import { AlertTypesPage } from "./pages/settings/AlertTypesPage";
+import { DocumentsPage } from "./pages/settings/DocumentsPage";
 import { DutyPage } from "./pages/settings/DutyPage";
 import { RecipientsPage } from "./pages/settings/RecipientsPage";
 import { RolesPage } from "./pages/settings/RolesPage";
@@ -62,6 +63,7 @@ const ROUTES: Record<string, (context: RouteContext) => ReactNode> = {
   "/settings/roles": ({ admin, has }) => <RolesPage api={admin} canEdit={has("admin")} />,
   "/settings/duty": ({ admin, has }) => <DutyPage api={admin} canEdit={has("admin")} />,
   "/settings/working-hours": ({ admin, has }) => <WorkingHoursPage api={admin} canEdit={has("admin")} />,
+  "/settings/documents": ({ admin, has }) => <DocumentsPage api={admin} canEdit={has("admin")} />,
   "/settings/templates": ({ admin, has }) => <TemplatesPage api={admin} canEdit={has("admin")} />,
   "/settings/alert-types": ({ admin, has }) => <AlertTypesPage api={admin} canEdit={has("admin")} />,
   "/settings/thresholds": ({ admin, has }) => <ThresholdsPage api={admin} canEdit={has("admin")} />,

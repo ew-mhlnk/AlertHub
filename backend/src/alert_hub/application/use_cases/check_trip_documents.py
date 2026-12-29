@@ -24,7 +24,7 @@ from alert_hub.domain.alerts.dedup import DedupValues
 from alert_hub.domain.alerts.technical_types import TECH_DOCS
 from alert_hub.domain.journal.timeline import SYSTEM_ACTOR, Actor
 from alert_hub.domain.models.document import DocumentProblem
-from alert_hub.domain.rules.document_check import check_date_for, crew_key, find_document_problems
+from alert_hub.domain.rules.document_check import check_date_for, checked_records, crew_key, find_document_problems
 
 logger = structlog.get_logger(__name__)
 
@@ -81,6 +81,7 @@ class CheckTripDocuments:
         except DocumentsUnavailableError as error:
             await self._report_unavailable(request, error)
             raise
+        checked = checked_records(records, parameters.unchecked)
         now = self._deps.clock.now()
         check_date = check_date_for(now, parameters.zone, request.planned_start, request.planned_end)
         query = request.query
@@ -89,7 +90,7 @@ class CheckTripDocuments:
             crew=crew_key(query.driver_tms_employee_id, query.tractor_id, query.trailer_id),
             trigger=request.trigger,
             check_date=check_date,
-            problems=find_document_problems(records, check_date, parameters.warn),
+            problems=find_document_problems(checked, check_date, parameters.warn),
             actor=request.actor,
         )
         async with self._deps.unit_of_work() as unit_of_work:

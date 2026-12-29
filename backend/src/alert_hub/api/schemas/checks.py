@@ -37,3 +37,16 @@ class TripCheckResultBody(BaseModel):
     ok: bool
     problems: list[DocumentProblemBody]
     alert_id: UUID | None
+
+
+class DocumentTypeBody(BaseModel):
+    """Тип документа и чей он (D-23)."""
+
+    subject_kind: Literal["driver", "tractor", "trailer"]
+    document_type: str
+
+
+class DocumentTypeListBody(BaseModel):
+    """Все типы документов, которые есть в TMS."""
+
+    items: list[DocumentTypeBody]

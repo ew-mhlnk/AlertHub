@@ -460,6 +460,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/document-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Типы документов, которые есть в TMS
+         * @description По этому списку в консоли выбирают, какие документы проверять. Выключенные типы хранит параметр
+         *     `documents_unchecked_types` справочника `parameters` (AGENTS 10, D-23).
+         */
+        get: operations["listDocumentTypes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/directories": {
         parameters: {
             query?: never;
@@ -1243,6 +1264,18 @@ export interface components {
              * @enum {string}
              */
             problem: "expired" | "expiring";
+        };
+        DocumentType: {
+            /**
+             * @description Чей документ
+             * @enum {string}
+             */
+            subject_kind: "driver" | "tractor" | "trailer";
+            /** @description Тип документа из TMS (TVADOK) или поле TSOTR */
+            document_type: string;
+        };
+        DocumentTypeList: {
+            items: components["schemas"]["DocumentType"][];
         };
         TripCheckResult: {
             ok: boolean;
@@ -2405,6 +2438,30 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             429: components["responses"]["TooManyRequests"];
+        };
+    };
+    listDocumentTypes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Типы документов водителей, тягачей и прицепов */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentTypeList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
     listDirectories: {

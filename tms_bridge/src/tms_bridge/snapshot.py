@@ -75,7 +75,12 @@ def order_snapshot(row: Row, manager: Row | None, zone: tzinfo) -> Snapshot:
 
 def employee_snapshot(row: Row) -> Snapshot:
     """Работающий сотрудник (employee.updated, D-15)."""
-    return {"active": True, **_person(row), "position_code": _identifier(row["POSITION_CODE"])}
+    return {
+        "active": True,
+        **_person(row),
+        "position_code": _identifier(row["POSITION_CODE"]),
+        "position_title": row["POSITION_TITLE"],
+    }
 
 
 def is_cancelled(row: Row) -> bool:

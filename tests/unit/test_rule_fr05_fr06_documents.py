@@ -9,11 +9,12 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from alert_hub.domain.models.document import DocumentRecord, ProblemKind, SubjectKind
+from alert_hub.domain.models.document import DocumentRecord, DocumentType, ProblemKind, SubjectKind
 from alert_hub.domain.rules.document_check import (
     PROBLEM_TYPE_CODES,
     WarnDaysPolicy,
     check_date_for,
+    checked_records,
     crew_key,
     describe_problems,
     find_document_problems,
@@ -143,3 +144,10 @@ def test_next_daily_run_is_next_local_hour_in_utc() -> None:
 def test_crew_key_marks_missing_participants() -> None:
     assert crew_key("1042", "3001", "4001") == "1042/3001/4001"
     assert crew_key("1042", None, "4001") == "1042/-/4001"
+
+
+def test_switched_off_type_is_skipped_only_for_its_owner() -> None:
+    # Выключили «Авто-каско» у прицепа: у тягача такой же документ проверяется дальше (D-23).
+    records = [DocumentRecord(kind, "1", "Авто-каско", TODAY) for kind in (SubjectKind.TRACTOR, SubjectKind.TRAILER)]
+    kept = checked_records(records, {DocumentType(SubjectKind.TRAILER, "Авто-каско")})
+    assert [record.subject_kind for record in kept] == [SubjectKind.TRACTOR]

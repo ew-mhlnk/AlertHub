@@ -10,7 +10,7 @@ export function Card({ className, ...props }: ComponentProps<"div">) {
 }
 
 export function CardHeader({ className, ...props }: ComponentProps<"div">) {
-  return <div className={cn("flex min-h-12 flex-col justify-center gap-1 border-b px-4 py-2.5", className)} {...props} />;
+  return <div className={cn("flex min-h-12 flex-col justify-center gap-1 border-b px-4 py-2", className)} {...props} />;
 }
 
 export function CardTitle({ className, ...props }: ComponentProps<"h2">) {

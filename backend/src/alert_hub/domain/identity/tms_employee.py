@@ -32,7 +32,8 @@ class TmsEmployee:
 class EmployeeEvent:
     """Событие employee.updated: сотрудник, участвует он в рейсах или нет (D-15).
 
-    position_code — TSOTR.KDOL, по нему сотрудник входит в роль (D-16). active = False — уволен.
+    position_code — TSOTR.KDOL, по нему сотрудник входит в роль (D-16), position_title — её название для
+    консоли. active = False — уволен.
     """
 
     message_id: UUID
@@ -41,6 +42,7 @@ class EmployeeEvent:
     employee: TmsEmployee
     position_code: str | None
     active: bool
+    position_title: str | None = None
 
 
 def has_usable_tabn(employee: TmsEmployee) -> bool:

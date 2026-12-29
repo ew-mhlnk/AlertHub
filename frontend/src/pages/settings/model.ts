@@ -124,7 +124,11 @@ export function formatDuration(seconds: number): string {
 }
 
 /** Короткая цепочка «сразу → через 15 мин → через 30 мин»: через сколько алерт дойдёт до каждого уровня. */
-export function escalationPlan(rules: RecipientRuleRecord[], allAtOnce: boolean, titles: Record<string, string>): EscalationStep[] {
+export function escalationPlan(
+  rules: RecipientRuleRecord[],
+  allAtOnce: boolean,
+  titles: Record<string, string>,
+): (EscalationStep & { role: string })[] {
   let afterSec = 0;
   return [...new Set(rules.map((rule) => rule.level))]
     .sort((left, right) => left - right)
@@ -132,7 +136,8 @@ export function escalationPlan(rules: RecipientRuleRecord[], allAtOnce: boolean,
       const own = rules.filter((rule) => rule.level === level);
       const note = allAtOnce || afterSec === 0 ? "сразу" : `через ${formatDuration(afterSec)}, если не ответили`;
       afterSec += Math.min(...own.map((rule) => rule.sla_sec));
-      return { level, title: own.map((rule) => roleShortLabel(rule.role, titles)).join(", "), tone: "idle", note };
+      const title = own.map((rule) => roleShortLabel(rule.role, titles)).join(", ");
+      return { level, role: own[0]?.role ?? "", title, tone: "level", note };
     });
 }
 

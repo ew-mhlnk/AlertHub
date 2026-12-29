@@ -1,20 +1,15 @@
 // Один уровень эскалации: кому, за сколько минут ответить, по каким каналам и куда, если канал не сработал.
 import { Trash2Icon } from "lucide-react";
 
+import { levelTone } from "../../components/levelTone";
+import { cn } from "../../lib/utils";
 import { CheckboxList } from "../../components/CheckboxList";
 import { Button } from "../../components/ui/button";
 import { Card, CardContent } from "../../components/ui/card";
 import { Choice } from "../../components/ui/choice";
 import { FieldHint, Input, Label, NativeSelect } from "../../components/ui/input";
 import { Switch } from "../../components/ui/switch";
-import {
-  CHANNELS,
-  formatDuration,
-  toMinutes,
-  toSeconds,
-  type Channel,
-  type RecipientRuleRecord,
-} from "./model";
+import { CHANNELS, formatDuration, toMinutes, toSeconds, type Channel, type RecipientRuleRecord } from "./model";
 import { withCurrent } from "./useRoleTitles";
 
 interface LevelCardProps {
@@ -27,11 +22,12 @@ interface LevelCardProps {
 }
 
 export function LevelCard({ rule, roles, index, readOnly, onChange, onRemove }: LevelCardProps) {
+  const tone = levelTone(rule.level);
   const set = (patch: Partial<RecipientRuleRecord>) => onChange({ ...rule, ...patch });
   return (
     <Card data-testid="level-card">
-      <div className="flex items-center gap-3 min-h-12 border-b px-4 py-2">
-        <span className="flex size-7 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
+      <div className={cn("flex items-center gap-3 min-h-12 rounded-t-lg border-b px-4 py-2", tone.surface)}>
+        <span className={cn("flex size-7 items-center justify-center rounded-full text-xs font-semibold", tone.circle)}>
           {rule.level}
         </span>
         <p className="flex-1 text-sm">
@@ -114,7 +110,9 @@ function ChannelsField({ rule, onChange }: FieldsProps) {
         onChange={(channels) =>
           onChange({
             channels,
-            fallback_channel: channels.includes(rule.fallback_channel as Channel) ? null : (rule.fallback_channel ?? null),
+            fallback_channel: channels.includes(rule.fallback_channel as Channel)
+              ? null
+              : (rule.fallback_channel ?? null),
           })
         }
       />

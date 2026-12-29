@@ -31,6 +31,6 @@ class ApplyEmployee:
             employee_id = None if known is None else known.id
         if employee_id is None:
             return
-        employment = Employment(event.position_code, event.active, event.snapshot_version)
+        employment = Employment(event.position_code, event.active, event.snapshot_version, event.position_title)
         await store.employees.save_employment(employee_id, employment)
         logger.info("employee_saved", employee_id=str(employee_id), active=event.active)

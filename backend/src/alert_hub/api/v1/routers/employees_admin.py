@@ -15,8 +15,10 @@ from alert_hub.api.schemas.console import (
     IdentityLinkBody,
     MessengerLinkBody,
     MessengerLinkRequestBody,
+    PositionListBody,
     employee_body,
     employee_page,
+    position_list,
 )
 from alert_hub.api.v1.routers.console_access import console
 from alert_hub.application.ports.callers import Caller
@@ -34,6 +36,14 @@ async def list_employees(
 ) -> EmployeePageBody:
     """Сотрудники с контактами, привязками и отключёнными каналами."""
     return employee_page(await console(request).employees.list_employees.execute(query.query()))
+
+
+@router.get("/positions", response_model=PositionListBody, operation_id="listPositions")
+async def list_positions(
+    request: Request, _caller: Annotated[Caller, Depends(require_access("listPositions"))]
+) -> PositionListBody:
+    """Должности работающих сотрудников: из них администратор собирает роль (D-16)."""
+    return position_list(await console(request).employees.list_positions.execute())
 
 
 @router.put(f"{Path}/notifications", response_model=EmployeeBody, operation_id="setEmployeeNotifications")

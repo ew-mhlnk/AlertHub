@@ -9,8 +9,10 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from alert_hub.adapters.db.alert_types import SqlAlertTypes
+from alert_hub.adapters.db.employee_admin import SqlEmployeeAdmin
 from alert_hub.adapters.db.engine import build_engine
 from alert_hub.adapters.db.unit_of_work import SqlIngestionUnitOfWork
+from alert_hub.application.ports.console_admin import TmsPosition
 from alert_hub.application.ports.employees import EmployeeCard, Employment
 from alert_hub.application.ports.tms import TmsOrder
 from alert_hub.domain.models.enums import RecipientRole
@@ -100,3 +102,17 @@ async def test_working_hours_come_with_alert_type(engine: AsyncEngine) -> None:
     hours = types["TECH-TRIP-DATES"].working_hours
     assert hours is not None and hours.timezone == "Europe/Minsk"
     assert types["FR-2"].working_hours is None
+
+
+async def test_positions_show_latest_title_and_working_employees(engine: AsyncEngine) -> None:
+    code = f"p-{uuid4().hex[:6]}"
+    people = [("Бухгалтер", True, 0), ("Главный бухгалтер", True, 1), (None, True, 2), ("Уволенный", False, 3)]
+    async with _unit(engine) as store:
+        for title, active, days in people:
+            employee_id = await store.employees.upsert_card(EmployeeCard(f"h-{uuid4()}", "1", "Анна", None, None))
+            employment = Employment(code, active, NOW + timedelta(days=days), title)
+            await store.employees.save_employment(employee_id, employment)
+        await store.commit()
+    async with engine.connect() as connection:
+        positions = await SqlEmployeeAdmin(connection).positions()
+    assert [item for item in positions if item.code == code] == [TmsPosition(code, "Главный бухгалтер", 3)]

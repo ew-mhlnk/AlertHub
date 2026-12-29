@@ -3,6 +3,7 @@
 Каждое изменение пишется в AuditLog той же транзакцией. Персональные данные в AuditLog не попадают: только ID.
 """
 
+from collections.abc import Sequence
 from uuid import UUID
 
 import structlog
@@ -13,6 +14,7 @@ from alert_hub.application.ports.console_admin import (
     EmployeeNotFoundError,
     EmployeeQuery,
     IdentityTakenError,
+    TmsPosition,
 )
 from alert_hub.application.ports.pages import Page
 from alert_hub.domain.identity.employee import Employee
@@ -32,6 +34,18 @@ class ListEmployees:
         """Страница сотрудников."""
         async with self._unit_of_work() as store:
             return await store.employee_admin.search(query)
+
+
+class ListPositions:
+    """Должности TMS для выбора в роли (D-16)."""
+
+    def __init__(self, unit_of_work: ConsoleUnitOfWorkFactory) -> None:
+        self._unit_of_work = unit_of_work
+
+    async def execute(self) -> Sequence[TmsPosition]:
+        """Все должности, на которых сейчас кто-то работает."""
+        async with self._unit_of_work() as store:
+            return await store.employee_admin.positions()
 
 
 class SetEmployeeChannels:

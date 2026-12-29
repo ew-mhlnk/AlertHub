@@ -91,6 +91,7 @@ def _employee_event(document: dict[str, Any]) -> EmployeeEvent:
         employee=employee_from({**snapshot, "tms_employee_id": document["tms_employee_id"]}),
         position_code=snapshot.get("position_code"),
         active=snapshot["active"],
+        position_title=(snapshot.get("position_title") or "").strip() or None,
     )
 
 

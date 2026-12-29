@@ -1,5 +1,6 @@
 """HTTP-схемы консоли администрирования: сотрудники, пользователи консоли, каналы, отправки webhooks."""
 
+from collections.abc import Sequence
 from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator
@@ -12,6 +13,7 @@ from alert_hub.application.ports.console_admin import (
     ConsoleUserRecord,
     EmployeeQuery,
     EmployeeSort,
+    TmsPosition,
     WebhookDeliveryRecord,
     WebhookDeliverySort,
 )
@@ -68,6 +70,20 @@ class EmployeeBody(BaseModel):
     active: bool
     identities: list[IdentityBody]
     muted_channels: list[Channel]
+
+
+class PositionBody(BaseModel):
+    """Должность TMS и сколько сотрудников на ней работает."""
+
+    code: str
+    title: str | None
+    employees: int
+
+
+class PositionListBody(BaseModel):
+    """Должности для выбора в роли."""
+
+    items: list[PositionBody]
 
 
 class EmployeePageBody(BaseModel):
@@ -223,3 +239,10 @@ def webhook_delivery_page(page: Page[WebhookDeliveryRecord]) -> WebhookDeliveryP
                                  last_error=item.last_error, created_at=item.created_at, updated_at=item.updated_at)
              for item in page.items]  # fmt: skip
     return WebhookDeliveryPageBody(items=items, next_cursor=encode_cursor(page.next_cursor))
+
+
+def position_list(positions: Sequence[TmsPosition]) -> PositionListBody:
+    """Должности в порядке названий."""
+    return PositionListBody(
+        items=[PositionBody(code=item.code, title=item.title, employees=item.employees) for item in positions]
+    )

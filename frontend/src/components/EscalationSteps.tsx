@@ -3,8 +3,10 @@ import { ChevronRightIcon } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 
 import { cn } from "../lib/utils";
+import { levelTone } from "./levelTone";
 
-export type StepTone = "done" | "waiting" | "missed" | "idle" | "next";
+/** level — настройка, а не ход алерта: шаг окрашен по номеру уровня. */
+export type StepTone = "done" | "waiting" | "missed" | "idle" | "next" | "level";
 
 export interface EscalationStep {
   level: number;
@@ -12,10 +14,12 @@ export interface EscalationStep {
   tone: StepTone;
   /** Короткая строка под названием: состояние или время. */
   note: ReactNode;
+  /** Значок роли рядом с названием. */
+  icon?: ReactNode;
   children?: ReactNode;
 }
 
-const CIRCLE: Record<StepTone, string> = {
+const CIRCLE: Record<Exclude<StepTone, "level">, string> = {
   done: "bg-success/12 text-success",
   waiting: "bg-warning/15 text-warning",
   missed: "bg-destructive/12 text-destructive",
@@ -36,20 +40,25 @@ export function EscalationSteps({ steps }: { steps: EscalationStep[] }) {
           <li
             data-testid="escalation-step"
             data-tone={step.tone}
-            className={cn("min-w-0 flex-1 rounded-md border p-3", step.tone === "next" && "border-dashed")}
+            className={cn(
+              "min-w-0 flex-1 rounded-md border p-3",
+              step.tone === "next" && "border-dashed",
+              step.tone === "level" && levelTone(step.level).surface,
+            )}
           >
             <div className="flex items-start gap-2.5">
               <span
                 className={cn(
                   "mt-1 flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
-                  CIRCLE[step.tone],
+                  step.tone === "level" ? levelTone(step.level).circle : CIRCLE[step.tone],
                 )}
               >
                 {step.level}
               </span>
               <div className="min-w-0">
-                <p className="truncate text-sm font-medium" title={step.title}>
-                  {step.title}
+                <p className="flex items-center gap-1.5 text-sm font-medium" title={step.title}>
+                  {step.icon}
+                  <span className="truncate">{step.title}</span>
                 </p>
                 <div className="text-xs text-muted-foreground">{step.note}</div>
               </div>

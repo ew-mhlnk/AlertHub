@@ -28,6 +28,7 @@ class Employment:
     position_code: str | None
     active: bool
     version: datetime
+    position_title: str | None = None
 
 
 class EmployeeRepository(Protocol):

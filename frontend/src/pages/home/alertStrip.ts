@@ -50,11 +50,14 @@ export function bucketByHour(alerts: AlertSummary[], now: number, hours = 24): H
   return buckets;
 }
 
-/** Сначала самые важные, внутри одной важности — новые сверху. */
+/** Сначала самые важные, внутри одной важности — у кого раньше выходит срок ответа; без срока — ниже, новые сверху. */
 export function byUrgency(alerts: AlertSummary[]): AlertSummary[] {
   const rank = (alert: AlertSummary) => SEVERITY_ORDER.indexOf(severityOf(alert));
+  const due = (alert: AlertSummary) =>
+    alert.response_deadline ? Date.parse(alert.response_deadline.due_at) : Number.MAX_SAFE_INTEGER;
   return [...alerts].sort(
-    (left, right) => rank(right) - rank(left) || right.triggered_at.localeCompare(left.triggered_at),
+    (left, right) =>
+      rank(right) - rank(left) || due(left) - due(right) || right.triggered_at.localeCompare(left.triggered_at),
   );
 }
 

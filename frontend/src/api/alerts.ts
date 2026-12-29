@@ -10,24 +10,33 @@ export type Assignment = components["schemas"]["Assignment"];
 export type TimelineEntry = components["schemas"]["TimelineEntry"];
 export type TimelinePage = components["schemas"]["TimelinePage"];
 export type AlertStatus = components["schemas"]["AlertStatus"];
+export type AlertCategory = components["schemas"]["AlertCategory"];
+export type AlertEvidence = components["schemas"]["AlertEvidence"];
+export type EvidenceNorm = components["schemas"]["EvidenceNorm"];
+export type EvidencePoint = AlertEvidence["points"][number];
+export type EvidencePosition = components["schemas"]["EvidencePosition"];
+export type ResponseDeadline = components["schemas"]["ResponseDeadline"];
+export type RecipientRole = components["schemas"]["RecipientRole"];
 type ApiError = components["schemas"]["Error"];
 
-/** Фильтры списка; пустая строка — фильтра нет. */
+/** Фильтры списка; пустая строка или пустой список — фильтра нет. */
 export interface AlertFilter {
-  status: AlertStatus | "";
+  statuses: AlertStatus[];
+  categories: AlertCategory[];
   type_code: string;
   tms_trip_id: string;
   unit_id: string;
 }
 
-/** Выборка для обзора: несколько статусов сразу и/или начало периода (ТЗ 7.1: status, triggered_from). */
+/** Выборка для обзора и счётчиков: статусы, важность и/или начало периода (ТЗ 7.1). */
 export interface AlertScan {
   statuses?: AlertStatus[];
+  severity?: components["schemas"]["Severity"];
   /** UTC, ISO 8601; алерты, сработавшие начиная с этого момента. */
   triggeredFrom?: string;
 }
 
-export const EMPTY_FILTER: AlertFilter = { status: "", type_code: "", tms_trip_id: "", unit_id: "" };
+export const EMPTY_FILTER: AlertFilter = { statuses: [], categories: [], type_code: "", tms_trip_id: "", unit_id: "" };
 
 /** Итог запроса: данные или ошибка с понятным текстом (401 — войти заново, 403 — нет прав). */
 export type ApiResult<T> = { kind: "ok"; data: T } | { kind: "error"; status: number; message: string };
@@ -38,6 +47,8 @@ export interface AlertsApi {
   /** Крупные страницы (по 200) для сводок обзора. */
   scanAlerts(scan: AlertScan, cursor: string | null): Promise<ApiResult<AlertPage>>;
   getAlert(alertId: string): Promise<ApiResult<AlertDetails>>;
+  /** Показания для графика, норма и место срабатывания. */
+  getEvidence(alertId: string): Promise<ApiResult<AlertEvidence>>;
   getTimeline(alertId: string, cursor: string | null): Promise<ApiResult<TimelinePage>>;
   /** Ручное закрытие с причиной (оператор). */
   closeAlert(alertId: string, reason: string): Promise<ApiResponse<AlertDetails>>;
@@ -87,22 +98,37 @@ export function createAlertsApi(accessToken: () => Promise<string | null>): Aler
     return result<T>(await fetch(path, { headers }));
   }
   return {
-    listAlerts: (filter, cursor) =>
-      get<AlertPage>(`/api/v1/alerts?${query({ ...filter, cursor, limit: PAGE_SIZE })}`),
-    scanAlerts: ({ statuses, triggeredFrom }, cursor) =>
+    listAlerts: ({ statuses, categories, ...filter }, cursor) =>
+      get<AlertPage>(
+        `/api/v1/alerts?${query({
+          ...filter,
+          status: statuses.join(","),
+          category: categories.join(","),
+          cursor,
+          limit: PAGE_SIZE,
+        })}`,
+      ),
+    scanAlerts: ({ statuses, severity, triggeredFrom }, cursor) =>
       get<AlertPage>(
         `/api/v1/alerts?${query({
           status: statuses?.join(",") ?? null,
+          severity: severity ?? null,
           triggered_from: triggeredFrom ?? null,
           cursor,
           limit: SCAN_PAGE_SIZE,
         })}`,
       ),
     getAlert: (alertId) => get<AlertDetails>(`/api/v1/alerts/${encodeURIComponent(alertId)}`),
+    getEvidence: (alertId) => get<AlertEvidence>(`/api/v1/alerts/${encodeURIComponent(alertId)}/evidence`),
     getTimeline: (alertId, cursor) =>
-      get<TimelinePage>(`/api/v1/alerts/${encodeURIComponent(alertId)}/timeline?${query({ cursor, limit: PAGE_SIZE })}`),
+      get<TimelinePage>(
+        `/api/v1/alerts/${encodeURIComponent(alertId)}/timeline?${query({ cursor, limit: PAGE_SIZE })}`,
+      ),
     closeAlert: (alertId, reason) =>
-      apiRequest(accessToken, `/api/v1/alerts/${encodeURIComponent(alertId)}/close`, { method: "POST", body: { reason } }),
+      apiRequest(accessToken, `/api/v1/alerts/${encodeURIComponent(alertId)}/close`, {
+        method: "POST",
+        body: { reason },
+      }),
     resendNotification: (alertId, assignmentId, reason) =>
       apiRequest(
         accessToken,

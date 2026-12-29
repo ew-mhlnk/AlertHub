@@ -190,6 +190,17 @@ paths:
             items: { $ref: "#/components/schemas/AlertStatus" }
           style: form
           explode: false
+        - name: category
+          in: query
+          description: Одна или несколько групп типов
+          schema:
+            type: array
+            items: { $ref: "#/components/schemas/AlertCategory" }
+          style: form
+          explode: false
+        - name: severity
+          in: query
+          schema: { $ref: "#/components/schemas/Severity" }
         - name: type_code
           in: query
           schema: { type: string }
@@ -238,6 +249,29 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/AlertDetails" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /api/v1/alerts/{alert_id}/evidence:
+    parameters:
+      - $ref: "#/components/parameters/AlertId"
+    get:
+      tags: [alerts]
+      operationId: getAlertEvidence
+      summary: Показания, на которых сработал алерт, норма и место срабатывания
+      description: |
+        Ряд показаний для графика (длинный ряд прорежен, минимумы и максимумы сохраняются), норма по критериям
+        заказа на момент срабатывания и координаты трекера в этот момент (AGENTS 4, пп. 16, 23).
+      x-scope: alerts:read
+      x-console-roles: [viewer, operator, admin, auditor]
+      responses:
+        "200":
+          description: Доказательства алерта
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AlertEvidence" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -1332,6 +1366,23 @@ components:
     Severity:
       type: string
       enum: [low, medium, high, critical]
+    AlertCategory:
+      type: string
+      description: |
+        Группа типа алерта из справочника alert_types: cargo — груз, рефустановка и безопасность рейса,
+        documents — документы рейса, link — связь с PFT и датчики, service — служебные (TECH-*)
+      enum: [cargo, documents, link, service]
+    ResponseDeadline:
+      type: object
+      description: Срок ответа, который идёт сейчас. Прошёл `due_at`, а ответа нет — алерт просрочен (FR-40)
+      required: [level, due_at, sla_sec]
+      properties:
+        level: { type: integer, minimum: 0, description: Уровень, чей ответ ждём }
+        due_at: { $ref: "#/components/schemas/UtcDateTime" }
+        sla_sec: { type: integer, minimum: 0, description: Сколько всего давалось на ответ }
+    RecipientRole:
+      type: string
+      enum: [driver, manager, dispatcher, security, tech, admin]
     AlertStatus:
       type: string
       description: Вычисляется из реакций и политики закрытия, напрямую не выставляется (4.6)
@@ -1366,6 +1417,11 @@ components:
       properties:
         id: { type: string, format: uuid }
         type_code: { type: string, examples: [FR-1] }
+        category:
+          description: Группа типа. В ответе ручного закрытия не заполняется
+          oneOf:
+            - $ref: "#/components/schemas/AlertCategory"
+            - type: "null"
         severity: { $ref: "#/components/schemas/Severity" }
         status: { $ref: "#/components/schemas/AlertStatus" }
         resolution:
@@ -1382,6 +1438,11 @@ components:
           oneOf:
             - $ref: "#/components/schemas/UtcDateTime"
             - type: "null"
+        response_deadline:
+          description: null — алерт закрыт, уже в работе или идёт без таймеров SLA
+          oneOf:
+            - $ref: "#/components/schemas/ResponseDeadline"
+            - type: "null"
     Assignment:
       type: object
       required: [id, employee_id, level, required, status, sla_deadline]
@@ -1390,9 +1451,15 @@ components:
         employee_id: { type: string, format: uuid }
         employee_name: { type: [string, "null"], description: "Только для клиентов со scope alerts:read" }
         level: { type: integer, minimum: 0 }
+        role:
+          description: Роль из матрицы получателей
+          oneOf:
+            - $ref: "#/components/schemas/RecipientRole"
+            - type: "null"
         required: { type: boolean }
         status: { $ref: "#/components/schemas/AssignmentStatus" }
         sla_deadline: { $ref: "#/components/schemas/UtcDateTime" }
+        sla_sec: { type: integer, minimum: 0, description: Сколько всего давалось на ответ }
         reacted_at:
           oneOf:
             - $ref: "#/components/schemas/UtcDateTime"
@@ -1415,6 +1482,65 @@ components:
               items: { $ref: "#/components/schemas/Assignment" }
             criteria_snapshot: { type: object, description: Критерии рейса на момент срабатывания }
             directory_revision: { type: integer, description: Ревизия справочников, по которой создан алерт }
+            next_levels:
+              type: array
+              description: Уровни матрицы, до которых эскалация ещё не дошла; у закрытого алерта пусто (FR-41)
+              items:
+                type: object
+                required: [level, role, sla_sec]
+                properties:
+                  level: { type: integer, minimum: 0 }
+                  role: { $ref: "#/components/schemas/RecipientRole" }
+                  sla_sec: { type: integer, minimum: 0 }
+    AlertEvidence:
+      type: object
+      required: [triggered_at, norm, points, points_total, position]
+      properties:
+        triggered_at: { $ref: "#/components/schemas/UtcDateTime" }
+        norm:
+          description: null — у правила нет числовой нормы (дверь, кнопка, документы)
+          oneOf:
+            - $ref: "#/components/schemas/EvidenceNorm"
+            - type: "null"
+        points:
+          type: array
+          items:
+            type: object
+            required: [recorded_at, sensor, value]
+            properties:
+              recorded_at: { $ref: "#/components/schemas/UtcDateTime" }
+              sensor: { type: string }
+              value: { type: number, description: °C }
+        points_total: { type: integer, minimum: 0, description: Сколько показаний было до прореживания }
+        position:
+          description: Где был трекер в момент срабатывания; null — координат нет
+          oneOf:
+            - $ref: "#/components/schemas/EvidencePosition"
+            - type: "null"
+    EvidenceNorm:
+      type: object
+      description: Норма по критериям заказа на момент срабатывания, границы включительно, °C
+      required: [metric, low, high, setpoint]
+      properties:
+        metric: { type: string, enum: [temperature, setpoint] }
+        low: { type: integer }
+        high: { type: integer }
+        setpoint: { type: [integer, "null"] }
+    EvidencePosition:
+      type: object
+      required: [lat, lon, nearest_site]
+      properties:
+        lat: { type: number }
+        lon: { type: number }
+        nearest_site:
+          description: Ближайшая точка погрузки или выгрузки задания; null — точек у задания нет
+          oneOf:
+            - type: object
+              required: [kind, distance_m]
+              properties:
+                kind: { type: string, enum: [loading, unloading] }
+                distance_m: { type: integer, minimum: 0, description: По прямой до центра точки }
+            - type: "null"
     AlertPage:
       type: object
       required: [items, next_cursor]

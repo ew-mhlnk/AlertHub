@@ -5,7 +5,7 @@ from enum import StrEnum
 import pytest
 
 from alert_hub.domain.alerts.statuses import AlertStatus, AssignmentStatus, Reaction, Resolution
-from alert_hub.domain.models.enums import Channel, IdentitySystem, Severity
+from alert_hub.domain.models.enums import AlertCategory, Channel, IdentitySystem, RecipientRole, Severity
 from helpers.contracts import load_openapi, load_schema
 
 
@@ -19,11 +19,18 @@ from helpers.contracts import load_openapi, load_schema
         (Severity, "Severity"),
         (Channel, "Channel"),
         (IdentitySystem, "IdentitySystem"),
+        (AlertCategory, "AlertCategory"),
+        (RecipientRole, "RecipientRole"),
     ],
 )
 def test_openapi_enum_matches_domain(enum_type: type[StrEnum], schema_name: str) -> None:
     schema = load_openapi()["components"]["schemas"][schema_name]
     assert set(schema["enum"]) == {member.value for member in enum_type}
+
+
+def test_directory_categories_match_domain() -> None:
+    schema = load_schema("directories.schema.json")["$defs"]["alert_types"]["properties"]["category"]
+    assert set(schema["enum"]) == {member.value for member in AlertCategory}
 
 
 def test_webhook_alert_statuses_match_domain() -> None:

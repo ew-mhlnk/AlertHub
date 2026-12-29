@@ -17,6 +17,7 @@ REQUIRED_OPERATIONS = {
     ("post", "/api/v1/checks/trip"),
     ("get", "/api/v1/alerts"),
     ("get", "/api/v1/alerts/{alert_id}"),
+    ("get", "/api/v1/alerts/{alert_id}/evidence"),
     ("get", "/api/v1/alerts/{alert_id}/timeline"),
     ("post", "/api/v1/alerts/{alert_id}/reactions"),
     ("get", "/api/v1/employees/{employee_id}/alerts"),

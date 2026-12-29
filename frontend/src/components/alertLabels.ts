@@ -1,5 +1,5 @@
 // Русские названия статусов, важности и событий журнала для страниц алертов. Без бизнес-логики.
-import type { AlertStatus } from "../api/alerts";
+import type { AlertCategory, AlertStatus, RecipientRole } from "../api/alerts";
 import type { BadgeVariant } from "./ui/badge";
 
 export const ALERT_STATUS_LABELS: Record<AlertStatus, string> = {
@@ -30,6 +30,26 @@ export const SEVERITY_SWATCH: Record<string, string> = {
   critical: "bg-sev-critical",
 };
 
+/** Группы типов алертов в порядке показа: сначала то, что угрожает грузу. Группа типа приходит из API. */
+export const CATEGORY_ORDER: AlertCategory[] = ["cargo", "documents", "link", "service"];
+
+export const CATEGORY_LABELS: Record<AlertCategory, string> = {
+  cargo: "Груз и безопасность рейса",
+  documents: "Документы рейса",
+  link: "Связь и датчики",
+  service: "Служебные",
+};
+
+/** Короткие названия ролей для цепочки эскалации. */
+export const ROLE_SHORT_LABELS: Record<RecipientRole, string> = {
+  driver: "Водитель",
+  manager: "Менеджер",
+  dispatcher: "Диспетчер",
+  security: "Безопасность",
+  tech: "Техслужба",
+  admin: "Администратор",
+};
+
 export const ASSIGNMENT_STATUS_LABELS: Record<string, string> = {
   pending: "Ждём реакции",
   timed_out: "Не ответил вовремя",
@@ -58,6 +78,14 @@ export const TIMELINE_EVENT_LABELS: Record<string, string> = {
   escalation_exhausted: "Эскалация исчерпана",
 };
 
+/** Только часы и минуты; если это не сегодня — с датой. */
+export function formatClock(value: string | number, now: number): string {
+  const date = new Date(value);
+  const time = date.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+  const sameDay = date.toDateString() === new Date(now).toDateString();
+  return sameDay ? time : `${date.toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit" })} ${time}`;
+}
+
 /** Время UTC из API — в локальном времени браузера пользователя. */
 export function formatTime(value: string | null | undefined): string {
   return value ? new Date(value).toLocaleString("ru-RU") : "—";
@@ -65,6 +93,7 @@ export function formatTime(value: string | null | undefined): string {
 
 /** Статусы, при которых алерт ещё не закрыт (по ALERT_STATUS_LABELS из контракта). */
 export const OPEN_ALERT_STATUSES: AlertStatus[] = ["created", "notified", "acknowledged", "escalated"];
+export const CLOSED_ALERT_STATUSES: AlertStatus[] = ["resolved", "auto_resolved"];
 
 /** Цвет метки статуса алерта: открытые — тревожные, закрытые — спокойные. */
 export const ALERT_STATUS_VARIANTS: Record<AlertStatus, BadgeVariant> = {
@@ -85,6 +114,17 @@ export const ASSIGNMENT_STATUS_VARIANTS: Record<string, BadgeVariant> = {
   reassigned: "neutral",
   rejected: "neutral",
 };
+
+/** Группа типа для фильтра и подписей, пока алерт не прочитан; у самого алерта группа приходит из API. */
+export function defaultCategory(code: string): AlertCategory {
+  if (code === "FR-5" || code === "FR-6") {
+    return "documents";
+  }
+  if (["FR-7", "FR-8", "FR-9", "FR-10"].includes(code)) {
+    return "link";
+  }
+  return code.startsWith("FR-") ? "cargo" : "service";
+}
 
 /** Названия типов алертов по умолчанию (как в справочнике alert_types); неизвестный тип показывается кодом. */
 export const ALERT_TYPE_TITLES: Record<string, string> = {

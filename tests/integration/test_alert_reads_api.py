@@ -66,7 +66,8 @@ async def _all_pages(api: httpx.AsyncClient, url: str, headers: dict[str, str]) 
     ids, cursor = [], None
     while True:
         params = {"limit": "1"} if cursor is None else {"limit": "1", "cursor": cursor}
-        response = await api.get(url, params=params, headers=headers)
+        # params= в httpx заменяет всю строку запроса, поэтому фильтр из url склеиваем с курсором сами.
+        response = await api.get(httpx.URL(url).copy_merge_params(params), headers=headers)
         assert response.status_code == 200, response.text
         ids += [item["id"] for item in response.json()["items"]]
         cursor = response.json()["next_cursor"]

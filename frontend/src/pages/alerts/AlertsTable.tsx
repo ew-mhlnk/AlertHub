@@ -1,7 +1,8 @@
 // Таблица алертов: вся строка кликабельна, первая колонка — ссылка (можно открыть в новой вкладке).
 import type { AlertSummary } from "../../api/alerts";
 import { AlertStatusBadge, SeverityBadge } from "../../components/AlertBadges";
-import { alertTypeTitle, formatTime, SEVERITY_SWATCH } from "../../components/alertLabels";
+import { AlertTitle } from "../../components/AlertTitle";
+import { formatTime, SEVERITY_SWATCH } from "../../components/alertLabels";
 import { Badge } from "../../components/ui/badge";
 import { cn } from "../../lib/utils";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
@@ -44,9 +45,8 @@ export function AlertsTable({ items, onOpen }: AlertsTableProps) {
                 {formatTime(alert.triggered_at)}
               </a>
             </TableCell>
-            <TableCell className="max-w-0 truncate" title={alertTypeTitle(alert.type_code)}>
-              <span className="font-medium">{alertTypeTitle(alert.type_code)}</span>
-              <span className="ml-2 text-xs text-muted-foreground">{alert.type_code}</span>
+            <TableCell className="max-w-0">
+              <AlertTitle alert={alert} showCode />
             </TableCell>
             <TableCell>
               <SeverityBadge severity={alert.severity} />

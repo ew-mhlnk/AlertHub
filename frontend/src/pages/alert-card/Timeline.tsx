@@ -23,6 +23,9 @@ export function Timeline({ api, alertId }: { api: AlertsApi; alertId: string }) 
             {timeline.error}
           </p>
         )}
+        {!timeline.loading && timeline.error === null && timeline.items.length === 0 && (
+          <p className="text-sm text-muted-foreground">Событий пока нет</p>
+        )}
         <ol className="relative ml-1.5 border-l">
           {timeline.items.map((entry) => (
             <li key={entry.id} data-testid="timeline-entry" className="relative pb-4 pl-5 last:pb-0">

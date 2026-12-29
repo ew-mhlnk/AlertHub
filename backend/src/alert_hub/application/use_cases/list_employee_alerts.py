@@ -2,12 +2,11 @@
 
 from dataclasses import dataclass
 
-from alert_hub.application.ports.alert_queries import AlertQueries
+from alert_hub.application.ports.alert_queries import AlertListItem, AlertQueries
 from alert_hub.application.ports.callers import Caller
 from alert_hub.application.ports.pages import Page, PageRequest
 from alert_hub.domain.alerts.errors import IdentitySystemMismatchError
 from alert_hub.domain.alerts.statuses import AssignmentStatus
-from alert_hub.domain.models.alert import Alert
 from alert_hub.domain.models.enums import IdentitySystem
 
 
@@ -32,7 +31,7 @@ class ListEmployeeAlerts:
     def __init__(self, queries: AlertQueries) -> None:
         self._queries = queries
 
-    async def execute(self, request: EmployeeAlertsRequest) -> Page[Alert]:
+    async def execute(self, request: EmployeeAlertsRequest) -> Page[AlertListItem]:
         """Ошибки: IdentitySystemMismatchError (403) — чужая система без alerts:read:all; EmployeeNotFoundError (404).
 
         Права проверяются до поиска: иначе по 404/403 можно было бы перебором узнать, какие ID существуют.

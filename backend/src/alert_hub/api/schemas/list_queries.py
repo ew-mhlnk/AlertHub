@@ -1,9 +1,11 @@
 """Параметры запросов списков: GET /alerts и GET /employees/{id}/alerts (contracts/openapi.yaml).
 
 Параметры собраны в модели, чтобы не перечислять десяток аргументов в обработчике. Статусы приходят через
-запятую (style: form, explode: false): ?status=created,notified. Неизвестный статус — 400.
+запятую (style: form, explode: false): ?status=created,notified.
+Так же передаются группы типов: ?category=cargo,link. Неизвестное значение — 400.
 """
 
+from enum import StrEnum
 from typing import Annotated
 
 from pydantic import AwareDatetime, BaseModel, Field, field_validator
@@ -12,7 +14,7 @@ from alert_hub.api.pagination import DEFAULT_LIMIT, MAX_LIMIT, page_request
 from alert_hub.application.ports.alert_queries import AlertFilter
 from alert_hub.application.ports.pages import PageRequest
 from alert_hub.domain.alerts.statuses import AlertStatus, AssignmentStatus
-from alert_hub.domain.models.enums import IdentitySystem
+from alert_hub.domain.models.enums import AlertCategory, IdentitySystem, Severity
 
 ShortText = Annotated[str | None, Field(default=None, min_length=1, max_length=128)]
 
@@ -32,6 +34,8 @@ class AlertListQuery(PageQuery):
     """Фильтры GET /alerts."""
 
     status: str | None = Field(default=None, max_length=256)
+    category: str | None = Field(default=None, max_length=256)
+    severity: Severity | None = None
     type_code: ShortText = None
     tms_trip_id: ShortText = None
     unit_id: ShortText = None
@@ -45,10 +49,18 @@ class AlertListQuery(PageQuery):
         _split(raw, AlertStatus)
         return raw
 
+    @field_validator("category")
+    @classmethod
+    def _known_categories(cls, raw: str | None) -> str | None:
+        _split(raw, AlertCategory)
+        return raw
+
     def to_filter(self) -> AlertFilter:
         """Фильтр для сценария."""
         return AlertFilter(
             statuses=frozenset(AlertStatus(item) for item in _split(self.status, AlertStatus)),
+            categories=frozenset(AlertCategory(item) for item in _split(self.category, AlertCategory)),
+            severity=self.severity,
             type_code=self.type_code,
             tms_trip_id=self.tms_trip_id,
             unit_id=self.unit_id,
@@ -75,12 +87,12 @@ class EmployeeAlertsQuery(PageQuery):
         return frozenset(AssignmentStatus(item) for item in _split(self.status, AssignmentStatus))
 
 
-def _split(raw: str | None, known: type[AlertStatus] | type[AssignmentStatus]) -> list[str]:
+def _split(raw: str | None, known: type[StrEnum]) -> list[str]:
     if raw is None or not raw.strip():
         return []
     items = [item.strip() for item in raw.split(",")]
     allowed = {member.value for member in known}
     unknown = [item for item in items if item not in allowed]
     if unknown:
-        raise ValueError(f"Неизвестные статусы: {', '.join(unknown)}")
+        raise ValueError(f"Неизвестные значения: {', '.join(unknown)}")
     return items

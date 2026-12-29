@@ -20,9 +20,14 @@ class Routing(StrEnum):
 
 def routing_for(alert_type: AlertType, late: bool) -> Routing:
     """Маршрут алерта по late_policy его типа. Неопоздавший алерт всегда идёт обычным маршрутом."""
-    if not late or alert_type.late_policy is LatePolicy.ESCALATE_NORMALLY:
+    return routing_by_policy(alert_type.late_policy, late)
+
+
+def routing_by_policy(late_policy: LatePolicy, late: bool) -> Routing:
+    """То же по самой политике — для выборок, где справочник целиком не читается."""
+    if not late or late_policy is LatePolicy.ESCALATE_NORMALLY:
         return Routing.NORMAL
-    if alert_type.late_policy is LatePolicy.NOTIFY_WITHOUT_ESCALATION:
+    if late_policy is LatePolicy.NOTIFY_WITHOUT_ESCALATION:
         return Routing.WITHOUT_ESCALATION
     return Routing.SILENT
 

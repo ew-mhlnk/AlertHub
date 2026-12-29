@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import type { AlertsApi, AlertSummary } from "../../api/alerts";
 import type { HealthReady } from "../../api/client";
@@ -100,5 +100,40 @@ describe("HomePage: сводка алертов", () => {
     expect(await screen.findByTestId("day-total")).toHaveTextContent("1");
     expect(screen.getByText("Ждут реакции")).toBeInTheDocument();
     expect(scanAlerts).toHaveBeenCalledWith({ statuses: ["created", "notified", "acknowledged", "escalated"] }, null);
+  });
+
+});
+
+describe("HomePage: автообновление", () => {
+  it("сам обновляется раз в 30 секунд и при сбое оставляет прежние данные", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let online = true;
+      const alert = { id: "a", type_code: "FR-1", severity: "high", status: "created", late: false };
+      const items = [{ ...alert, triggered_at: new Date().toISOString() } as AlertSummary];
+      const scanAlerts = vi.fn<AlertsApi["scanAlerts"]>(() =>
+        online
+          ? Promise.resolve({ kind: "ok", data: { items, next_cursor: null } })
+          : Promise.reject(new TypeError("Failed to fetch")),
+      );
+      render(
+        <HomePage
+          session={fakeSession({ name: "Оператор (тест)", roles: ["operator"] })}
+          loadHealth={() => Promise.resolve(degradedHealth)}
+          alertsApi={{ scanAlerts } as unknown as AlertsApi}
+          onOpenAlerts={() => undefined}
+          onNavigate={() => undefined}
+        />,
+      );
+      await waitFor(() => expect(screen.getByTestId("open-total")).toHaveTextContent("1"));
+      expect(scanAlerts).toHaveBeenCalledTimes(2);
+      online = false;
+      await act(() => vi.advanceTimersByTimeAsync(30_000));
+      expect(scanAlerts).toHaveBeenCalledTimes(4);
+      expect(screen.getByTestId("open-total")).toHaveTextContent("1");
+      expect(screen.getByTestId("refreshed")).toHaveTextContent("Не удалось обновить");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

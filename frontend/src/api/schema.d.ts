@@ -164,6 +164,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/alerts/{alert_id}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                alert_id: components["parameters"]["AlertId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Показания, на которых сработал алерт, норма и место срабатывания
+         * @description Ряд показаний для графика (длинный ряд прорежен, минимумы и максимумы сохраняются), норма по критериям
+         *     заказа на момент срабатывания и координаты трекера в этот момент (AGENTS 4, пп. 16, 23).
+         */
+        get: operations["getAlertEvidence"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/alerts/{alert_id}/timeline": {
         parameters: {
             query?: never;
@@ -893,6 +916,22 @@ export interface components {
         /** @enum {string} */
         Severity: "low" | "medium" | "high" | "critical";
         /**
+         * @description Группа типа алерта из справочника alert_types: cargo — груз, рефустановка и безопасность рейса,
+         *     documents — документы рейса, link — связь с PFT и датчики, service — служебные (TECH-*)
+         * @enum {string}
+         */
+        AlertCategory: "cargo" | "documents" | "link" | "service";
+        /** @description Срок ответа, который идёт сейчас. Прошёл `due_at`, а ответа нет — алерт просрочен (FR-40) */
+        ResponseDeadline: {
+            /** @description Уровень */
+            level: number;
+            due_at: components["schemas"]["UtcDateTime"];
+            /** @description Сколько всего давалось на ответ */
+            sla_sec: number;
+        };
+        /** @enum {string} */
+        RecipientRole: "driver" | "manager" | "dispatcher" | "security" | "tech" | "admin";
+        /**
          * @description Вычисляется из реакций и политики закрытия, напрямую не выставляется (4.6)
          * @enum {string}
          */
@@ -920,6 +959,8 @@ export interface components {
             id: string;
             /** @example FR-1 */
             type_code: string;
+            /** @description Группа типа. В ответе ручного закрытия не заполняется */
+            category?: components["schemas"]["AlertCategory"] | null;
             severity: components["schemas"]["Severity"];
             status: components["schemas"]["AlertStatus"];
             resolution?: components["schemas"]["Resolution"] | null;
@@ -933,6 +974,8 @@ export interface components {
             sensor?: string | null;
             triggered_at: components["schemas"]["UtcDateTime"];
             resolved_at?: components["schemas"]["UtcDateTime"] | null;
+            /** @description null — алерт закрыт, уже в работе или идёт без таймеров SLA */
+            response_deadline?: components["schemas"]["ResponseDeadline"] | null;
         };
         Assignment: {
             /** Format: uuid */
@@ -942,9 +985,13 @@ export interface components {
             /** @description Только для клиентов со scope alerts:read */
             employee_name?: string | null;
             level: number;
+            /** @description Роль из матрицы получателей */
+            role?: components["schemas"]["RecipientRole"] | null;
             required: boolean;
             status: components["schemas"]["AssignmentStatus"];
             sla_deadline: components["schemas"]["UtcDateTime"];
+            /** @description Сколько всего давалось на ответ */
+            sla_sec?: number;
             reacted_at?: components["schemas"]["UtcDateTime"] | null;
             reacted_via?: components["schemas"]["Channel"] | ("api" | "console" | "link") | null;
             comment?: string | null;
@@ -955,6 +1002,46 @@ export interface components {
             criteria_snapshot: Record<string, never>;
             /** @description Ревизия справочников */
             directory_revision?: number;
+            /** @description Уровни матрицы, до которых эскалация ещё не дошла; у закрытого алерта пусто (FR-41) */
+            next_levels?: {
+                level: number;
+                role: components["schemas"]["RecipientRole"];
+                sla_sec: number;
+            }[];
+        };
+        AlertEvidence: {
+            triggered_at: components["schemas"]["UtcDateTime"];
+            /** @description null — у правила нет числовой нормы (дверь, кнопка, документы) */
+            norm: components["schemas"]["EvidenceNorm"] | null;
+            points: {
+                recorded_at: components["schemas"]["UtcDateTime"];
+                sensor: string;
+                /** @description °C */
+                value: number;
+            }[];
+            /** @description Сколько показаний было до прореживания */
+            points_total: number;
+            /** @description Где был трекер в момент срабатывания; null — координат нет */
+            position: components["schemas"]["EvidencePosition"] | null;
+        };
+        /** @description Норма по критериям заказа на момент срабатывания, границы включительно, °C */
+        EvidenceNorm: {
+            /** @enum {string} */
+            metric: "temperature" | "setpoint";
+            low: number;
+            high: number;
+            setpoint: number | null;
+        };
+        EvidencePosition: {
+            lat: number;
+            lon: number;
+            /** @description Ближайшая точка погрузки или выгрузки задания; null — точек у задания нет */
+            nearest_site: {
+                /** @enum {string} */
+                kind: "loading" | "unloading";
+                /** @description По прямой до центра точки */
+                distance_m: number;
+            } | null;
         };
         AlertPage: {
             items: components["schemas"]["AlertSummary"][];
@@ -1674,6 +1761,9 @@ export interface operations {
             query?: {
                 /** @description Один или несколько статусов */
                 status?: components["schemas"]["AlertStatus"][];
+                /** @description Одна или несколько групп типов */
+                category?: components["schemas"]["AlertCategory"][];
+                severity?: components["schemas"]["Severity"];
                 type_code?: string;
                 tms_trip_id?: string;
                 unit_id?: string;
@@ -1725,6 +1815,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AlertDetails"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    getAlertEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                alert_id: components["parameters"]["AlertId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Доказательства алерта */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertEvidence"];
                 };
             };
             401: components["responses"]["Unauthorized"];

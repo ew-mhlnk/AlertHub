@@ -8,11 +8,13 @@ import type { ConsoleSession, ConsoleUser } from "../../auth/session";
 import { OPEN_ALERT_STATUSES } from "../../components/alertLabels";
 import { Loading } from "../../components/ListState";
 import { PageHeader } from "../../components/PageHeader";
+import { useAutoRefresh } from "../../components/useAutoRefresh";
 import { StatusBadge } from "../../components/StatusBadge";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
 import { LoginScreen } from "../login/LoginScreen";
 import { DayChart, OpenTiles } from "./AlertStrip";
 import { OpenAlerts } from "./OpenAlerts";
+import { RefreshStatus } from "./RefreshStatus";
 import { useAlertScan } from "./useAlertScan";
 
 interface HomePageProps {
@@ -38,56 +40,77 @@ export function HomePage({ session, loadHealth, onOpenAlerts, onNavigate, alerts
   if (user === null) {
     return <LoginScreen session={session} />;
   }
+  if (alertsApi && onOpenAlerts && onNavigate) {
+    return (
+      <AlertsOverview
+        user={user}
+        api={alertsApi}
+        loadHealth={loadHealth}
+        onOpenAll={onOpenAlerts}
+        onNavigate={onNavigate}
+      />
+    );
+  }
   return (
     <>
-      <PageHeader
-        title="Обзор"
-        description={
-          <>
-            <span data-testid="user-name">{user.name}</span>, доступ:{" "}
-            <span data-testid="user-roles">
-              {user.roles.length > 0 ? user.roles.map((role) => ROLE_LABELS[role]).join(", ") : "нет"}
-            </span>
-          </>
-        }
-      />
-      {alertsApi && onOpenAlerts && onNavigate ? (
-        <AlertsOverview api={alertsApi} onOpenAll={onOpenAlerts} onNavigate={onNavigate}>
-          <HealthCard loadHealth={loadHealth} />
-        </AlertsOverview>
-      ) : (
-        <div className="max-w-md">
-          <HealthCard loadHealth={loadHealth} />
-        </div>
-      )}
+      <HomeHeader user={user} />
+      <div className="max-w-md">
+        <HealthCard loadHealth={loadHealth} />
+      </div>
     </>
   );
 }
 
-interface AlertsOverviewProps {
-  api: AlertsApi;
-  onOpenAll: () => void;
-  onNavigate: (path: string) => void;
-  children: ReactNode;
+function HomeHeader({ user, actions }: { user: ConsoleUser; actions?: ReactNode }) {
+  return (
+    <PageHeader
+      title="Обзор"
+      description={
+        <>
+          <span data-testid="user-name">{user.name}</span>, доступ:{" "}
+          <span data-testid="user-roles">
+            {user.roles.length > 0 ? user.roles.map((role) => ROLE_LABELS[role]).join(", ") : "нет"}
+          </span>
+        </>
+      }
+      actions={actions}
+    />
+  );
 }
 
-/** Две выборки на весь обзор: открытые сейчас и сработавшие за сутки. Время «сейчас» фиксируется при открытии. */
-function AlertsOverview({ api, onOpenAll, onNavigate, children }: AlertsOverviewProps) {
-  const [now] = useState(() => Date.now());
-  const openScan = useMemo(() => ({ statuses: OPEN_ALERT_STATUSES }), []);
+interface AlertsOverviewProps {
+  user: ConsoleUser;
+  api: AlertsApi;
+  loadHealth: () => Promise<HealthReady>;
+  onOpenAll: () => void;
+  onNavigate: (path: string) => void;
+}
+
+/** Две выборки на весь обзор: открытые сейчас и сработавшие за сутки. Раз в 30 с всё читается заново. */
+function AlertsOverview({ user, api, loadHealth, onOpenAll, onNavigate }: AlertsOverviewProps) {
+  const { startedAt: now, refresh } = useAutoRefresh();
+  // now в зависимостях: каждый запуск обновления — новая выборка.
+  const openScan = useMemo(() => ({ statuses: OPEN_ALERT_STATUSES }), [now]); // eslint-disable-line react-hooks/exhaustive-deps
   const dayScan = useMemo(() => ({ triggeredFrom: new Date(now - 24 * 3_600_000).toISOString() }), [now]);
   const open = useAlertScan(api, openScan);
   const day = useAlertScan(api, dayScan);
+  const loadedAt = open.loadedAt === null || day.loadedAt === null ? null : Math.min(open.loadedAt, day.loadedAt);
   return (
-    <div className="flex flex-col gap-4">
-      <OpenTiles open={open} />
-      {/* Карточки ряда тянутся до одной высоты (stretch у grid по умолчанию). */}
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <DayChart day={day} now={now} />
-        {children}
+    <>
+      <HomeHeader
+        user={user}
+        actions={<RefreshStatus loadedAt={loadedAt} stale={open.stale || day.stale} onRefresh={refresh} />}
+      />
+      <div className="flex flex-col gap-4">
+        <OpenTiles open={open} />
+        {/* Карточки ряда тянутся до одной высоты (stretch у grid по умолчанию). */}
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+          <DayChart day={day} now={now} />
+          <HealthCard loadHealth={loadHealth} refreshKey={now} />
+        </div>
+        <OpenAlerts open={open} onOpenAll={onOpenAll} onOpen={(id) => onNavigate(`/alerts/${id}`)} />
       </div>
-      <OpenAlerts open={open} now={now} onOpenAll={onOpenAll} onOpen={(id) => onNavigate(`/alerts/${id}`)} />
-    </div>
+    </>
   );
 }
 
@@ -98,12 +121,28 @@ const DEPENDENCY_LABELS: Record<string, string> = {
   pft_heartbeat: "Связь с PFT",
 };
 
-function HealthCard({ loadHealth }: { loadHealth: () => Promise<HealthReady> }) {
+interface HealthCardProps {
+  loadHealth: () => Promise<HealthReady>;
+  /** Новое значение — прочитать состояние заново. */
+  refreshKey?: number;
+}
+
+function HealthCard({ loadHealth, refreshKey }: HealthCardProps) {
   const [health, setHealth] = useState<HealthReady | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
-    loadHealth().then(setHealth, () => setFailed(true));
-  }, [loadHealth]);
+    let cancelled = false;
+    const apply = (next: HealthReady | null) => {
+      if (!cancelled) {
+        setHealth(next);
+        setFailed(next === null);
+      }
+    };
+    loadHealth().then(apply, () => apply(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [loadHealth, refreshKey]);
   return (
     <Card className="flex flex-col">
       <CardHeader>

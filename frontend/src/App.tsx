@@ -27,7 +27,8 @@ export function App() {
   const [path, setPath] = useState(window.location.pathname);
   const navigate = useCallback((target: string) => {
     window.history.pushState(null, "", target);
-    setPath(target);
+    // Параметры (?tab=…) читает сама страница, для выбора страницы нужен только путь.
+    setPath(window.location.pathname);
   }, []);
   const goHome = useCallback(() => {
     window.history.replaceState(null, "", "/");
@@ -59,7 +60,9 @@ export function App() {
   if (user.roles.length === 0) {
     return (
       <EmptyState icon={ShieldOffIcon} title="Нет доступа к консоли">
-        <p>Вход выполнен, но роли ещё не выданы. Попросите администратора открыть доступ в разделе «Доступ к консоли».</p>
+        <p>
+          Вход выполнен, но роли ещё не выданы. Попросите администратора открыть доступ в разделе «Доступ к консоли».
+        </p>
         <Button variant="outline" className="mt-4" onClick={() => void session.signOut()}>
           Выйти
         </Button>

@@ -9,8 +9,9 @@ import { EmptyState, Loading } from "../../components/ListState";
 import { PageHeader } from "../../components/PageHeader";
 import { Button } from "../../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
+import { EscalationSteps } from "../../components/EscalationSteps";
 import { LevelCard } from "./LevelCard";
-import type { AlertTypeRecord, RecipientRuleRecord } from "./model";
+import { escalationPlan, type AlertTypeRecord, type RecipientRuleRecord } from "./model";
 import { SaveBar } from "./SaveBar";
 import { TypeList } from "./TypeList";
 import { useDirectoryDraft } from "./useDirectoryDraft";
@@ -76,7 +77,15 @@ function Levels({ type, code, rules, setRules, canEdit }: LevelsProps) {
   const add = () =>
     setRules((items) => [
       ...items,
-      { alert_type_code: code, level: levels.length, role: "manager", sla_sec: 900, reaction_required: true, channels: ["telegram"], fallback_channel: "mail" },
+      {
+        alert_type_code: code,
+        level: levels.length,
+        role: "manager",
+        sla_sec: 900,
+        reaction_required: true,
+        channels: ["telegram"],
+        fallback_channel: "mail",
+      },
     ]);
   return (
     <section aria-label="Уровни" className="flex flex-col gap-4">
@@ -84,10 +93,13 @@ function Levels({ type, code, rules, setRules, canEdit }: LevelsProps) {
         <CardHeader>
           <CardTitle>{type?.title ?? code}</CardTitle>
         </CardHeader>
-        <CardContent className="py-3 text-muted-foreground">
-          {type?.notify_all_levels
-            ? "Для этого типа все уровни получают уведомление сразу, не дожидаясь ответа."
-            : "Уровень 0 получает уведомление сразу. Если никто не ответил за отведённое время, алерт уходит следующему уровню."}
+        <CardContent className="flex flex-col gap-3">
+          {levels.length > 0 && <EscalationSteps steps={escalationPlan(levels, type?.notify_all_levels ?? false)} />}
+          <p className="text-muted-foreground">
+            {type?.notify_all_levels
+              ? "Для этого типа все уровни получают уведомление сразу, не дожидаясь ответа."
+              : "Уровень 0 получает уведомление сразу. Если никто не ответил за отведённое время, алерт уходит следующему уровню."}
+          </p>
         </CardContent>
       </Card>
       {levels.length === 0 && (

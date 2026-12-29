@@ -33,6 +33,50 @@ class PendingCode:
 
 CODES: dict[str, PendingCode] = {}
 
+ROLE_HINTS = {
+    "viewer": "Только смотрит алерты",
+    "operator": "Закрывает алерты и повторяет уведомления",
+    "admin": "Видит и настраивает все разделы",
+    "auditor": "Видит настройки и журналы, ничего не меняет",
+}
+
+# Страница в стиле консоли (frontend/src/index.css), но без общих файлов: заглушка живёт отдельно.
+LOGIN_PAGE = """<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Тестовый вход — Alert Hub</title>
+<style>
+:root { color-scheme: light dark; }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px;
+  font: 14px/20px "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  background: light-dark(#f5f6f8, #11171e); color: light-dark(#1b2430, #e3e8ed); }
+main { width: 100%; max-width: 420px; padding: 24px; border-radius: 8px;
+  border: 1px solid light-dark(#dfe3e8, #2a3541); background: light-dark(#ffffff, #19212a); }
+h1 { margin: 0 0 4px; font-size: 20px; line-height: 28px; font-weight: 600; }
+p, span { color: light-dark(#5a6675, #98a5b3); }
+p { margin: 0 0 16px; }
+ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+a { display: block; padding: 10px 12px; border-radius: 6px; color: inherit; text-decoration: none;
+  border: 1px solid light-dark(#c4ccd4, #3a4856); }
+a:hover { background: light-dark(#f1f3f5, #202a34); }
+a:focus-visible { outline: 2px solid light-dark(#0e6a8a, #5bb8d6); outline-offset: 2px; }
+b, span { display: block; }
+b { font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+<h1>Тестовый вход</h1>
+<p>Выберите, под кем открыть консоль, пароль не нужен. Эта страница есть только на тестовом стенде:
+в рабочей версии здесь будет обычный корпоративный вход.</p>
+<ul>{users}</ul>
+</main>
+</body>
+</html>"""
+
 app = FastAPI(title="OIDC mock")
 app.add_middleware(
     CORSMiddleware,
@@ -80,12 +124,12 @@ async def authorize(request: Request) -> str:
     params = dict(request.query_params)
     if params.get("response_type") != "code" or params.get("code_challenge_method") != "S256":
         raise HTTPException(status_code=400, detail="нужен response_type=code и PKCE S256")
-    links = "".join(
+    users = "".join(
         f'<li><a data-user="{name}" href="/authorize/approve?{html.escape(urlencode({**params, "user": name}))}">'
-        f"{html.escape(user.name)} — роль {html.escape(', '.join(user.roles))}</a></li>"
+        f"<b>{html.escape(user.name)}</b><span>{html.escape(ROLE_HINTS[name])}</span></a></li>"
         for name, user in DEMO_USERS.items()
     )
-    return f"<!doctype html><meta charset=utf-8><title>OIDC mock</title><h1>Вход (заглушка SSO)</h1><ul>{links}</ul>"
+    return LOGIN_PAGE.replace("{users}", users)
 
 
 @app.get("/authorize/approve")

@@ -30,7 +30,7 @@ export function Recipients({ alert, api, canOperate, onChanged }: RecipientsProp
     return null;
   };
   return (
-    <Card className="overflow-hidden">
+    <Card className="flex min-w-0 flex-col overflow-hidden">
       <CardHeader>
         <CardTitle>Получатели</CardTitle>
       </CardHeader>

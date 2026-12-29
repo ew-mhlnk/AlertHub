@@ -79,11 +79,11 @@ const ROLE_HELP: Record<keyof typeof ROLE_LABELS, string> = {
 
 function RolesHelp() {
   return (
-    <dl className="mb-4 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+    <dl className="mb-4 grid gap-4 text-sm sm:grid-cols-2 xl:grid-cols-4">
       {Object.entries(ROLE_HELP).map(([role, help]) => (
-        <div key={role} className="flex gap-1.5">
-          <dt className="font-medium">{ROLE_LABELS[role as keyof typeof ROLE_LABELS]}:</dt>
-          <dd className="text-muted-foreground">{help}</dd>
+        <div key={role} className="rounded-lg border bg-card px-4 py-3">
+          <dt className="font-medium">{ROLE_LABELS[role as keyof typeof ROLE_LABELS]}</dt>
+          <dd className="mt-0.5 text-muted-foreground">{help}</dd>
         </div>
       ))}
     </dl>

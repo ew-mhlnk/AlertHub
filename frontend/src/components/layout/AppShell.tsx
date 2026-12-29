@@ -20,9 +20,9 @@ export function AppShell({ path, user, session, onNavigate, children }: AppShell
     <div className="flex h-screen overflow-hidden">
       <Sidebar path={path} roles={user.roles} onNavigate={onNavigate} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <Topbar title={activeLink(path)?.label ?? "Alert Hub"} user={user} session={session} />
+        <Topbar link={activeLink(path)} user={user} session={session} />
         <div className="flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-7xl px-8 py-8">{children}</div>
+          <div className="mx-auto w-full max-w-[1680px] p-6">{children}</div>
         </div>
       </div>
       <Toaster />

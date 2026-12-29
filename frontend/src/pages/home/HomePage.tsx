@@ -1,18 +1,17 @@
-// Обзор: «самописец» алертов за сутки, открытые алерты, состояние сервиса (/health/ready) и разделы.
+// Обзор: сколько алертов открыто, график за сутки, состояние сервиса (/health/ready) и список «Ждут реакции».
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import type { AlertsApi } from "../../api/alerts";
 import type { HealthReady } from "../../api/client";
 import { ROLE_LABELS } from "../../auth/roles";
 import type { ConsoleSession, ConsoleUser } from "../../auth/session";
-import { linksFor, NAV_GROUPS } from "../../components/adminLinks";
 import { OPEN_ALERT_STATUSES } from "../../components/alertLabels";
 import { Loading } from "../../components/ListState";
 import { PageHeader } from "../../components/PageHeader";
 import { StatusBadge } from "../../components/StatusBadge";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
 import { LoginScreen } from "../login/LoginScreen";
-import { AlertStrip } from "./AlertStrip";
+import { DayChart, OpenTiles } from "./AlertStrip";
 import { OpenAlerts } from "./OpenAlerts";
 import { useAlertScan } from "./useAlertScan";
 
@@ -21,7 +20,7 @@ interface HomePageProps {
   loadHealth: () => Promise<HealthReady>;
   /** Переход к списку алертов; без него блок последних алертов не показывается. */
   onOpenAlerts?: () => void;
-  /** Переход в раздел консоли; без него быстрые ссылки не показываются. */
+  /** Переход в раздел консоли; без него сводка алертов не показывается. */
   onNavigate?: (path: string) => void;
   alertsApi?: AlertsApi;
 }
@@ -42,14 +41,10 @@ export function HomePage({ session, loadHealth, onOpenAlerts, onNavigate, alerts
   return (
     <>
       <PageHeader
-        title={
-          <>
-            Здравствуйте, <span data-testid="user-name">{user.name}</span>
-          </>
-        }
+        title="Обзор"
         description={
           <>
-            Ваши роли:{" "}
+            <span data-testid="user-name">{user.name}</span>, доступ:{" "}
             <span data-testid="user-roles">
               {user.roles.length > 0 ? user.roles.map((role) => ROLE_LABELS[role]).join(", ") : "нет"}
             </span>
@@ -65,7 +60,6 @@ export function HomePage({ session, loadHealth, onOpenAlerts, onNavigate, alerts
           <HealthCard loadHealth={loadHealth} />
         </div>
       )}
-      {onNavigate && <Sections user={user} onNavigate={onNavigate} />}
     </>
   );
 }
@@ -85,15 +79,15 @@ function AlertsOverview({ api, onOpenAll, onNavigate, children }: AlertsOverview
   const open = useAlertScan(api, openScan);
   const day = useAlertScan(api, dayScan);
   return (
-    <>
-      <AlertStrip open={open} day={day} now={now} />
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-2">
-          <OpenAlerts open={open} now={now} onOpenAll={onOpenAll} onOpen={(id) => onNavigate(`/alerts/${id}`)} />
-        </div>
-        <div className="flex flex-col gap-6">{children}</div>
+    <div className="flex flex-col gap-4">
+      <OpenTiles open={open} />
+      {/* Карточки ряда тянутся до одной высоты (stretch у grid по умолчанию). */}
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <DayChart day={day} now={now} />
+        {children}
       </div>
-    </>
+      <OpenAlerts open={open} now={now} onOpenAll={onOpenAll} onOpen={(id) => onNavigate(`/alerts/${id}`)} />
+    </div>
   );
 }
 
@@ -111,15 +105,15 @@ function HealthCard({ loadHealth }: { loadHealth: () => Promise<HealthReady> }) 
     loadHealth().then(setHealth, () => setFailed(true));
   }, [loadHealth]);
   return (
-    <Card>
-      <CardHeader className="py-4">
+    <Card className="flex flex-col">
+      <CardHeader>
         <CardTitle>Состояние сервиса</CardTitle>
       </CardHeader>
-      <CardContent className="py-1">
+      <CardContent className="flex flex-1 flex-col py-1">
         {failed && <p className="py-3 text-sm text-destructive">Не удалось получить состояние сервиса</p>}
         {!failed && health === null && <Loading />}
         {health && (
-          <ul className="divide-y">
+          <ul className="flex flex-1 flex-col divide-y">
             {Object.entries(health.checks)
               .filter(([, status]) => status != null)
               .map(([name, status]) => (
@@ -129,42 +123,5 @@ function HealthCard({ loadHealth }: { loadHealth: () => Promise<HealthReady> }) 
         )}
       </CardContent>
     </Card>
-  );
-}
-
-function Sections({ user, onNavigate }: { user: ConsoleUser; onNavigate: (path: string) => void }) {
-  const links = linksFor(user.roles).filter((link) => link.group !== undefined);
-  const groups = NAV_GROUPS.map((group) => ({
-    group,
-    links: links.filter((link) => link.group === group),
-  })).filter((entry) => entry.links.length > 0);
-  return (
-    <section aria-label="Разделы" className="mt-10 grid gap-x-8 gap-y-6 border-t pt-6 sm:grid-cols-2 lg:grid-cols-4">
-      {groups.map(({ group, links: groupLinks }) => (
-        <div key={group}>
-          <h2 className="mb-2 text-xs text-muted-foreground">{group}</h2>
-          <ul className="flex flex-col">
-            {groupLinks.map((link) => {
-              const Icon = link.icon;
-              return (
-                <li key={link.path}>
-                  <a
-                    href={link.path}
-                    onClick={(event) => {
-                      event.preventDefault();
-                      onNavigate(link.path);
-                    }}
-                    className="-mx-2 flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50"
-                  >
-                    <Icon className="size-4 text-muted-foreground" />
-                    {link.label}
-                  </a>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      ))}
-    </section>
   );
 }

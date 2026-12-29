@@ -35,7 +35,7 @@ export function EmployeesPage({ api, canEdit }: { api: AdminApi; canEdit: boolea
         description="Список приходит из кадровых систем. Здесь настраивается, куда и как Alert Hub пишет каждому человеку."
       />
       <form
-        className="mb-4 flex gap-2"
+        className="mb-4 flex max-w-lg gap-2"
         onSubmit={(event) => {
           event.preventDefault();
           setQuery(search.trim());
@@ -52,7 +52,7 @@ export function EmployeesPage({ api, canEdit }: { api: AdminApi; canEdit: boolea
       </form>
       <Card className="overflow-hidden">
         {list.error !== null && (
-          <p role="alert" className="px-5 py-4 text-sm text-destructive">
+          <p role="alert" className="p-4 text-sm text-destructive">
             {list.error}
           </p>
         )}

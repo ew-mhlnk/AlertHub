@@ -19,8 +19,8 @@ export function AlertsTable({ items, onOpen }: AlertsTableProps) {
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead className="pl-5">Сработал</TableHead>
-          <TableHead>Что случилось</TableHead>
+          <TableHead className="w-48">Сработал</TableHead>
+          <TableHead className="w-full min-w-72">Что случилось</TableHead>
           <TableHead>Важность</TableHead>
           <TableHead>Статус</TableHead>
           <TableHead>Рейс</TableHead>
@@ -30,7 +30,7 @@ export function AlertsTable({ items, onOpen }: AlertsTableProps) {
       <TableBody>
         {items.map((alert) => (
           <TableRow key={alert.id} data-testid="alert-row" className="cursor-pointer" onClick={() => onOpen(alert.id)}>
-            <TableCell className="relative whitespace-nowrap pl-5">
+            <TableCell className="relative whitespace-nowrap">
               <span aria-hidden className={cn("absolute inset-y-0 left-0 w-1", SEVERITY_SWATCH[alert.severity])} />
               <a
                 href={`/alerts/${alert.id}`}
@@ -44,19 +44,19 @@ export function AlertsTable({ items, onOpen }: AlertsTableProps) {
                 {formatTime(alert.triggered_at)}
               </a>
             </TableCell>
-            <TableCell>
+            <TableCell className="max-w-0 truncate" title={alertTypeTitle(alert.type_code)}>
               <span className="font-medium">{alertTypeTitle(alert.type_code)}</span>
               <span className="ml-2 text-xs text-muted-foreground">{alert.type_code}</span>
             </TableCell>
             <TableCell>
               <SeverityBadge severity={alert.severity} />
             </TableCell>
-            <TableCell className="space-x-1">
+            <TableCell className="space-x-1 whitespace-nowrap">
               <AlertStatusBadge status={alert.status} />
               {alert.late && <Badge variant="outline">данные опоздали</Badge>}
             </TableCell>
-            <TableCell>{alert.tms_trip_id ?? "—"}</TableCell>
-            <TableCell>{alert.unit_id ?? "—"}</TableCell>
+            <TableCell className="whitespace-nowrap">{alert.tms_trip_id ?? "—"}</TableCell>
+            <TableCell className="whitespace-nowrap">{alert.unit_id ?? "—"}</TableCell>
           </TableRow>
         ))}
       </TableBody>

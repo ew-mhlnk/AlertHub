@@ -29,7 +29,7 @@ export function AlertsPage({ api, onOpen }: AlertsPageProps) {
       <Filters onApply={setFilter} />
       <Card className="overflow-hidden">
         {list.error !== null && (
-          <p role="alert" className="px-5 py-4 text-sm text-destructive">
+          <p role="alert" className="p-4 text-sm text-destructive">
             {list.error}
           </p>
         )}

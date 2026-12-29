@@ -1,10 +1,10 @@
-// Те же данные самописца таблицей: для чтения с клавиатуры и экранного диктора, новые часы сверху.
+// Те же данные графика таблицей: для чтения с клавиатуры и экранного диктора, новые часы сверху.
 import { SEVERITY_LABELS, SEVERITY_ORDER } from "../../components/alertLabels";
 import { hourLabel, type HourBucket } from "./alertStrip";
 
 export function HourTable({ buckets }: { buckets: HourBucket[] }) {
   return (
-    <div className="max-h-64 overflow-y-auto rounded-lg border">
+    <div className="max-h-64 overflow-y-auto rounded-md border">
       <table className="w-full text-sm">
         <thead className="sticky top-0 bg-muted text-xs text-muted-foreground">
           <tr>

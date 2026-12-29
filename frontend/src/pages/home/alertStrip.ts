@@ -75,3 +75,9 @@ export function ageLabel(triggeredAt: string, now: number): string {
   const hours = Math.floor(minutes / 60);
   return hours < 48 ? `${hours} ч` : `${Math.floor(hours / 24)} дн`;
 }
+
+/** Верх оси графика: чётное число не меньше максимума, чтобы середина шкалы тоже была целой. */
+export function axisMax(max: number): number {
+  const step = 10 ** Math.max(0, Math.floor(Math.log10(Math.max(max, 1))) - 1) * 2;
+  return Math.max(4, Math.ceil(max / step) * step);
+}

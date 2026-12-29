@@ -26,7 +26,7 @@ export function Timeline({ api, alertId }: { api: AlertsApi; alertId: string }) 
         <ol className="relative ml-1.5 border-l">
           {timeline.items.map((entry) => (
             <li key={entry.id} data-testid="timeline-entry" className="relative pb-4 pl-5 last:pb-0">
-              <span className="absolute top-1.5 -left-[5.5px] size-2.5 rounded-full border-2 border-background bg-primary" />
+              <span className="absolute top-1.5 -left-[5.5px] size-2.5 rounded-full border-2 border-card bg-primary" />
               <p className="text-sm font-medium">{TIMELINE_EVENT_LABELS[entry.event] ?? entry.event}</p>
               <p className="text-xs text-muted-foreground">
                 {formatTime(entry.recorded_at)}

@@ -1,4 +1,4 @@
-// Боковое меню консоли («кабина», тёмное в обеих темах): разделы по группам, активный пункт отмечен полосой. Ссылки — обычные <a>, переход без перезагрузки.
+// Боковое меню консоли: разделы по группам, активный пункт подсвечен. Ссылки — обычные <a>, переход без перезагрузки.
 import { SirenIcon } from "lucide-react";
 
 import type { ConsoleRole } from "../../auth/roles";
@@ -23,22 +23,19 @@ export function Sidebar({ path, roles, onNavigate }: SidebarProps) {
           event.preventDefault();
           onNavigate("/");
         }}
-        className="flex h-16 items-center gap-2.5 px-5 text-white outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        className="flex h-14 shrink-0 items-center gap-2.5 border-b border-sidebar-border px-6 text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary"
       >
-        <SirenIcon className="size-5 text-sev-medium" />
-        <span className="font-display text-[15px] font-semibold tracking-tight">
-          Alert
-          <span className="font-light text-sidebar-foreground/70">Hub</span>
-        </span>
+        <SirenIcon className="size-5 text-primary" />
+        <span className="text-base font-semibold">Alert Hub</span>
       </a>
-      <nav aria-label="Разделы" className="flex flex-1 flex-col gap-5 overflow-y-auto px-3 pt-1 pb-4">
+      <nav aria-label="Разделы" className="flex flex-1 flex-col gap-4 overflow-y-auto px-3 py-4">
         <NavList links={top} active={active} onNavigate={onNavigate} />
         {NAV_GROUPS.map((group) => {
           const groupLinks = links.filter((link) => link.group === group);
           return (
             groupLinks.length > 0 && (
               <div key={group}>
-                <p className="px-3 pb-1.5 text-xs text-sidebar-foreground/50">{group}</p>
+                <p className="px-3 pb-1 text-xs text-muted-foreground">{group}</p>
                 <NavList links={groupLinks} active={active} onNavigate={onNavigate} />
               </div>
             )
@@ -71,12 +68,12 @@ function NavList({ links, active, onNavigate }: NavListProps) {
                 onNavigate(link.path);
               }}
               className={cn(
-                "relative flex items-center gap-2.5 rounded-md px-3 py-1.5 text-sm outline-none transition-colors hover:bg-sidebar-accent hover:text-white focus-visible:ring-2 focus-visible:ring-primary",
+                "flex items-center gap-2.5 rounded-md px-3 py-1.5 text-sm outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary",
                 current &&
-                  "bg-sidebar-accent font-medium text-white before:absolute before:inset-y-1.5 before:-left-3 before:w-[3px] before:rounded-r before:bg-primary",
+                  "bg-sidebar-accent font-medium text-sidebar-accent-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
               )}
             >
-              <Icon className={cn("size-4", current ? "text-primary" : "text-sidebar-foreground/55")} />
+              <Icon className={cn("size-4", current ? "text-sidebar-accent-foreground" : "text-muted-foreground")} />
               {link.label}
             </a>
           </li>

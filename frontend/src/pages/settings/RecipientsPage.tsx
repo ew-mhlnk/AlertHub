@@ -8,6 +8,7 @@ import { ApiErrorView } from "../../components/ApiErrorView";
 import { EmptyState, Loading } from "../../components/ListState";
 import { PageHeader } from "../../components/PageHeader";
 import { Button } from "../../components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
 import { LevelCard } from "./LevelCard";
 import type { AlertTypeRecord, RecipientRuleRecord } from "./model";
 import { SaveBar } from "./SaveBar";
@@ -34,7 +35,7 @@ export function RecipientsPage({ api, canEdit }: RecipientsPageProps) {
       <ApiErrorView error={types.loadError ?? rules.loadError} />
       {(types.items === null || rules.items === null) && <Loading />}
       {types.items !== null && rules.items !== null && (
-        <div className="grid gap-6 lg:grid-cols-[18rem_1fr]">
+        <div className="grid gap-4 lg:grid-cols-[18rem_minmax(0,1fr)]">
           <TypeList
             types={types.items}
             selected={current}
@@ -78,15 +79,17 @@ function Levels({ type, code, rules, setRules, canEdit }: LevelsProps) {
       { alert_type_code: code, level: levels.length, role: "manager", sla_sec: 900, reaction_required: true, channels: ["telegram"], fallback_channel: "mail" },
     ]);
   return (
-    <section aria-label="Уровни" className="flex flex-col gap-3">
-      <div>
-        <h2 className="text-base font-semibold">{type?.title ?? code}</h2>
-        <p className="text-sm text-muted-foreground">
+    <section aria-label="Уровни" className="flex flex-col gap-4">
+      <Card>
+        <CardHeader>
+          <CardTitle>{type?.title ?? code}</CardTitle>
+        </CardHeader>
+        <CardContent className="py-3 text-muted-foreground">
           {type?.notify_all_levels
             ? "Для этого типа все уровни получают уведомление сразу, не дожидаясь ответа."
             : "Уровень 0 получает уведомление сразу. Если никто не ответил за отведённое время, алерт уходит следующему уровню."}
-        </p>
-      </div>
+        </CardContent>
+      </Card>
       {levels.length === 0 && (
         <EmptyState icon={UsersIcon} title="Никто не получает этот алерт">
           Добавьте хотя бы один уровень, иначе алерт будет только в консоли.

@@ -90,7 +90,7 @@ function TypesTable({ types, canEdit, onUpdate, onEdit }: TypesTableProps) {
                 <SeverityBadge severity={type.default_severity} />
               </TableCell>
               <TableCell>{formatDuration(type.trigger_delay_sec)}</TableCell>
-              <TableCell className="space-x-1">
+              <TableCell className="space-x-1 whitespace-nowrap">
                 <Badge variant="neutral">{type.closing_policy === "any" ? "хватит одного ответа" : "все обязательные"}</Badge>
                 {type.auto_resolvable && <Badge variant="success">сам</Badge>}
               </TableCell>

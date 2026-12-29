@@ -4,18 +4,24 @@ import json
 from collections.abc import Mapping
 from typing import Any
 
+import structlog
 from sqlalchemy import Row, text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from alert_hub.domain.alerts.alert_type import AlertType
 from alert_hub.domain.alerts.statuses import ClosingPolicy, LatePolicy
+from alert_hub.domain.directories.consistency import WORKING_HOURS_KEY
 from alert_hub.domain.models.enums import Severity
+from alert_hub.domain.notifications.duty_schedule import DutySchedule, DutyScheduleError, parse_duty_schedule
 from alert_hub.domain.rules.rule import RuleSettings
+
+logger = structlog.get_logger(__name__)
 
 _COLUMNS = (
     "code, title, default_severity, trigger_delay_sec, auto_resolve_window_sec, closing_policy, auto_resolvable, "
     "late_policy, dedup_template, evidence_before_sec, rule_settings, digest_allowed, notify_all_levels, "
-    "urgent"
+    f"urgent, CASE WHEN office_hours THEN (SELECT value FROM parameters WHERE key = '{WORKING_HOURS_KEY}') END "
+    "AS working_hours"
 )
 _LOAD_ACTIVE = text(f"SELECT {_COLUMNS} FROM alert_types WHERE active")
 _GET = text(f"SELECT {_COLUMNS} FROM alert_types WHERE code = :code")
@@ -64,4 +70,16 @@ def _alert_type(row: Row[Any]) -> AlertType:
         digest_allowed=row.digest_allowed,
         notify_all_levels=row.notify_all_levels,
         urgent=row.urgent,
+        working_hours=_working_hours(row.working_hours),
     )
+
+
+def _working_hours(raw: Any) -> DutySchedule | None:
+    if raw is None:
+        return None
+    try:
+        return parse_duty_schedule(json.loads(raw) if isinstance(raw, str) else raw)
+    except (DutyScheduleError, AttributeError) as error:
+        # Ошибка в графике не должна прятать алерты: сообщаем круглосуточно.
+        logger.error("working_hours_invalid", error=str(error))
+        return None

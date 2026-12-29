@@ -1925,6 +1925,7 @@ components:
         dedup_template: { type: string, examples: ["{type_code}:trip:{trip_id}:c{compartment}"] }
         evidence_before_sec: { type: integer, minimum: 0 }
         urgent: { type: boolean, description: "Срочный тип: одного личного кабинета мало (AGENTS 10, D-17)" }
+        office_hours: { type: boolean, description: "Соблюдать рабочие часы (параметр working_hours): ночью и в выходные не сообщать, срок ответа не идёт (AGENTS 10, D-20)" }
     RecipientRuleEntry:
       type: object
       description: Запись матрицы «тип × роль × уровень» (FR-30, FR-41)

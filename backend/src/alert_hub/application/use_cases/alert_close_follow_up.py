@@ -17,6 +17,7 @@ from alert_hub.application.use_cases.notification_jobs import cancel_pending_sen
 from alert_hub.domain.alerts.events import AlertEvent
 from alert_hub.domain.alerts.statuses import AssignmentStatus
 from alert_hub.domain.models.alert import Alert, AlertAssignment
+from alert_hub.domain.notifications.working_time import next_working_moment
 
 logger = structlog.get_logger(__name__)
 
@@ -28,9 +29,13 @@ async def follow_up_closed_alert(store: AlertsStore, alert: Alert, event: AlertE
     await cancel_pending_sends(store.jobs, assignments)
     if event is not AlertEvent.AUTO_RESOLVED:
         return
+    alert_type = await store.alert_types.get(alert.type_code)
+    hours = None if alert_type is None else alert_type.working_hours
+    if next_working_moment(hours, alert.triggered_at) > now:
+        return  # Открылся и закрылся, пока офис закрыт: людям о нём ещё не сообщали (D-20).
     responsible = _responsible(assignments)
     for assignment in responsible:
-        await schedule_silent_resolve(store.jobs, assignment, now)
+        await schedule_silent_resolve(store.jobs, assignment, next_working_moment(hours, now))
     logger.info("alert_closed_silent_mail_scheduled", alert_id=str(alert.id), recipients=len(responsible))
 
 

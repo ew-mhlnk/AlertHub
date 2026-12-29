@@ -2,7 +2,7 @@
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import structlog
 
@@ -77,7 +77,7 @@ class SyncOrders:
         read = await self._source.waiting_orders(self._rules.trip_max_age_days)
         waiting = await self._waiting(read.rows)
         lost = await self._sender.published.tracked_ids() - {record.record_id for record in waiting}
-        return await self._sender.send([*waiting, *await self._finished(lost)], read.read_at)
+        return await self._sender.send([*waiting, *await self._finished(lost, read.read_at)], read.read_at)
 
     async def _waiting(self, rows: Sequence[Row]) -> list[CurrentRecord]:
         managers = await self._source.employees({int(row["MANAGER_ID"]) for row in rows if row["MANAGER_ID"]})
@@ -90,14 +90,24 @@ class SyncOrders:
             for row in rows
         ]
 
-    async def _finished(self, order_ids: Iterable[str]) -> list[CurrentRecord]:
+    async def _finished(self, order_ids: Iterable[str], read_at: datetime) -> list[CurrentRecord]:
         ids = frozenset(order_ids)
         if not ids:
             return []
         rows = {_order_id(row): row for row in (await self._source.orders_by_ids(ids)).rows}
         deleted = await self._sender.without_mass_loss(ids - rows.keys())
-        states = {order_id: _state(row) for order_id, row in rows.items()} | dict.fromkeys(deleted, "gone")
+        ended = {order_id: _state(row) for order_id, row in rows.items() if not self._still_waits(row, read_at)}
+        if len(ended) < len(rows):
+            logger.error("waiting_orders_incomplete", missing=len(rows) - len(ended))
+        states = ended | dict.fromkeys(deleted, "gone")
         return [CurrentRecord(order_id, False, {"state": state}) for order_id, state in states.items()]
+
+    def _still_waits(self, row: Row, read_at: datetime) -> bool:
+        # Сам заказ говорит, что ждёт рейса, а в списке ждущих его нет: неполон список. Просьбы по нему не закрываем.
+        if row["STARTED"] or row["IS_CANCELLED"] or row["ORDER_CREATED"] is None:
+            return False
+        created_at = row["ORDER_CREATED"].replace(tzinfo=self._rules.zone)
+        return bool(read_at - created_at < timedelta(days=self._rules.trip_max_age_days))
 
 
 def _order_id(row: Row) -> str:

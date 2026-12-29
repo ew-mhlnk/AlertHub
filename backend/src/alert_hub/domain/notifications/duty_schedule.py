@@ -67,7 +67,7 @@ def _parse_shift(raw: object) -> DutyShift:
         raise DutyScheduleError("Смена графика должна быть объектом")
     weekdays = raw.get("weekdays")
     if not isinstance(weekdays, Sequence) or not weekdays or not all(_is_weekday(day) for day in weekdays):
-        raise DutyScheduleError("weekdays — список дней недели от 1 до 7")
+        raise DutyScheduleError("Выберите хотя бы один день недели (weekdays: числа от 1 до 7)")
     starts, ends = _parse_time(raw.get("from")), _parse_time(raw.get("to"))
     if starts == ends:
         raise DutyScheduleError("Смена нулевой длины: from и to совпадают")

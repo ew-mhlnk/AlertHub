@@ -22,6 +22,9 @@ from alert_hub.domain.notifications.template import TemplateRenderError, validat
 
 Item = Mapping[str, Any]
 
+WORKING_HOURS_KEY = "working_hours"
+"""Параметр с рабочими часами офиса: формат тот же, что у графика дежурств (D-20)."""
+
 
 def consistency_problems(name: DirectoryName, items: Sequence[Item]) -> list[str]:
     """Проблемы справочника целиком; пустой список — можно сохранять."""
@@ -123,6 +126,17 @@ def _duty_schedules(items: Sequence[Item]) -> list[str]:
     return problems
 
 
+def _parameters(items: Sequence[Item]) -> list[str]:
+    for item in items:
+        if item["key"] != WORKING_HOURS_KEY:
+            continue
+        try:
+            parse_duty_schedule(item["value"] if isinstance(item["value"], Mapping) else {})
+        except DutyScheduleError as error:
+            return [f"{WORKING_HOURS_KEY}: {error}"]
+    return []
+
+
 def _assignment_dates(items: Sequence[Item]) -> list[str]:
     # Даты приходят строками ISO 8601 в UTC, поэтому сравниваются как время, а не как текст.
     return [
@@ -141,4 +155,5 @@ _CHECKS: dict[DirectoryName, Callable[[Sequence[Item]], list[str]]] = {
     DirectoryName.RECIPIENT_RULES: _recipient_rules,
     DirectoryName.LIVENESS_THRESHOLDS: _liveness_thresholds,
     DirectoryName.ROLE_ASSIGNMENTS: _role_assignments,
+    DirectoryName.PARAMETERS: _parameters,
 }

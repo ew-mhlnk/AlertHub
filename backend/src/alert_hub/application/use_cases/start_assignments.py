@@ -17,15 +17,21 @@ from alert_hub.domain.alerts.late_policy import Routing
 from alert_hub.domain.alerts.statuses import AssignmentStatus
 from alert_hub.domain.models.alert import AlertAssignment
 from alert_hub.domain.notifications.assignment_plan import PlannedAssignment
+from alert_hub.domain.notifications.duty_schedule import DutySchedule
+from alert_hub.domain.notifications.working_time import add_working_time, next_working_moment
 
 
 @dataclass(frozen=True, slots=True)
 class AssignmentStart:
-    """Кому из плана и как начинать: алерт, момент назначения и маршрут (Routing по late_policy)."""
+    """Кому из плана и как начинать: алерт, момент назначения и маршрут (Routing по late_policy).
+
+    working_hours — если тип соблюдает рабочие часы, сообщение и отсчёт срока ждут открытия офиса (D-20).
+    """
 
     alert_id: UUID
     now: datetime
     routing: Routing
+    working_hours: DutySchedule | None = None
 
 
 async def start_assignments(
@@ -53,7 +59,7 @@ async def _schedule(store: AlertsStore, assignment: AlertAssignment, start: Assi
     # Тихий маршрут: алерт сразу закрыт, срочные сообщения не нужны — ответственным уйдёт тихое письмо (FR-44).
     if start.routing is Routing.SILENT:
         return
-    await schedule_initial_sends(store.jobs, assignment, start.now)
+    await schedule_initial_sends(store.jobs, assignment, next_working_moment(start.working_hours, start.now))
     if start.routing is Routing.NORMAL:
         await schedule_sla_timer(store.jobs, assignment)
 
@@ -71,7 +77,7 @@ def _new_assignment(start: AssignmentStart, plan: PlannedAssignment) -> AlertAss
         level=plan.level,
         required=plan.required,
         status=AssignmentStatus.PENDING,
-        sla_deadline=start.now + timedelta(seconds=plan.sla_sec),
+        sla_deadline=add_working_time(start.working_hours, start.now, timedelta(seconds=plan.sla_sec)),
         role=plan.role,
         sla_sec=plan.sla_sec,
         channels=plan.channels,

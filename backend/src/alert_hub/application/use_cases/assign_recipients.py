@@ -22,6 +22,7 @@ from alert_hub.domain.models.alert import Alert
 from alert_hub.domain.models.enums import RecipientRole
 from alert_hub.domain.notifications.assignment_plan import plan_assignments
 from alert_hub.domain.notifications.recipient_rule import RecipientRule, starting_rules
+from alert_hub.domain.notifications.working_time import next_working_moment
 
 logger = structlog.get_logger(__name__)
 
@@ -41,8 +42,10 @@ class AssignRecipients:
         now = self._clock.now()
         all_rules = await store.recipients.rules_for(alert_type.code)
         rules = starting_rules(all_rules, alert_type.notify_all_levels)
-        members = await self._members_by_role(store, alert, rules, now)
-        start = AssignmentStart(alert.id, now, routing_for(alert_type, alert.late))
+        # Дежурных ищем на момент сообщения: просьба, созданная ночью, уйдёт тем, кто на смене утром (D-20).
+        notify_at = next_working_moment(alert_type.working_hours, now)
+        members = await self._members_by_role(store, alert, rules, notify_at)
+        start = AssignmentStart(alert.id, now, routing_for(alert_type, alert.late), alert_type.working_hours)
         created = await start_assignments(store, start, plan_assignments(rules, members))
         if not created:
             roles = ",".join(rule.role.value for rule in rules)

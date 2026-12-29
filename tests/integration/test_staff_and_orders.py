@@ -8,6 +8,7 @@ import asyncpg
 import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from alert_hub.adapters.db.alert_types import SqlAlertTypes
 from alert_hub.adapters.db.engine import build_engine
 from alert_hub.adapters.db.unit_of_work import SqlIngestionUnitOfWork
 from alert_hub.application.ports.employees import EmployeeCard, Employment
@@ -68,6 +69,9 @@ async def test_order_keeps_manager_and_ignores_older_state(engine: AsyncEngine) 
         # В событии «заказ ушёл в рейс» менеджера нет, но прежний остаётся.
         assert await store.tms_orders.save(TmsOrder(order_id, OrderState.IN_TRIP, None, NOW + timedelta(minutes=1)))
         assert await store.recipients.order_manager(order_id) == manager
+        saved = await store.tms_orders.find(order_id)
+        assert saved is not None and (saved.state, saved.manager_id) == (OrderState.IN_TRIP, manager)
+        assert await store.tms_orders.find("нет такого") is None
         assert not await store.tms_orders.is_in_open_trip(order_id)
         await store.commit()
 
@@ -88,3 +92,11 @@ async def test_order_of_open_trip_is_found(engine: AsyncEngine, owner: asyncpg.C
     await owner.execute("UPDATE trips SET status = 'closed' WHERE id = $1", trip_id)
     async with _unit(engine) as store:
         assert not await store.tms_orders.is_in_open_trip(order_id)
+
+
+async def test_working_hours_come_with_alert_type(engine: AsyncEngine) -> None:
+    async with engine.connect() as connection:
+        types = await SqlAlertTypes(connection).load_active()
+    hours = types["TECH-TRIP-DATES"].working_hours
+    assert hours is not None and hours.timezone == "Europe/Minsk"
+    assert types["FR-2"].working_hours is None

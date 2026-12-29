@@ -11,6 +11,7 @@ from alert_hub.domain.notifications.recipient_rule import RecipientRule
 from helpers.ingestion_fakes import InMemoryIngestion
 from helpers.rules_builders import TRIP_START, at
 from helpers.rules_stack import process_trip_event
+from shared.clock import to_contract_time
 from tms_mock import events
 
 Body = dict[str, object]
@@ -69,6 +70,46 @@ async def test_cancelled_order_closes_requests() -> None:
     assert len(store.rules.alerts) == 2
     await _send(store, events.order_event(ORDER, "gone", at(-50)))
     assert {alert.status for alert in store.rules.alerts} == {AlertStatus.AUTO_RESOLVED}
+
+
+async def _cancel_trip(store: InMemoryIngestion, minute: float) -> None:
+    cancelled: Body = {"cancelled_at": to_contract_time(at(minute))}
+    await _send(store, events.trip_event("trip.cancelled", "T-100", cancelled, at(minute)))
+
+
+async def test_request_opened_before_trip_closes_with_deleted_trip() -> None:
+    store = InMemoryIngestion()
+    await _send(store, _waiting(-60, planned_unloading_at=None))
+    snapshot = events.sample_trip_snapshot(TRIP_START)
+    snapshot["legs"][0]["planned_unloading_at"] = None  # type: ignore[index]
+    await _send(store, events.trip_event("trip.opened", "T-100", snapshot, at(-50)))
+    await _send(store, events.order_event(ORDER, "in_trip", at(-49)))
+    await _cancel_trip(store, -40)
+    assert _dates_alert(store) is AlertStatus.AUTO_RESOLVED
+
+
+async def test_request_stays_when_order_of_deleted_trip_waits_again() -> None:
+    store = InMemoryIngestion()
+    await _send(store, _waiting(-60, planned_unloading_at=None))
+    snapshot = events.sample_trip_snapshot(TRIP_START)
+    snapshot["legs"][0]["planned_unloading_at"] = None  # type: ignore[index]
+    await _send(store, events.trip_event("trip.opened", "T-100", snapshot, at(-50)))
+    await _send(store, _waiting(-45, planned_unloading_at=None))
+    await _cancel_trip(store, -40)
+    assert _dates_alert(store) is AlertStatus.CREATED
+
+
+async def test_outdated_order_does_not_return_old_phone_of_manager() -> None:
+    def waiting(minute: float, phone: str) -> Body:
+        order = events.order_event(ORDER, "waiting", at(minute), events.sample_order(TRIP_START))
+        order["snapshot"]["manager"]["phone"] = phone  # type: ignore[index]
+        return order
+
+    store = InMemoryIngestion()
+    await _send(store, waiting(-50, "+375291111111"))
+    await _send(store, waiting(-60, "+375292222222"))
+    [manager] = [item for item in store.notifications.employees.values() if item.full_name == "Тестовый Менеджер"]
+    assert manager.phone == "+375291111111"
 
 
 async def test_late_waiting_event_does_not_override_open_trip() -> None:

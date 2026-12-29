@@ -8,17 +8,13 @@ import { Card } from "../../components/ui/card";
 import { Input } from "../../components/ui/input";
 import { Switch } from "../../components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
+import type { ParameterRecord } from "../settings/model";
 import { SaveBar } from "../settings/SaveBar";
+import { WORKING_HOURS_KEY } from "../settings/schedule";
 import { useDirectoryDraft } from "../settings/useDirectoryDraft";
 
-interface Parameter {
-  key: string;
-  value: unknown;
-  description: string;
-}
-
 export function ParametersTab({ api, canEdit }: { api: AdminApi; canEdit: boolean }) {
-  const draft = useDirectoryDraft<Parameter>(api, "parameters");
+  const draft = useDirectoryDraft<ParameterRecord>(api, "parameters");
   const change = (key: string, value: unknown) =>
     draft.setItems((items) => items.map((item) => (item.key === key ? { ...item, value } : item)));
   return (
@@ -35,7 +31,7 @@ export function ParametersTab({ api, canEdit }: { api: AdminApi; canEdit: boolea
               </TableRow>
             </TableHeader>
             <TableBody>
-              {draft.items.map((item) => (
+              {draft.items.filter((item) => item.key !== WORKING_HOURS_KEY).map((item) => (
                 <TableRow key={item.key} data-testid="parameter-row">
                   <TableCell className="whitespace-normal">
                     <div>{item.description}</div>

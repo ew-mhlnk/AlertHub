@@ -23,6 +23,7 @@ export interface AlertTypeRecord {
   digest_allowed?: boolean;
   notify_all_levels?: boolean;
   urgent?: boolean;
+  office_hours?: boolean;
 }
 
 /** Роль получателя. У водителя и менеджера должностей нет: их берём из рейса или заказа. */
@@ -57,6 +58,12 @@ export interface ThresholdRecord {
   level: number;
   silence_sec: number;
   role: string;
+}
+
+export interface ParameterRecord {
+  key: string;
+  value: unknown;
+  description: string;
 }
 
 export interface DutyShift {

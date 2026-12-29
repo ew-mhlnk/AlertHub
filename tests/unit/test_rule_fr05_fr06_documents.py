@@ -72,6 +72,22 @@ def test_warn_days_from_tms_win_over_directory() -> None:
     assert POLICY.warn_days_for(_record(TODAY, warn_days=None, document_type="VIEZD")) == 14  # нет в справочнике
 
 
+def test_renewed_document_hides_the_old_one() -> None:
+    # Страховку продлили, а старую в архив не убрали: решает новая (D-21).
+    old, new = _record(TODAY - timedelta(days=5)), _record(TODAY + timedelta(days=300))
+    assert find_document_problems([old, new], TODAY, POLICY) == ()
+    assert find_document_problems([new, old], TODAY, POLICY) == ()
+    [problem] = find_document_problems([old, _record(TODAY - timedelta(days=1))], TODAY, POLICY)
+    assert problem.record.valid_until == TODAY - timedelta(days=1)
+
+
+def test_document_must_last_until_planned_end() -> None:
+    now = datetime(2026, 11, 30, 9, tzinfo=UTC)
+    planned_end = datetime(2026, 12, 9, 22, tzinfo=UTC)  # по Минску уже 10 декабря
+    assert check_date_for(now, MINSK, planned_end=planned_end) == date(2026, 12, 10)
+    assert check_date_for(now, MINSK, planned_end=now - timedelta(days=3)) == TODAY  # рейс задержался
+
+
 def test_problems_are_classified_and_sorted() -> None:
     records = [
         DocumentRecord(SubjectKind.TRAILER, "4001", "INSURANCE", TODAY - timedelta(days=1), 10),

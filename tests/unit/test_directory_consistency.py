@@ -101,3 +101,9 @@ def test_urgent_alert_needs_more_than_cabinet(channels: list[str], fallback: str
     rule = {"level": 0, "channels": channels, "fallback_channel": fallback}
     problems = urgent_problems(types, [{**rule, "alert_type_code": "FR-1"}, {**rule, "alert_type_code": "FR-5"}])
     assert [problem.split(",")[0] for problem in problems] == ([] if good else ["FR-1"])
+
+
+@pytest.mark.parametrize(("value", "good"), [({"timezone": "Europe/Minsk", "shifts": [SHIFT]}, True), ("8-17", False)])
+def test_working_hours_are_checked(value: object, good: bool) -> None:
+    items = [{"key": "digest_threshold", "value": 10}, {"key": "working_hours", "value": value}]
+    assert (consistency_problems(DirectoryName.PARAMETERS, items) == []) is good

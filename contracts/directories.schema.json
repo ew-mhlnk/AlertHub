@@ -133,6 +133,11 @@
           "type": "boolean",
           "default": false,
           "description": "Срочный тип: одного личного кабинета мало, нужен ещё канал на телефон или почту (AGENTS 10, D-17)"
+        },
+        "office_hours": {
+          "type": "boolean",
+          "default": false,
+          "description": "Соблюдать рабочие часы (параметр working_hours): ночью и в выходные не сообщать, срок ответа не идёт (AGENTS 10, D-20)"
         }
       }
     },

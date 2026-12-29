@@ -98,6 +98,7 @@
 | Роль получателя | `RecipientRole` (код из справочника `recipient_roles`: название и должности TMS) | `domain/models/enums.py`, `domain/directories/` | FR-30; AGENTS 10, D-16 |
 | Личный кабинет | канал `cabinet` (`CabinetChannel`), `EmployeeAlerts`, `/employees/{id}/alerts` | `adapters/channels/cabinet.py`, `application/use_cases/employee_alerts.py` | AGENTS 10, D-17, D-19 |
 | Срочный тип | `AlertType.urgent`: одного кабинета мало | `domain/alerts/alert_type.py` | AGENTS 10, D-17 |
+| Рабочие часы | `AlertType.working_hours`, `next_working_moment`, `add_working_time` (признак `office_hours`, параметр `working_hours`) | `domain/notifications/working_time.py` | AGENTS 10, D-20 |
 | Заказ вне рейса | `OrderEvent`, `TmsOrder`, `ApplyOrder` | `domain/models/order_event.py`, `application/use_cases/apply_order.py` | AGENTS 10, D-18 |
 | Сотрудник TMS | `EmployeeEvent`, `Employment`, `ApplyEmployee` | `domain/identity/tms_employee.py`, `application/use_cases/apply_employee.py` | AGENTS 10, D-15 |
 | Резервный канал | `AlertAssignment.fallback_channel`, `SendTask.is_fallback` | `domain/models/`, `application/use_cases/notification_jobs.py` | FR-51 |

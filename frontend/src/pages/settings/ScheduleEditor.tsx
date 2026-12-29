@@ -8,7 +8,7 @@ import { cn } from "../../lib/utils";
 import type { DutyShift, RoleAssignmentRecord } from "./model";
 import { DEFAULT_SHIFT, DEFAULT_TIMEZONE, WEEKDAYS } from "./schedule";
 
-type Schedule = NonNullable<RoleAssignmentRecord["duty_schedule"]>;
+export type Schedule = NonNullable<RoleAssignmentRecord["duty_schedule"]>;
 
 interface ScheduleEditorProps {
   value: Schedule | null;
@@ -16,8 +16,6 @@ interface ScheduleEditorProps {
 }
 
 export function ScheduleEditor({ value, onChange }: ScheduleEditorProps) {
-  const setShift = (index: number, shift: DutyShift) =>
-    value && onChange({ ...value, shifts: value.shifts.map((item, position) => (position === index ? shift : item)) });
   return (
     <div className="grid gap-3 rounded-lg border p-4">
       <label className="flex items-center gap-3 text-sm font-medium">
@@ -28,36 +26,54 @@ export function ScheduleEditor({ value, onChange }: ScheduleEditorProps) {
         Только по графику смен
       </label>
       {value === null && <p className="text-sm text-muted-foreground">Получает алерты в любое время.</p>}
-      {value !== null && (
-        <>
-          <Label className="max-w-60">
-            Часовой пояс
-            <Input value={value.timezone} onChange={(event) => onChange({ ...value, timezone: event.target.value })} />
-          </Label>
-          {value.shifts.map((shift, index) => (
-            <ShiftRow
-              key={index}
-              shift={shift}
-              onChange={(next) => setShift(index, next)}
-              onRemove={value.shifts.length > 1 ? () => onChange({ ...value, shifts: value.shifts.filter((_, at) => at !== index) }) : null}
-            />
-          ))}
-          <Button variant="outline" size="sm" className="self-start" onClick={() => onChange({ ...value, shifts: [...value.shifts, DEFAULT_SHIFT] })}>
-            <PlusIcon /> Ещё смена
-          </Button>
-        </>
-      )}
+      {value !== null && <ShiftsEditor value={value} onChange={onChange} addLabel="Ещё смена" newShift={DEFAULT_SHIFT} />}
     </div>
+  );
+}
+
+interface ShiftsEditorProps {
+  value: Schedule;
+  addLabel: string;
+  newShift: DutyShift;
+  disabled?: boolean;
+  onChange: (value: Schedule) => void;
+}
+
+/** Часовой пояс и строки «дни недели + часы». Общая часть графика дежурного и рабочих часов офиса. */
+export function ShiftsEditor({ value, addLabel, newShift, disabled = false, onChange }: ShiftsEditorProps) {
+  const setShifts = (shifts: DutyShift[]) => onChange({ ...value, shifts });
+  return (
+    <>
+      <Label className="max-w-60">
+        Часовой пояс
+        <Input value={value.timezone} disabled={disabled} onChange={(event) => onChange({ ...value, timezone: event.target.value })} />
+      </Label>
+      {value.shifts.map((shift, index) => (
+        <ShiftRow
+          key={index}
+          shift={shift}
+          disabled={disabled}
+          onChange={(next) => setShifts(value.shifts.map((item, at) => (at === index ? next : item)))}
+          onRemove={value.shifts.length > 1 && !disabled ? () => setShifts(value.shifts.filter((_, at) => at !== index)) : null}
+        />
+      ))}
+      {!disabled && (
+        <Button variant="outline" size="sm" className="justify-self-start" onClick={() => setShifts([...value.shifts, newShift])}>
+          <PlusIcon /> {addLabel}
+        </Button>
+      )}
+    </>
   );
 }
 
 interface ShiftRowProps {
   shift: DutyShift;
+  disabled: boolean;
   onChange: (shift: DutyShift) => void;
   onRemove: (() => void) | null;
 }
 
-function ShiftRow({ shift, onChange, onRemove }: ShiftRowProps) {
+function ShiftRow({ shift, disabled, onChange, onRemove }: ShiftRowProps) {
   const toggle = (day: number) =>
     onChange({ ...shift, weekdays: shift.weekdays.includes(day) ? shift.weekdays.filter((item) => item !== day) : [...shift.weekdays, day] });
   return (
@@ -67,6 +83,7 @@ function ShiftRow({ shift, onChange, onRemove }: ShiftRowProps) {
           <button
             key={label}
             type="button"
+            disabled={disabled}
             aria-pressed={shift.weekdays.includes(index + 1)}
             onClick={() => toggle(index + 1)}
             className={cn("h-8 w-9 rounded-md border text-xs", shift.weekdays.includes(index + 1) ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted")}
@@ -75,9 +92,9 @@ function ShiftRow({ shift, onChange, onRemove }: ShiftRowProps) {
           </button>
         ))}
       </div>
-      <Input type="time" aria-label="С" className="w-28" value={shift.from} onChange={(event) => onChange({ ...shift, from: event.target.value })} />
+      <Input type="time" aria-label="С" className="w-32" disabled={disabled} value={shift.from} onChange={(event) => onChange({ ...shift, from: event.target.value })} />
       <span className="text-muted-foreground">—</span>
-      <Input type="time" aria-label="До" className="w-28" value={shift.to} onChange={(event) => onChange({ ...shift, to: event.target.value })} />
+      <Input type="time" aria-label="До" className="w-32" disabled={disabled} value={shift.to} onChange={(event) => onChange({ ...shift, to: event.target.value })} />
       {onRemove && (
         <Button variant="ghost" size="icon-sm" aria-label="Убрать смену" onClick={onRemove}>
           <XIcon />

@@ -8,8 +8,13 @@ from uuid import UUID
 from sqlalchemy import Row, text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
-from alert_hub.adapters.db.paging import cursor_values, page_of
-from alert_hub.application.ports.console_admin import ChannelStats, ConsoleUserRecord, WebhookDeliveryRecord
+from alert_hub.adapters.db.sorted_pages import ListSpec, by_number, by_text, by_time, list_queries, read_page
+from alert_hub.application.ports.console_admin import (
+    ChannelStats,
+    ConsoleUserRecord,
+    WebhookDeliveryRecord,
+    WebhookDeliverySort,
+)
 from alert_hub.application.ports.pages import Page, PageRequest
 from alert_hub.domain.identity.console_roles import ConsoleRole
 from alert_hub.domain.models.enums import Channel
@@ -45,13 +50,20 @@ _CHANNEL_STATS = text(
     "FROM deliveries WHERE created_at >= :since GROUP BY channel"
 )
 # Отправки webhooks — задачи scheduled_jobs (scope webhook_delivery): статус, число попыток и последняя ошибка.
-_WEBHOOK_DELIVERIES = text(
-    "SELECT id, attempt, status, last_error, created_at, updated_at, "
-    "CAST(arguments->>'body' AS jsonb)->>'event_type' AS event_type FROM scheduled_jobs "
-    "WHERE kind = 'send_webhook' AND arguments->>'scope' = 'webhook_delivery' "
-    "AND arguments->>'subscription_id' = :subscription_id "
-    "AND (CAST(:after_at AS timestamptz) IS NULL OR (created_at, id) < (CAST(:after_at AS timestamptz), :after_id)) "
-    "ORDER BY created_at DESC, id DESC LIMIT :limit"
+_EVENT_TYPE = "CAST(arguments->>'body' AS jsonb)->>'event_type'"
+_WEBHOOK_DELIVERIES = list_queries(
+    ListSpec(
+        columns=f"id, attempt, status, last_error, created_at, updated_at, {_EVENT_TYPE} AS event_type",
+        source="FROM scheduled_jobs WHERE kind = 'send_webhook' AND arguments->>'scope' = 'webhook_delivery' "
+        "AND arguments->>'subscription_id' = :subscription_id",
+        time="created_at",
+        sorts={
+            WebhookDeliverySort.CREATED_AT: by_time("created_at"),
+            WebhookDeliverySort.EVENT_TYPE: by_text(_EVENT_TYPE),
+            WebhookDeliverySort.ATTEMPTS: by_number("attempt"),
+            WebhookDeliverySort.STATUS: by_text("status"),
+        },
+    )
 )
 
 
@@ -117,11 +129,11 @@ class SqlDeliveryReports:
 
     async def webhook_deliveries(self, subscription_id: UUID, page: PageRequest) -> Page[WebhookDeliveryRecord]:
         """Попытки по подписке."""
-        values = {**cursor_values(page), "subscription_id": str(subscription_id)}
-        rows = (await self._connection.execute(_WEBHOOK_DELIVERIES, values)).all()
+        values = {"subscription_id": str(subscription_id)}
+        rows, next_cursor = await read_page(self._connection, _WEBHOOK_DELIVERIES, values, page)
         items = [WebhookDeliveryRecord(row.id, row.event_type, row.attempt, row.status, row.last_error, row.created_at,
                                        row.updated_at) for row in rows]  # fmt: skip
-        return page_of(items, page, lambda item: (item.created_at, item.id))
+        return Page(items, next_cursor)
 
 
 def _sorted(roles: frozenset[ConsoleRole]) -> list[str]:

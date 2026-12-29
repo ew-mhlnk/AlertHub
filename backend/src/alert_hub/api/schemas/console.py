@@ -5,10 +5,16 @@ from uuid import UUID
 from pydantic import BaseModel, Field, field_validator
 
 from alert_hub.api.pagination import encode_cursor
-from alert_hub.api.schemas.list_queries import PageQuery
+from alert_hub.api.schemas.list_queries import SortedPageQuery
 from alert_hub.api.schemas.reactions import StrictBody
 from alert_hub.api.schemas.utc_time import UtcDateTime
-from alert_hub.application.ports.console_admin import ConsoleUserRecord, EmployeeQuery, WebhookDeliveryRecord
+from alert_hub.application.ports.console_admin import (
+    ConsoleUserRecord,
+    EmployeeQuery,
+    EmployeeSort,
+    WebhookDeliveryRecord,
+    WebhookDeliverySort,
+)
 from alert_hub.application.ports.pages import Page
 from alert_hub.application.use_cases.console_channels import ChannelState
 from alert_hub.domain.identity.console_roles import ConsoleRole
@@ -18,9 +24,16 @@ from alert_hub.domain.models.enums import Channel, IdentitySystem
 MAX_IDS = 200
 
 
-class EmployeeListQuery(PageQuery):
+class WebhookDeliveryListQuery(SortedPageQuery):
+    """Страница и сортировка отправок webhook."""
+
+    sort: WebhookDeliverySort | None = None
+
+
+class EmployeeListQuery(SortedPageQuery):
     """q — часть ФИО, почты или телефона; ids — точный список ID через запятую."""
 
+    sort: EmployeeSort | None = None
     q: str | None = Field(default=None, max_length=128)
     ids: str | None = Field(default=None, max_length=MAX_IDS * 37)
 

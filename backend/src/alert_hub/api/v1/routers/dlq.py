@@ -7,19 +7,20 @@ from fastapi import APIRouter, Depends, Query, Request
 
 from alert_hub.api.auth import require_access
 from alert_hub.api.schemas.admin import DlqMessageBody, DlqPageBody, dlq_message_body, dlq_page
-from alert_hub.api.schemas.list_queries import PageQuery
+from alert_hub.api.schemas.list_queries import SortedPageQuery
 from alert_hub.api.schemas.reactions import ReasonBody
 from alert_hub.api.v1.routers.api_clients import admin
-from alert_hub.application.ports.admin import DlqStatus
+from alert_hub.application.ports.admin import DlqSort, DlqStatus
 from alert_hub.application.ports.callers import Caller
 from alert_hub.application.use_cases.resolve_dlq_message import DlqDecision
 
 router = APIRouter(prefix="/api/v1", tags=["admin"])
 
 
-class DlqListQuery(PageQuery):
-    """Фильтр по состоянию и страница."""
+class DlqListQuery(SortedPageQuery):
+    """Фильтр по состоянию, сортировка и страница."""
 
+    sort: DlqSort | None = None
     status: DlqStatus | None = None
 
 

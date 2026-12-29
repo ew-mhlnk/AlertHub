@@ -854,7 +854,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Отправки событий подписчику, новые первыми */
+        /** Отправки событий подписчику */
         get: operations["listWebhookDeliveries"];
         put?: never;
         post?: never;
@@ -1686,6 +1686,8 @@ export interface components {
         IdempotencyKey: string;
         /** @description Непрозрачный курсор из `next_cursor` предыдущей страницы */
         Cursor: string;
+        /** @description Направление сортировки, действует вместе с `sort`. `cursor` годится только для той же сортировки */
+        SortOrder: "asc" | "desc";
         Limit: number;
         AlertId: string;
         /** @description Одноразовый токен ссылки (256 бит, base64url). В БД хранится только хэш. */
@@ -1875,12 +1877,18 @@ export interface operations {
                 severity?: components["schemas"]["Severity"];
                 type_code?: string;
                 tms_trip_id?: string;
+                /** @description Номер заказа в TMS, к которому относится алерт */
+                tms_order_id?: string;
                 unit_id?: string;
                 late?: boolean;
                 /** @description Начало периода по `triggered_at`, включительно */
                 triggered_from?: components["schemas"]["UtcDateTime"];
                 /** @description Конец периода по `triggered_at`, не включительно */
                 triggered_to?: components["schemas"]["UtcDateTime"];
+                /** @description Поле сортировки; пустые значения всегда в конце. Без `sort` — от новых к старым */
+                sort?: "triggered_at" | "title" | "severity" | "status" | "tms_trip_id" | "tms_order_id" | "unit_id";
+                /** @description Направление сортировки, действует вместе с `sort`. `cursor` годится только для той же сортировки */
+                order?: components["parameters"]["SortOrder"];
                 /** @description Непрозрачный курсор из `next_cursor` предыдущей страницы */
                 cursor?: components["parameters"]["Cursor"];
                 limit?: components["parameters"]["Limit"];
@@ -2590,6 +2598,10 @@ export interface operations {
         parameters: {
             query?: {
                 status?: components["schemas"]["DlqStatus"];
+                /** @description Поле сортировки; пустые значения всегда в конце. Без `sort` — от новых к старым */
+                sort?: "received_at" | "source" | "error" | "status";
+                /** @description Направление сортировки, действует вместе с `sort`. `cursor` годится только для той же сортировки */
+                order?: components["parameters"]["SortOrder"];
                 /** @description Непрозрачный курсор из `next_cursor` предыдущей страницы */
                 cursor?: components["parameters"]["Cursor"];
                 limit?: components["parameters"]["Limit"];
@@ -2844,6 +2856,10 @@ export interface operations {
                 q?: string;
                 /** @description Точный список ID через запятую */
                 ids?: string;
+                /** @description Поле сортировки; пустые значения всегда в конце. Без `sort` — от новых к старым */
+                sort?: "full_name" | "identities" | "muted_channels";
+                /** @description Направление сортировки, действует вместе с `sort`. `cursor` годится только для той же сортировки */
+                order?: components["parameters"]["SortOrder"];
                 /** @description Непрозрачный курсор из `next_cursor` предыдущей страницы */
                 cursor?: components["parameters"]["Cursor"];
                 limit?: components["parameters"]["Limit"];
@@ -3059,6 +3075,10 @@ export interface operations {
     listWebhookDeliveries: {
         parameters: {
             query?: {
+                /** @description Поле сортировки; пустые значения всегда в конце. Без `sort` — от новых к старым */
+                sort?: "created_at" | "event_type" | "attempts" | "status";
+                /** @description Направление сортировки, действует вместе с `sort`. `cursor` годится только для той же сортировки */
+                order?: components["parameters"]["SortOrder"];
                 /** @description Непрозрачный курсор из `next_cursor` предыдущей страницы */
                 cursor?: components["parameters"]["Cursor"];
                 limit?: components["parameters"]["Limit"];

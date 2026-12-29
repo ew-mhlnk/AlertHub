@@ -3,13 +3,14 @@
 import { InboxIcon } from "lucide-react";
 import { useCallback, useState } from "react";
 
-import type { AdminApi, DlqMessage, DlqStatus } from "../../api/admin";
+import type { AdminApi, DlqMessage, DlqSortField, DlqStatus } from "../../api/admin";
 import { EmptyState, LoadMore } from "../../components/ListState";
 import { PageHeader } from "../../components/PageHeader";
 import { Card } from "../../components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "../../components/ui/tabs";
 import { toast } from "../../components/ui/sonner";
 import { usePagedList } from "../../components/usePagedList";
+import { useUrlSort } from "../../components/useUrlState";
 import { DlqTable } from "./DlqTable";
 
 export const DLQ_STATUS_LABELS: Record<DlqStatus, string> = {
@@ -17,6 +18,8 @@ export const DLQ_STATUS_LABELS: Record<DlqStatus, string> = {
   replayed: "Повторены",
   discarded: "Выброшены",
 };
+
+const SORT_FIELDS: DlqSortField[] = ["received_at", "source", "error", "status"];
 
 interface DlqPageProps {
   api: AdminApi;
@@ -26,9 +29,11 @@ interface DlqPageProps {
 
 export function DlqPage({ api, canResolve }: DlqPageProps) {
   const [status, setStatus] = useState<DlqStatus | "">("new");
+  const sorting = useUrlSort(SORT_FIELDS);
+  const { sort } = sorting;
   const [version, setVersion] = useState(0);
   // version в зависимостях: после решения список перечитывается с первой страницы.
-  const load = useCallback((cursor: string | null) => api.listDlq(status, cursor), [api, status, version]); // eslint-disable-line react-hooks/exhaustive-deps
+  const load = useCallback((cursor: string | null) => api.listDlq(status, cursor, sort), [api, status, sort, version]); // eslint-disable-line react-hooks/exhaustive-deps
   const list = usePagedList<DlqMessage>(load);
 
   const resolve = async (message: DlqMessage, action: "replay" | "discard", reason: string) => {
@@ -63,7 +68,9 @@ export function DlqPage({ api, canResolve }: DlqPageProps) {
             {list.error}
           </p>
         )}
-        <DlqTable items={list.items} canResolve={canResolve} onResolve={resolve} />
+        {(list.loading || list.items.length > 0) && (
+          <DlqTable items={list.items} sorting={sorting} canResolve={canResolve} onResolve={resolve} />
+        )}
         {!list.loading && list.error === null && list.items.length === 0 && (
           <EmptyState icon={InboxIcon} title="Сообщений нет">
             Всё обработано.

@@ -6,6 +6,7 @@
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
+from enum import StrEnum
 from typing import Protocol
 from uuid import UUID
 
@@ -19,6 +20,18 @@ from alert_hub.domain.models.trip import GeoPoint
 from alert_hub.domain.notifications.recipient_rule import RecipientRule
 
 
+class AlertSort(StrEnum):
+    """Поля, по которым сортируется GET /alerts. title — название типа, status — по ходу работы с алертом."""
+
+    TRIGGERED_AT = "triggered_at"
+    TITLE = "title"
+    SEVERITY = "severity"
+    STATUS = "status"
+    TMS_TRIP_ID = "tms_trip_id"
+    TMS_ORDER_ID = "tms_order_id"
+    UNIT_ID = "unit_id"
+
+
 @dataclass(frozen=True, slots=True)
 class AlertFilter:
     """Фильтры GET /alerts. Пустое значение — фильтра нет. Период — по triggered_at, конец не включается."""
@@ -28,6 +41,7 @@ class AlertFilter:
     severity: Severity | None = None
     type_code: str | None = None
     tms_trip_id: str | None = None
+    tms_order_id: str | None = None
     unit_id: str | None = None
     late: bool | None = None
     triggered_from: datetime | None = None
@@ -98,7 +112,7 @@ class EvidenceRecord:
 
 
 class AlertQueries(Protocol):
-    """Выборки алертов. Сортировка списков — от новых к старым, журнала — по времени записи."""
+    """Выборки алертов. Списки без page.order — от новых к старым, журнал — по времени записи."""
 
     async def list_alerts(self, alert_filter: AlertFilter, page: PageRequest) -> Page[AlertListItem]:
         """Страница алертов по фильтру."""

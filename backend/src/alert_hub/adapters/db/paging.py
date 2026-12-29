@@ -15,7 +15,7 @@ def cursor_values(page: PageRequest) -> dict[str, Any]:
     """Параметры :after_at, :after_id и :limit для запроса страницы."""
     after = page.after
     return {
-        "after_at": None if after is None else after.sort_at,
+        "after_at": None if after is None else after.position,
         "after_id": None if after is None else after.row_id,
         "limit": page.limit + 1,
     }

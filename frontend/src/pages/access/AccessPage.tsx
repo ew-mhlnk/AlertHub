@@ -14,6 +14,9 @@ import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { Card } from "../../components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
+import { SortHead } from "../../components/SortHead";
+import { NothingFound, TableSearch } from "../../components/TableSearch";
+import { useTableView } from "../../components/useTableView";
 import { RolesDialog, type Editing } from "./RolesDialog";
 
 export function AccessPage({ api, canEdit }: { api: AdminApi; canEdit: boolean }) {
@@ -99,46 +102,77 @@ function UsersTable({
   canEdit: boolean;
   onEdit: (user: ConsoleUser) => void;
 }) {
+  const roles = (user: ConsoleUser) => user.roles.map((role) => ROLE_LABELS[role]).join(" ");
+  const view = useTableView(users, {
+    columns: {
+      name: (user) => user.display_name ?? user.subject,
+      roles,
+      last_seen: (user) => user.last_seen_at,
+    },
+    search: (user) => [user.display_name, user.subject, roles(user) || "нет доступа"].join(" "),
+  });
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Пользователь</TableHead>
-          <TableHead>Роли</TableHead>
-          <TableHead>Последний вход</TableHead>
-          <TableHead />
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {users.map((user) => (
-          <TableRow key={user.subject} data-testid="console-user-row">
-            <TableCell>
-              <div className="font-medium">{user.display_name ?? user.subject}</div>
-              <code className="text-xs text-muted-foreground">{user.subject}</code>
-            </TableCell>
-            <TableCell>
-              <div className="flex flex-wrap gap-1">
-                {user.roles.length === 0 && <Badge variant="neutral">нет доступа</Badge>}
-                {user.roles.map((role) => (
-                  <Badge key={role} variant={role === "admin" ? "default" : "outline"}>
-                    {ROLE_LABELS[role]}
-                  </Badge>
-                ))}
-              </div>
-            </TableCell>
-            <TableCell className="text-muted-foreground">
-              {user.last_seen_at === null ? "ещё не входил" : formatTime(user.last_seen_at)}
-            </TableCell>
-            <TableCell className="text-right">
-              {canEdit && (
-                <Button variant="ghost" size="sm" onClick={() => onEdit(user)}>
-                  <PencilIcon /> Роли
-                </Button>
-              )}
-            </TableCell>
+    <>
+      <TableSearch placeholder="Имя, логин или роль" value={view.query} onChange={view.onQuery} />
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <SortHead field="name" sorting={view}>
+              Пользователь
+            </SortHead>
+            <SortHead field="roles" sorting={view}>
+              Роли
+            </SortHead>
+            <SortHead field="last_seen" sorting={view} descFirst>
+              Последний вход
+            </SortHead>
+            <TableHead />
           </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+        </TableHeader>
+        <TableBody>
+          {view.rows.map(({ item: user }) => (
+            <UserRow key={user.subject} user={user} canEdit={canEdit} onEdit={onEdit} />
+          ))}
+        </TableBody>
+      </Table>
+      {view.rows.length === 0 && <NothingFound />}
+    </>
+  );
+}
+
+interface UserRowProps {
+  user: ConsoleUser;
+  canEdit: boolean;
+  onEdit: (user: ConsoleUser) => void;
+}
+
+function UserRow({ user, canEdit, onEdit }: UserRowProps) {
+  return (
+    <TableRow data-testid="console-user-row">
+      <TableCell>
+        <div className="font-medium">{user.display_name ?? user.subject}</div>
+        <code className="text-xs text-muted-foreground">{user.subject}</code>
+      </TableCell>
+      <TableCell>
+        <div className="flex flex-wrap gap-1">
+          {user.roles.length === 0 && <Badge variant="neutral">нет доступа</Badge>}
+          {user.roles.map((role) => (
+            <Badge key={role} variant={role === "admin" ? "default" : "outline"}>
+              {ROLE_LABELS[role]}
+            </Badge>
+          ))}
+        </div>
+      </TableCell>
+      <TableCell className="text-muted-foreground">
+        {user.last_seen_at === null ? "ещё не входил" : formatTime(user.last_seen_at)}
+      </TableCell>
+      <TableCell className="text-right">
+        {canEdit && (
+          <Button variant="ghost" size="sm" onClick={() => onEdit(user)}>
+            <PencilIcon /> Роли
+          </Button>
+        )}
+      </TableCell>
+    </TableRow>
   );
 }

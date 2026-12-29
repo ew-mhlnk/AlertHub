@@ -4,7 +4,7 @@ import { Fragment, useState } from "react";
 
 import type { AdminApi } from "../../api/admin";
 import { SeverityBadge } from "../../components/AlertBadges";
-import { CATEGORY_LABELS } from "../../components/alertLabels";
+import { CATEGORY_LABELS, SEVERITY_LABELS, SEVERITY_ORDER } from "../../components/alertLabels";
 import { CategoryIcon } from "../../components/CategoryIcon";
 import { ApiErrorView } from "../../components/ApiErrorView";
 import { Loading } from "../../components/ListState";
@@ -14,6 +14,9 @@ import { Button } from "../../components/ui/button";
 import { Card } from "../../components/ui/card";
 import { Switch } from "../../components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
+import { SortHead } from "../../components/SortHead";
+import { NothingFound, TableSearch } from "../../components/TableSearch";
+import { useTableView } from "../../components/useTableView";
 import { AlertTypeDialog } from "./AlertTypeDialog";
 import { formatDuration, groupTypes, type AlertTypeRecord } from "./model";
 import { SaveBar } from "./SaveBar";
@@ -59,22 +62,46 @@ interface TypesTableProps {
   onEdit: (type: AlertTypeRecord) => void;
 }
 
+/** Сортировка действует внутри групп: сами группы остаются на своих местах. */
 function TypesTable({ types, canEdit, onUpdate, onEdit }: TypesTableProps) {
+  const view = useTableView(types, {
+    columns: {
+      active: (type) => (type.active === false ? 1 : 0),
+      title: (type) => type.title,
+      severity: (type) => SEVERITY_ORDER.indexOf(type.default_severity),
+      delay: (type) => type.trigger_delay_sec ?? 0,
+      closing: (type) => type.closing_policy,
+    },
+    search: (type) => [type.title, type.code, SEVERITY_LABELS[type.default_severity]].join(" "),
+    // Переключатель в строке не должен её передвигать.
+    heldBy: String(types.length),
+  });
   return (
     <Card className="overflow-hidden">
+      <TableSearch placeholder="Название, код или важность" value={view.query} onChange={view.onQuery} />
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Включён</TableHead>
-            <TableHead>Тип</TableHead>
-            <TableHead>Важность</TableHead>
-            <TableHead>Срабатывает через</TableHead>
-            <TableHead>Закрытие</TableHead>
+            <SortHead field="active" sorting={view}>
+              Включён
+            </SortHead>
+            <SortHead field="title" sorting={view}>
+              Тип
+            </SortHead>
+            <SortHead field="severity" sorting={view} descFirst>
+              Важность
+            </SortHead>
+            <SortHead field="delay" sorting={view}>
+              Срабатывает через
+            </SortHead>
+            <SortHead field="closing" sorting={view}>
+              Закрытие
+            </SortHead>
             <TableHead />
           </TableRow>
         </TableHeader>
         <TableBody>
-          {groupTypes(types).map(([category, items]) => (
+          {groupTypes(view.rows.map(({ item }) => item)).map(([category, items]) => (
             <Fragment key={category}>
               <TableRow className="bg-muted/50">
                 <TableCell colSpan={6} className="h-10">
@@ -90,6 +117,7 @@ function TypesTable({ types, canEdit, onUpdate, onEdit }: TypesTableProps) {
           ))}
         </TableBody>
       </Table>
+      {view.rows.length === 0 && <NothingFound />}
     </Card>
   );
 }

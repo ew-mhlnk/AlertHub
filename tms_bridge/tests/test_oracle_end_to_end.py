@@ -67,11 +67,8 @@ async def tms() -> AsyncIterator[oracledb.AsyncConnection]:
             for name in ("persona_schema.sql", "persona_audit_triggers.sql"):
                 await _execute(persona, (ROOT / "tests/oracle" / name).read_text(encoding="utf-8"))
             await _execute(persona, (ROOT / "sql/01_views.sql").read_text(encoding="utf-8"))
-            user_script = (
-                (ROOT / "sql/02_user.sql").read_text(encoding="utf-8").replace("${ro_password}", LOCAL_PASSWORD)
-            )
-            only_sql = "\n".join(line for line in user_script.splitlines() if line.startswith(("CREATE", "GRANT")))
-            await _execute(admin, only_sql)
+            await _execute(admin, (ROOT / "sql/02_user.sql").read_text(encoding="utf-8"))
+            await admin.execute(f"ALTER USER ALERTHUB_RO IDENTIFIED BY {LOCAL_PASSWORD}")
             await _execute(persona, (ROOT / "tests/oracle/seed.sql").read_text(encoding="utf-8"))
             yield persona
 

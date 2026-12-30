@@ -20,7 +20,7 @@
 | Шаг | Файл | Под кем |
 | --- | --- | --- |
 | 1 | `sql/01_views.sql` — пять view, только чтение | `PERSONA` |
-| 2 | `sql/02_user.sql` — пользователь `ALERTHUB_RO`, видит только эти view | администратор базы |
+| 2 | `sql/02_user.sql` — пользователь `ALERTHUB_RO`, видит только эти view. Пароль задаётся отдельной командой, она в конце файла | администратор базы |
 | 3 | `sql/03_check.sql` — проверка, только количества | `ALERTHUB_RO` или `PERSONA` |
 | Откат | `sql/99_rollback.sql` — удаляет view и пользователя | администратор базы |
 
@@ -36,12 +36,12 @@ docker compose --profile oracle up -d --build --wait
 docker compose stop tms-mock   # заглушка больше не нужна
 ```
 
-В базе PostgreSQL, созданной раньше, роли `tms_bridge` ещё нет. Один раз под `postgres` в базе `alerthub`:
+Имя сервиса для `TMS_BRIDGE_ORACLE_DSN` показывает под `SYSTEM` запрос `SELECT VALUE FROM V$PARAMETER WHERE NAME = 'service_names'`. Пароль в `.env` берите в одинарные кавычки: без них Compose подставит переменную вместо `$`. Если Oracle стоит на том же компьютере, что и Docker, вместо `localhost` пишите `host.docker.internal`.
 
-```sql
-CREATE ROLE tms_bridge LOGIN PASSWORD '...';
-GRANT CONNECT ON DATABASE alerthub TO tms_bridge;
-CREATE SCHEMA tms_bridge AUTHORIZATION tms_bridge;
+В базе PostgreSQL, созданной раньше, роли `tms_bridge` ещё нет. Один раз (локальный пароль из `.env.example`; на сервере — свой, он же в `TMS_BRIDGE_DB_PASSWORD`):
+
+```bash
+docker compose exec postgres psql -U postgres -d alerthub -c "CREATE ROLE tms_bridge LOGIN PASSWORD 'tms-bridge-local'" -c "GRANT CONNECT ON DATABASE alerthub TO tms_bridge" -c "CREATE SCHEMA tms_bridge AUTHORIZATION tms_bridge"
 ```
 
 | Переменная | По умолчанию | Что значит |

@@ -2,10 +2,12 @@
 
 from datetime import timedelta
 
+import pytest
+
 from alert_hub.application.ports.scheduled_jobs import ClaimedJob, JobKind, NewJob
 from alert_hub.application.use_cases.ensure_periodic_jobs import EnsurePeriodicJobs
 from alert_hub.application.use_cases.run_due_jobs import RunDueJobs, handler_key
-from helpers.ingestion_fakes import NOW, FixedClock, InMemoryIngestion
+from helpers.ingestion_fakes import NOW, FakeUnitOfWork, FixedClock, InMemoryIngestion
 
 
 class ScriptedHandler:
@@ -80,3 +82,34 @@ async def test_periodic_jobs_are_ensured_once() -> None:
     }
     waiting = next(stored for stored in store.jobs if stored.job.dedup_key == "reconcile:waiting_trips")
     assert waiting.job.run_at == NOW + timedelta(minutes=5)  # после первой синхронизации реестра
+
+
+async def test_jobs_interrupted_by_database_outage_return_soon_and_not_all_at_once_again() -> None:
+    """Сбой БД на записи итога: вся пачка возвращается с паузой, а не ждёт конца аренды (10 минут)."""
+    store = InMemoryIngestion()
+    for unit in ("U1", "U2"):
+        await _put(store, NewJob(JobKind.GAP_RECOVERY, NOW, {"unit_id": unit}))
+    outage = {"active": False}
+
+    def unit_of_work() -> FakeUnitOfWork:
+        if outage["active"]:
+            raise ConnectionError("нет БД")
+        return store.unit_of_work()
+
+    class OutageHandler(ScriptedHandler):
+        async def execute(self, job: ClaimedJob) -> NewJob | None:
+            outage["active"] = self.calls == 0
+            return await super().execute(job)
+
+    handler = OutageHandler(False, 0)
+    runner = RunDueJobs(unit_of_work, {handler_key(JobKind.GAP_RECOVERY): handler}, FixedClock())
+    for _attempt in range(2):  # второй круг: БД ещё лежит, задачи не забыты
+        with pytest.raises(ConnectionError):
+            await runner.execute(10)
+    assert [stored.status for stored in store.jobs] == ["running", "running"]
+
+    outage["active"] = False
+    assert await runner.execute(10) == 0
+    assert [stored.status for stored in store.jobs] == ["pending", "pending"]
+    assert all(stored.job.run_at >= NOW + timedelta(seconds=2) for stored in store.jobs)
+    assert handler.calls == 1

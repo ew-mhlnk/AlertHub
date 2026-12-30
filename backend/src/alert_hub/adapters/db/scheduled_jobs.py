@@ -36,6 +36,11 @@ _RETRY_LATER = text(
     "UPDATE scheduled_jobs SET status = 'pending', run_at = :run_at, last_error = :error, locked_by = NULL, "
     "locked_until = NULL, updated_at = now() WHERE id = :job_id"
 )
+# Условие на аренду: ответ БД мог потеряться уже после записи итога, а задачу мог взять другой воркер.
+_REQUEUE_INTERRUPTED = text(
+    "UPDATE scheduled_jobs SET status = 'pending', run_at = :run_at, last_error = :error, locked_by = NULL, "
+    "locked_until = NULL, updated_at = now() WHERE id = :job_id AND status = 'running' AND locked_by = :worker"
+)
 _FAIL = text(
     "UPDATE scheduled_jobs SET status = 'failed', last_error = :error, locked_by = NULL, locked_until = NULL, "
     "updated_at = now() WHERE id = :job_id"
@@ -93,6 +98,11 @@ class SqlScheduledJobs:
     async def retry_later(self, job_id: UUID, run_at: datetime, error: str) -> None:
         """Вернуть задачу в очередь на run_at."""
         await self._connection.execute(_RETRY_LATER, {"job_id": job_id, "run_at": run_at, "error": error})
+
+    async def requeue_interrupted(self, job_id: UUID, run_at: datetime, error: str) -> None:
+        """Вернуть свою задачу, итог которой не записан."""
+        arguments = {"job_id": job_id, "run_at": run_at, "error": error, "worker": self._worker_id}
+        await self._connection.execute(_REQUEUE_INTERRUPTED, arguments)
 
     async def fail(self, job_id: UUID, error: str) -> None:
         """Попытки исчерпаны."""

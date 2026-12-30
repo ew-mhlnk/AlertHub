@@ -215,6 +215,10 @@ class FakeJobs:
         stored = self._find(job_id)
         stored.status, stored.error, stored.job = "pending", error, replace(stored.job, run_at=run_at)
 
+    async def requeue_interrupted(self, job_id: UUID, run_at: datetime, error: str) -> None:
+        if self._find(job_id).status == "running":
+            await self.retry_later(job_id, run_at, error)
+
     async def fail(self, job_id: UUID, error: str) -> None:
         stored = self._find(job_id)
         stored.status, stored.error = "failed", error
